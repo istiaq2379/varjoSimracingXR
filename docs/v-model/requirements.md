@@ -4,7 +4,7 @@
 
 ## Stakeholder requirements
 
-Thirteen requirements, written from the driver’s seat, define what done means. Each one has an acceptance test with the same number (UR-03 is accepted by AT-03).
+Fourteen requirements, written from the driver’s seat, define what done means. Each one has an acceptance test with the same number (UR-03 is accepted by AT-03).
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
@@ -21,10 +21,11 @@ Thirteen requirements, written from the driver’s seat, define what done means.
 | UR-11 | See my legs and pedals in the footwell | Should |
 | UR-12 | Work in Assetto Corsa (AC) and RaceRoom | Later |
 | UR-13 | Change settings, and which parts run, in JSON files without rebuilding | Must |
+| UR-14 | Choose which key, wheel button or button box button triggers each SimRacingXR action, such as recenter and masks on or off | Later |
 
 ## System requirements
 
-Seventeen system requirements turn the driver’s wishes into things that can be measured; the system tests check each one. The numbers in Target are proposals to confirm after the first measurements.
+Eighteen system requirements turn the driver’s wishes into things that can be measured; the system tests check each one. The numbers in Target are proposals to confirm after the first measurements.
 
 | ID | Requirement | Target | From | Verified by |
 | --- | --- | --- | --- | --- |
@@ -45,6 +46,7 @@ Seventeen system requirements turn the driver’s wishes into things that can be
 | SR-15 | Offer development diagnostics, switched on in diagnostics.json and off in the shipped defaults: counters (frames seen by xrEndFrame, calls per hooked OpenXR function, masks drawn, pass-through fallbacks, errors), a QPC timestamp per frame and event, trace-level log, Tracy zones and the diagnostics CSV | Off: no measurable cost; on at the default rate: ≤ 0.05 ms CPU per frame and the SR-07 budget still held | UR-05, UR-13 | UT-32, IT-16, ST-05 |
 | SR-16 | Ship production crash diagnostics, always on: a minidump and a crash record on any crash in the layer or the bench, a size-capped info log and the run health summary; kept on the PC only | Every crash leaves one dump and one record that symbolise against the release PDBs; nothing sent over the network; at most the configured number of dumps kept; diagnostics never crash the game themselves | UR-05, UR-09 | UT-33, IT-16, ST-10 |
 | SR-17 | Draw the masks in the graphics API the game's OpenXR session uses: D3D11 and D3D12; Vulkan later, with RaceRoom | Same mask in each API; an API the layer can't draw in gets pass-through (SR-11) | UR-06, UR-12 | UT-14, ST-09 |
+| SR-18 | Map keyboard keys, wheel buttons and button box buttons to named SimRacingXR actions, stored in input.json; listen outside the game process and never block the input from reaching the game | Any mapped input triggers its action while a game has focus; one input never triggers two actions; a changed mapping works on save, without a rebuild | UR-14 | UT-37, IT-17 |
 
 ## Traceability
 
@@ -65,3 +67,4 @@ Every stakeholder requirement traces through a system requirement to the tests t
 | UR-11 Footwell | SR-01 |  | ST-01 | AT-11 |
 | UR-12 AC, RaceRoom (later) | SR-09, SR-17 | IT-11 | ST-09 | AT-12 |
 | UR-13 JSON config | SR-14, SR-15 | IT-13, IT-14, IT-16 |  | AT-13 |
+| UR-14 Button mapping (later) | SR-18 | IT-17 |  | AT-14 |
