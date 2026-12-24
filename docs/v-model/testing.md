@@ -36,10 +36,26 @@ System tests measure the whole tool in a game against the system requirements; a
 - PC gunner2379: RTX 5090, Ryzen 7 7800X3D.
 - Varjo XR-4 on the Legacy license; the Varjo Base version is recorded with every run, since features added after 4.10 aren’t covered.
 - Logitech G Pro wheel, Reaperware button box, Simagic P-HPR, SimHub, Crew Chief.
-- Games: iRacing, Le Mans Ultimate, Assetto Corsa EVO, Assetto Corsa through Content Manager and OpenComposite, RaceRoom.
+- Games: iRacing, Le Mans Ultimate, Assetto Corsa EVO and EA Sports WRC; later Assetto Corsa (through Content Manager and OpenComposite) and RaceRoom. See the table below.
 - CI: GitHub Actions on the `windows-latest` runner (Visual Studio, x64). Every push builds the bench and the layer and runs the unit tests in Debug and Release (`.github/workflows/build.yml`); integration and system tests run on gunner2379.
 
+## Games
+
+What was found on the web on Dec 24, 2026. Nothing here has been tried on the rig. "To verify" means no source was found, or only players' reports.
+
+| Game | OpenXR | Graphics API | Anti-cheat and API layers | View count |
+| --- | --- | --- | --- | --- |
+| iRacing | Built in | D3D11, from the executable name (iRacingSim64DX11.exe) | To verify | To verify |
+| Le Mans Ultimate | Built in; `+XR` launch option; OpenXR 1.0 compatible [since 1.4.0.2](https://www.bsimracing.com/le-mans-ultimate-update-v1-4-0-2-hotfix-2-deployed/) | [D3D11](https://store.steampowered.com/app/2399420/Le_Mans_Ultimate/) (Steam requirements) | Easy Anti-Cheat, kernel level (same page); whether it accepts our layer: to verify | To verify |
+| Assetto Corsa EVO | [Built in](https://store.steampowered.com/app/3058630/Assetto_Corsa_EVO) | D3D12 (Steam requirements, same page) | To verify | To verify |
+| EA Sports WRC | Built in, through Unreal Engine; EA called it a [VR beta](https://www.ea.com/en/games/ea-sports-wrc/wrc-24/news/vr-faq) in April 2024 | D3D12 (EA's VR requirements, same page) | EA anti-cheat. Players [report](https://forums.ea.com/discussions/wrc-vr-beta-technical-issues-en/openxr-motion-compensation-not-working/8400080) that another OpenXR API layer stopped the game from starting, and that a version with signed binaries fixed it. Seen in search results only; to verify | To verify |
+| Assetto Corsa (later) | Through OpenComposite | To verify | To verify | To verify |
+| RaceRoom (later) | Reported as built in since October 2026; to verify | Reported as Vulkan; to verify | To verify | To verify |
+
 ## Open questions
+
+- Does the anti-cheat in LMU and WRC let our layer load, and does the DLL have to be signed for that? Signing is planned only for step 11, so a yes brings it forward to step 8.
+- How many views does each game submit on the XR-4 (two, or four with quad views), and does the mask land right in all of them?
 
 - Do the proposed targets hold: 10 mm rim error, 2° angle, 5 mm shift, 100 MB CPU, 256 MB VRAM?
 - Which Varjo Base version gets pinned for testing?

@@ -21,7 +21,7 @@
 
 **G4 gate**
 
-- [ ] ST-01 to ST-10 and AT-01 to AT-13 pass
+- [ ] ST-01 to ST-10, AT-01 to AT-11 and AT-13 pass (AT-12 comes later, with AC and RaceRoom)
 - [ ] Every release blocker and open issue is resolved
 - [ ] The performance report is within budget, or a budget change is approved
 
@@ -61,11 +61,11 @@
 | AT-03 | One press of the centre key holds for the whole session | Not run |
 | AT-04 | No license notification in normal use | Not run |
 | AT-05 | iRacing feels as smooth as without the tool | Not run |
-| AT-06 | Works in iRacing, LMU and ACE | Not run |
+| AT-06 | Works in iRacing, LMU, ACE and WRC | Not run |
 | AT-07 | One bench calibration serves every game | Not run |
 | AT-08 | Button box visible when you look at it | Not run |
 | AT-09 | SimHub and Crew Chief run as usual, no extra steps | Not run |
 | AT-10 | Installer and per-game switch work | Not run |
 | AT-11 | Legs and pedals visible in the footwell | Not run |
-| AT-12 | Works in AC and RaceRoom | Not run |
+| AT-12 | Later: works in AC and RaceRoom | Not run |
 | AT-13 | A change in a JSON file took effect without a rebuild | Not run |

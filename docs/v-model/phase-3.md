@@ -4,11 +4,19 @@
 
 **Step 8: Game profiles and coexistence**
 
-- [ ] GameProfiles entries for iRacing, LMU, ACE, AC and RaceRoom, with the per-game switch
-- [ ] iRacing first, then LMU and ACE, then AC and RaceRoom through OpenComposite
+- [ ] Before any other work on LMU, ACE or WRC: start each with the pass-through layer and its anti-cheat running, and record the open facts in the games table in [testing.md](testing.md). WRC is the main risk. If a game's anti-cheat blocks the layer, don't work around it: record it and decide with the person whether the game stays
+- [ ] GameProfiles entries for iRacing, LMU, ACE and WRC, with the per-game switch
+- [ ] iRacing first, then LMU (D3D11, like the route spike), then ACE and WRC
+- [ ] D3D12 path in MaskRenderer for ACE and WRC (varjo-xr4-integration-dev, SR-17), with UT-14 run again on a WARP D3D12 device
 - [ ] One installer
 - [ ] Tests: UT-17
-- [ ] Run IT-02, IT-08, IT-11, IT-13 and IT-15
+- [ ] Run IT-02, IT-08, IT-13 and IT-15
+
+**Later, after the four games (doesn't block G3 or G4)**
+
+- [ ] AC through OpenComposite
+- [ ] Vulkan path in MaskRenderer, then RaceRoom (SR-17)
+- [ ] GameProfiles entries for both, then run IT-11 and AT-12
 
 **Step 9: Diagnostics and performance**
 
@@ -27,8 +35,8 @@
 
 **G3 gate**
 
-- [ ] IT-02, IT-08, IT-11, IT-13 and IT-15 pass
-- [ ] ST-09 passes in all five games
+- [ ] IT-02, IT-08, IT-13 and IT-15 pass
+- [ ] ST-09 passes in iRacing, LMU, ACE and WRC
 - [ ] Diagnostics are complete, with no missing CSV rows
 - [ ] The layer is within the performance budget
 
@@ -48,7 +56,7 @@
 | IT-02 | IF-01, IF-10 | Layer registered, iRacing started, empty mask | Layer loads; game image unchanged | Not run |
 | IT-08 | IF-01 | iRacing with SimHub and Crew Chief running | No crash or lost input over 30 min | Not run |
 | IT-09 | IF-09 | iRacing session with diagnostics on | CSV row every second, no gaps; Tracy connects | Not run |
-| IT-11 | IF-01 | Assetto Corsa and RaceRoom through OpenComposite | Layer loads; mask works | Not run |
+| IT-11 | IF-01 | Later: Assetto Corsa through OpenComposite, and RaceRoom | Layer loads; mask works | Not run |
 | IT-13 | IF-06, IF-07 | Switch the angle source or render route in pipeline.json, restart iRacing | The new pipeline runs, no rebuild | Not run |
 | IT-15 | IF-01, IF-10 | Each game with the Khronos core validation layer after SimRacingXR in the chain | No validation error from SimRacingXR; the API layer order is recorded | Not run |
 | IT-16 | IF-06, IF-09 | Fixed iRacing run in production mode, then development mode, then production again, switched in diagnostics.json | Production: info log, core counters and summary only, no CSV, hook time within noise of the plain layer; development: counters and timestamps in the log and summary, a CSV row every second, added cost ≤ 0.05 ms per frame; each switch takes effect on save | Not run |
@@ -59,4 +67,4 @@
 | --- | --- | --- | --- | --- |
 | ST-05 | SR-07 | Fixed iRacing run, layer off, then on | Overhead within budget; 90 FPS held | Not run |
 | ST-06 | SR-08 | 60-min soak in iRacing | Memory within budget and flat | Not run |
-| ST-09 | SR-09 | Start iRacing, LMU, ACE, AC and RaceRoom | Mask works in each game | Not run |
+| ST-09 | SR-09, SR-17 | Start iRacing, LMU, ACE and WRC, each with its anti-cheat running | Mask works in each game | Not run |

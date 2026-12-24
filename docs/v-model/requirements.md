@@ -13,18 +13,18 @@ Thirteen requirements, written from the driver’s seat, define what done means.
 | UR-03 | Set the centre once with one key; the masks then stay fixed to the rig when I move my head or recentre | Must |
 | UR-04 | Run on my XR-4 without a Varjo Base Pro license | Must |
 | UR-05 | Keep iRacing at 90 FPS with best image quality | Must |
-| UR-06 | Work in iRacing first, then Le Mans Ultimate and Assetto Corsa EVO | Must |
+| UR-06 | Work in iRacing first, then Le Mans Ultimate (LMU), Assetto Corsa EVO (ACE) and EA Sports WRC (WRC) | Must |
 | UR-07 | Calibrate once on the bench and reuse it in every game | Should |
 | UR-08 | See the button box when I look at it | Should |
 | UR-09 | Run alongside SimHub and Crew Chief with no extra steps before a race | Should |
 | UR-10 | Install once and switch it on or off per game | Should |
 | UR-11 | See my legs and pedals in the footwell | Should |
-| UR-12 | Work in Assetto Corsa and RaceRoom | Should |
+| UR-12 | Work in Assetto Corsa (AC) and RaceRoom | Later |
 | UR-13 | Change settings, and which parts run, in JSON files without rebuilding | Must |
 
 ## System requirements
 
-Sixteen system requirements turn the driver’s wishes into things that can be measured; the system tests check each one. The numbers in Target are proposals to confirm after the first measurements.
+Seventeen system requirements turn the driver’s wishes into things that can be measured; the system tests check each one. The numbers in Target are proposals to confirm after the first measurements.
 
 | ID | Requirement | Target | From | Verified by |
 | --- | --- | --- | --- | --- |
@@ -36,7 +36,7 @@ Sixteen system requirements turn the driver’s wishes into things that can be m
 | SR-06 | Use only features free on the XR-4 or covered by the Legacy license | No Varjo Base license notification | UR-04 | ST-08 |
 | SR-07 | Keep the layer’s cost per frame small | CPU ≤ 0.3 ms, GPU ≤ 0.5 ms, 90 FPS held | UR-05 | ST-05 |
 | SR-08 | Keep the layer’s memory small and flat | CPU ≤ 100 MB and VRAM ≤ 256 MB added; growth ≤ 2 MB per hour | UR-05 | ST-06 |
-| SR-09 | Load as an OpenXR API layer in iRacing, LMU and ACE; in AC and RaceRoom through OpenComposite | Mask works in each game | UR-06, UR-12 | IT-02, IT-11, IT-15, ST-09 |
+| SR-09 | Load as an OpenXR API layer in iRacing, LMU, ACE and WRC, with each game's anti-cheat running and never worked around; later in AC through OpenComposite, and in RaceRoom | Mask works in each game | UR-06, UR-12 | IT-02, IT-11, IT-15, ST-09 |
 | SR-10 | Read and write calibration.json in one fixed config folder, shared by bench and layer | Same mask placement in both | UR-07 | IT-07 |
 | SR-11 | Pass the game frame through unchanged when disabled or on any error, and log the cause | Never a black or frozen frame | UR-05, UR-09 | ST-07 |
 | SR-12 | Enable per game by executable name; install with one installer | No manual file copying | UR-10 | IT-02, AT-10 |
@@ -44,6 +44,7 @@ Sixteen system requirements turn the driver’s wishes into things that can be m
 | SR-14 | Keep every tunable value and the component wiring in JSON files, each checked against a JSON Schema; nothing tunable hard-coded | A value or a component changes without a rebuild; a bad file is refused with the field named | UR-13 | UT-18, UT-19, IT-13 |
 | SR-15 | Offer development diagnostics, switched on in diagnostics.json and off in the shipped defaults: counters (frames seen by xrEndFrame, calls per hooked OpenXR function, masks drawn, pass-through fallbacks, errors), a QPC timestamp per frame and event, trace-level log, Tracy zones and the diagnostics CSV | Off: no measurable cost; on at the default rate: ≤ 0.05 ms CPU per frame and the SR-07 budget still held | UR-05, UR-13 | UT-32, IT-16, ST-05 |
 | SR-16 | Ship production crash diagnostics, always on: a minidump and a crash record on any crash in the layer or the bench, a size-capped info log and the run health summary; kept on the PC only | Every crash leaves one dump and one record that symbolise against the release PDBs; nothing sent over the network; at most the configured number of dumps kept; diagnostics never crash the game themselves | UR-05, UR-09 | UT-33, IT-16, ST-10 |
+| SR-17 | Draw the masks in the graphics API the game's OpenXR session uses: D3D11 and D3D12; Vulkan later, with RaceRoom | Same mask in each API; an API the layer can't draw in gets pass-through (SR-11) | UR-06, UR-12 | UT-14, ST-09 |
 
 ## Traceability
 
@@ -56,11 +57,11 @@ Every stakeholder requirement traces through a system requirement to the tests t
 | UR-03 Centre key | SR-04 | IT-05 | ST-04 | AT-03 |
 | UR-04 No Pro license | SR-06 | IT-10 | ST-08 | AT-04 |
 | UR-05 90 FPS | SR-07, SR-08, SR-11, SR-15, SR-16 | IT-09, IT-16 | ST-05, ST-06, ST-07, ST-10 | AT-05 |
-| UR-06 iRacing, LMU, ACE | SR-09 | IT-02, IT-15 | ST-09 | AT-06 |
+| UR-06 iRacing, LMU, ACE, WRC | SR-09, SR-17 | IT-02, IT-15 | ST-09 | AT-06 |
 | UR-07 Calibrate once | SR-10 | IT-07 |  | AT-07 |
 | UR-08 Button box | SR-01 | IT-12 | ST-01 | AT-08 |
 | UR-09 SimHub, Crew Chief | SR-11, SR-13, SR-16 | IT-08, IT-16 | ST-07, ST-10 | AT-09 |
 | UR-10 Install, per game | SR-12 | IT-02 |  | AT-10 |
 | UR-11 Footwell | SR-01 |  | ST-01 | AT-11 |
-| UR-12 AC, RaceRoom | SR-09 | IT-11 | ST-09 | AT-12 |
+| UR-12 AC, RaceRoom (later) | SR-09, SR-17 | IT-11 | ST-09 | AT-12 |
 | UR-13 JSON config | SR-14, SR-15 | IT-13, IT-14, IT-16 |  | AT-13 |
