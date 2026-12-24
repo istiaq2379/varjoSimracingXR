@@ -578,3 +578,119 @@ TEST(RigConfigActiveMasks, UT01_UnknownActiveRigIsNotOkAndSaysWhy)
     ASSERT_NE(nullptr, c.activeRigProfile());
     EXPECT_EQ("rig_b", c.activeRigProfile()->id);
 }
+
+// ---- Mesh cap and soft edge closing a torus ring (80b6a6b); drafted by Qwen, reviewed by unit-tester ----
+
+TEST(RigConfigMeshCap, UT01_MaskMeshVerticesCountsCoreAndSoftRingsOfActiveEnabledMasks)
+{
+    cfg::RigProfile rig;
+    rig.id = "rig_a";
+    rig.edges.softM = 0.0;
+    rig.edges.steps = 4;
+    rig.realWorld = 1.0;
+
+    // one hard box: a core shell only, 8 vertices
+    rig.masks.push_back(boxMask("b", true));
+    EXPECT_EQ(cfg::maskMeshVertices(rig), 8u);
+
+    // softM override above 0: core + edges.steps soft rings = 8 * (1 + 4)
+    rig.masks[0].softM = 0.02;
+    EXPECT_EQ(cfg::maskMeshVertices(rig), 40u);
+
+    // cylinder with 24 segments and softM 0.0: + (2 * 24 + 2) = 50, total 90
+    cfg::MaskConfig cyl = cylinderMask("c", true);
+    cyl.softM = 0.0;
+    rig.masks.push_back(cyl);
+    EXPECT_EQ(cfg::maskMeshVertices(rig), 90u);
+
+    // torus (48 x 12 segments) with softM 0.0: + 576, total 666
+    cfg::MaskConfig tor = torusMask("t", true);
+    tor.softM = 0.0;
+    rig.masks.push_back(tor);
+    EXPECT_EQ(cfg::maskMeshVertices(rig), 666u);
+
+    // a disabled mask adds nothing
+    rig.masks.push_back(boxMask("off", false));
+    EXPECT_EQ(cfg::maskMeshVertices(rig), 666u);
+
+    // a wheel's enabled hard box is counted only when the wheel is active
+    cfg::DeviceConfig wheel;
+    wheel.id = "wheel_1";
+    wheel.masks.push_back(boxMask("wb", true));
+    rig.wheels.push_back(wheel);
+
+    // not active: adds nothing
+    EXPECT_EQ(cfg::maskMeshVertices(rig), 666u);
+
+    // active: the wheel's hard box adds its 8-vertex core shell
+    rig.activeWheel = "wheel_1";
+    EXPECT_EQ(cfg::maskMeshVertices(rig), 666u + 8u);
+}
+
+TEST(RigConfigMeshCap, UT18_RigOverTheMeshCapIsRefused)
+{
+    cfg::RigConfig c;
+    c.version = cfg::kRigFileVersion;
+    c.activeRig = "rig_a";
+
+    cfg::RigProfile rig;
+    rig.id = "rig_a";
+    rig.edges.softM = 0.0;
+    rig.edges.steps = 4;
+    rig.realWorld = 1.0;
+
+    // a hard torus of 256 x 256 segments is exactly kMaxMaskMeshVertices
+    cfg::MaskConfig tor = torusMask("t", true);
+    tor.majorSegments = 256;
+    tor.minorSegments = 256;
+    rig.masks.push_back(tor);
+
+    c.rigs.push_back(rig);
+
+    std::string error;
+    EXPECT_TRUE(cfg::checkRigDocument(cfg::rigToJsonValue(c), error)) << error;
+
+    // one more enabled hard box pushes the rig over the cap
+    c.rigs[0].masks.push_back(boxMask("b", true));
+    error.clear();
+    EXPECT_FALSE(cfg::checkRigDocument(cfg::rigToJsonValue(c), error)) << error;
+    EXPECT_FALSE(error.empty()) << error;
+    EXPECT_NE(error.find("/rigs/0"), std::string::npos) << error;
+}
+
+TEST(RigConfigMeshCap, UT18_TorusWhoseSoftEdgeClosesItsRingIsRefused)
+{
+    cfg::RigConfig c;
+    c.version = cfg::kRigFileVersion;
+    c.activeRig = "rig_a";
+
+    cfg::RigProfile rig;
+    rig.id = "rig_a";
+    rig.edges.softM = 0.0;
+    rig.edges.steps = 4;
+    rig.realWorld = 1.0;
+
+    // torusMask: major 0.15, minor 0.02, margin 0.01
+    cfg::MaskConfig rim = torusMask("rim", true);
+
+    // softM 0.12: minor + margin + soft edge = 0.02 + 0.01 + 0.12 = 0.15, not below major
+    rim.softM = 0.12;
+    rig.masks.push_back(rim);
+    c.rigs.push_back(rig);
+
+    std::string error;
+    EXPECT_FALSE(cfg::checkRigDocument(cfg::rigToJsonValue(c), error)) << error;
+    EXPECT_TRUE(error.find("rim") != std::string::npos ||
+                error.find("/rigs/0/masks/0") != std::string::npos) << error;
+
+    // softM 0.1199: 0.02 + 0.01 + 0.1199 = 0.1499, below major 0.15
+    c.rigs[0].masks[0].softM = 0.1199;
+    error.clear();
+    EXPECT_TRUE(cfg::checkRigDocument(cfg::rigToJsonValue(c), error)) << error;
+
+    // softM unset and the rig's edges.softM = 0.12 closes the ring the same way
+    c.rigs[0].masks[0].softM.reset();
+    c.rigs[0].edges.softM = 0.12;
+    error.clear();
+    EXPECT_FALSE(cfg::checkRigDocument(cfg::rigToJsonValue(c), error)) << error;
+}
