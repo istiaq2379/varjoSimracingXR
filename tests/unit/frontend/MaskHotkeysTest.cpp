@@ -29,7 +29,7 @@
 
 namespace fs = std::filesystem;
 namespace cli = srxr::frontend::cli;
-namespace json = srxr::frontend::json;
+namespace json = srxr::config::json;  // the reader moved to src/config (srxr_config)
 using namespace srxr::frontend::maskswitch;
 using srxr::frontend::findLauncherSection;
 using srxr::frontend::IsFileFn;

@@ -32,7 +32,7 @@
 
 namespace fs = std::filesystem;
 namespace cli = srxr::frontend::cli;
-namespace json = srxr::frontend::json;
+namespace json = srxr::config::json;
 namespace mask = srxr::frontend::maskswitch;
 namespace recenter = srxr::frontend::recenter;
 using namespace srxr::frontend::menu;

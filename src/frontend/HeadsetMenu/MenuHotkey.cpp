@@ -13,6 +13,8 @@
 
 namespace srxr::frontend::menu {
 
+namespace json = srxr::config::json;
+
 namespace {
 
 constexpr const char* kHotkeyField = "hotkey";

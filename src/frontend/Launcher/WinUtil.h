@@ -15,7 +15,6 @@
 namespace srxr::frontend::win {
 
 // Lenient: an invalid sequence becomes U+FFFD (for messages, titles and paths shown).
-
 std::wstring widen(const std::string& utf8);
 std::string narrow(const std::wstring& utf16);
 std::string narrow(const wchar_t* utf16, std::size_t length);
@@ -45,7 +44,6 @@ std::string invalidEnvironmentError(const std::vector<std::string>& invalidNames
 // cut or changed environment.
 bool environmentBlock(const std::vector<std::string>& entries, std::wstring& block, std::string& error);
 
-
 // Last write time of a file in Unix seconds; nullopt when it doesn't exist.
 std::optional<std::int64_t> fileWriteUnixS(const std::filesystem::path& file);
 
@@ -67,7 +65,6 @@ void pauseMs(unsigned int milliseconds);
 // that owns hwnd. The error says when the combination is already taken.
 bool registerHotkey(void* hwnd, int id, const recenter::Hotkey& hotkey, std::string& error);
 void unregisterHotkey(void* hwnd, int id);
-
 // Opens a folder in Explorer. Returns false and sets error on failure.
 bool openFolder(const std::filesystem::path& folder, std::string& error);
 // Puts UTF-8 text on the clipboard as Unicode text.

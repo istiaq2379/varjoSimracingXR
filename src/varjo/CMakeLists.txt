@@ -1,5 +1,7 @@
 # Varjo integration subsystem (varjo-xr4-integration-dev).
-# Today: FrameHook, the OpenXR API layer skeleton (IF-01, build step 3).
+# Today: FrameHook, the OpenXR API layer (IF-01, build step 3), and MaskRenderer, which
+# cuts the masks into the game's frame: rig.json's masks, live (M4), or the M3 test box
+# (SR-01, SR-14, UT-14, UT-15, IT-03).
 #
 # Builds on its own (cmake -S src/varjo -B build/varjo) or through add_subdirectory
 # from another project such as tests/unit.
@@ -34,9 +36,9 @@ else()
     set(SRXR_LAYER_ENABLE_ENV_ENTRY "")
 endif()
 
-# srxr_detection (model-algorithm-dev's src/detection): Anchoring levels the head pose the
-# headset menu is placed by, RigMath has the pose types. Built on its own, this project
-# adds it. Under a parent project the parent adds src/detection itself, possibly after this
+# srxr_detection (model-algorithm-dev's src/detection): MaskGeometry builds the masks'
+# meshes, Anchoring levels the head pose the headset menu is placed by, RigMath has the
+# pose types. Built on its own, this project adds it. Under a parent project the parent adds src/detection itself, possibly after this
 # folder (tests/unit adds varjo first, then detection), so only the check waits for the end
 # of the parent's top-level folder: CMake allows no add_subdirectory that late.
 # target_link_libraries below names the target before it exists; CMake resolves the name at
@@ -81,26 +83,45 @@ else()
     target_compile_options(srxr_headsetpanel PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-# FrameHook core, as a static library so unit tests link the same code as the DLL.
+# srxr_config (frontend-dev's src/config): ConfigLoader and RigConfig, so the layer reads
+# rig.json (M4, IF-06). Added here only when no other project added it already
+# (src/frontend and tests/unit check the same). It links srxr_detection, which the block
+# above provides, and embeds schemas/rig.schema.json and config/rig.json at configure time.
+if(NOT TARGET srxr_config)
+    add_subdirectory("${_srxr_src_dir}/config" "${CMAKE_CURRENT_BINARY_DIR}/config" EXCLUDE_FROM_ALL)
+endif()
+
+# FrameHook core and the mask renderer, as a static library so unit tests link the
+# same code as the DLL. D3D11MaskRenderer.cpp is a stub off Windows. Nothing is
+# imported from d3d11.dll or d3dcompiler_47.dll: the renderer works through the game's
+# device and loads the shader compiler at session start (see D3D11MaskRenderer.h).
 add_library(srxr_framehook STATIC
     FrameHook/ConfigFile.cpp
     FrameHook/FrameHookLayer.cpp
+    FrameHook/FrameHookMasking.cpp
     FrameHook/FrameHookSettings.cpp
     FrameHook/FrameTimer.cpp
     FrameHook/LayerLog.cpp
+    FrameHook/LayerMasks.cpp
+    FrameHook/MaskSettings.cpp
+    FrameHook/RigMasks.cpp
+    FrameHook/MaskSettingsWatcher.cpp
     FrameHook/MaskSwitches.cpp
     FrameHook/MaskSwitchWatcher.cpp
     FrameHook/ModulePin.cpp
-    FrameHook/RecenterWatcher.cpp)
+    FrameHook/RecenterWatcher.cpp
+    MaskRenderer/D3D11MaskRenderer.cpp
+    MaskRenderer/MaskFormats.cpp)
 target_include_directories(srxr_framehook PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/FrameHook"
+    "${CMAKE_CURRENT_SOURCE_DIR}/MaskRenderer"
     "${SRXR_OPENXR_INCLUDE}")
 target_compile_definitions(srxr_framehook PUBLIC
     XR_NO_PROTOTYPES  # a layer never calls the loader directly
     SRXR_LAYER_NAME="${SRXR_LAYER_NAME}")
 set_target_properties(srxr_framehook PROPERTIES POSITION_INDEPENDENT_CODE ON)
 find_package(Threads REQUIRED)
-target_link_libraries(srxr_framehook PUBLIC Threads::Threads)
+target_link_libraries(srxr_framehook PUBLIC Threads::Threads srxr_detection srxr_config)
 if(MSVC)
     target_compile_options(srxr_framehook PRIVATE /W4 /permissive-)
 else()
@@ -116,6 +137,8 @@ if(SRXR_BUILD_LAYER_DLL)
         set_property(TARGET srxr_framehook ${SRXR_LAYER_TARGET} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
         # The headset menu goes into the DLL too, so it needs the same runtime.
         set_property(TARGET srxr_headsetpanel srxr_panelshare PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        # srxr_config goes into the DLL too (rig.json, M4), so it needs the same runtime.
+        set_property(TARGET srxr_config PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
         # srxr_detection goes into the DLL too, so it needs the same runtime.
         if(TARGET srxr_detection)
             set_property(TARGET srxr_detection PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

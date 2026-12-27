@@ -3,9 +3,9 @@
 // RecenterWatcher: the launcher's recenter request (SR-01, SR-04, SR-11, SR-14, UT-15).
 // The launcher owns the hotkey; the layer reads no keyboard. On each press the launcher
 // replaces %LOCALAPPDATA%\SimRacingXR\config\recenter.request in one step, and this turns
-// the change into a request count (FrameHookLayer::recenterRequests). Today the layer only
-// counts and logs the requests: it draws no mask yet, so nothing moves. M3 brings the mask,
-// and the frame path then reads the count, without a lock, to move it.
+// the change into a request count (FrameHookLayer::recenterRequests). The frame
+// path reads the count, without a lock, and moves the test box in front of the driver
+// (FrameHookMasking.cpp).
 //
 // What is a request: any change of the file's stamp (write time or size) after the watcher
 // was made, and the file appearing when none was there then. The content is never read.
@@ -50,7 +50,7 @@ public:
     using LogSink = std::function<void(const std::string&)>;
 
     // The log line of request number `number`, written by whoever calls poll (the thread,
-    // to its sink). The only place that says what a request does: M3 changes it there.
+    // to its sink).
     static std::string requestLine(uint32_t number);
 
     // Calls stamp once, here, for the baseline. requests is incremented once per request

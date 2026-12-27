@@ -93,6 +93,7 @@ The schema is `schemas/launcher.schema.json` (JSON Schema 2020-12); the bundled 
 | `.layerProcess` | no | The process that opens OpenXR, when srxr starts another one: an exe file name, not empty. Shown and logged only. |
 | `.mustNotBeRunning[]` | no | Exe file names (no folder) that must not run when srxr starts the game. Compared case-insensitively. |
 | `.note` | no | Shown by `srxr list`. |
+| `testMaskPanel` | no | SimRacingXR_Launcher's Test mask (M3) panel: slider ranges and defaults. srxr allows it and ignores it; the launcher checks it (see `src/frontend/Launcher/README.md`). |
 | `recenter` | no | SimRacingXR_Launcher's recenter hotkey. srxr allows it and ignores it; the launcher checks it (see `src/frontend/Launcher/README.md`). |
 | `maskHotkeys` | no | SimRacingXR_Launcher's hotkeys for the masks in games. srxr allows it and ignores it; the launcher checks it (same README). An srxr from before this setting refuses a `launcher.json` that has it. |
 | `headsetMenu` | no | The headset menu's key, panel and position step. srxr allows it and ignores it (see `src/frontend/HeadsetMenu/README.md`). An srxr from before this setting refuses a `launcher.json` that has it. |
@@ -125,11 +126,10 @@ With the rig bundle unpacked (layer registered with SimRacingXR_Launcher or `scr
 | File | What | Platform |
 | --- | --- | --- |
 | `SrxrCli.{h,cpp}` | Arguments, the game list checks, environment variables in paths, the launch plan, the printed text, and `runCli`, the whole program behind the `CliPlatform` interface | Portable C++17, unit-testable (`srxr_cli_logic`) |
-| `JsonValue.{h,cpp}` | A small JSON reader that keeps line and column for each value (comments allowed, duplicate names refused); meant to move to ConfigLoader in src/config | Portable C++17 (`srxr_cli_logic`) |
 | `CliWin.{h,cpp}` | `WindowsCliPlatform`: environment, process list (Toolhelp32), registration query (HKCU), CreateProcessW with a Unicode environment block, console output. A start fails, naming the variable, when srxr's environment has an entry that isn't valid UTF-16 (or the plan one that isn't valid UTF-8), rather than passing on a cut or changed environment | Windows |
 | `main.cpp` | `wmain`: UTF-16 arguments to UTF-8, then `runCli` | Windows |
 
-srxr reuses `srxr_launcher_logic` (`buildChildEnvironment`, `quoteCommandLineArgument`, `LayerVariables`, `LayerMode`), the launcher's `WinUtil.cpp`, and `srxr_openxr` (`parseLayerManifest`, `layerLibraryFile`, `queryRegistration`).
+srxr reads launcher.json with `srxr_config`'s JSON reader (`src/config/Json/JsonValue.h`, namespace `srxr::config::json`: line and column for each value, comments allowed, duplicate names refused). srxr also reuses `srxr_launcher_logic` (`buildChildEnvironment`, `quoteCommandLineArgument`, `LayerVariables`, `LayerMode`), the launcher's `WinUtil.cpp`, and `srxr_openxr` (`parseLayerManifest`, `layerLibraryFile`, `queryRegistration`).
 
 For M8d, new launch options (`--rig A`, `--wheel 1`, `--mask footwell=off`) go into the option table in `SrxrCli.cpp` and new fields of `LaunchRequest`; the help text is built from that table.
 

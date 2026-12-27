@@ -1,5 +1,7 @@
 #include "FrameHookSettings.h"
 
+#include "D3D11MaskRenderer.h"
+
 #include <cstdlib>
 #include <system_error>
 
@@ -37,6 +39,13 @@ FrameHookSettings bootstrapFrameHookSettings()
     settings.logQueueLines = 64;              // 64 s of one-a-second summaries if the disk stalls
     settings.timingWindowNs = 1000000000;     // one summary a second
     settings.timingCapacityFrames = 256;      // covers a 1 s window up to 256 Hz
+    settings.loadMaskSettings = &loadMaskSettingsFromSystem;
+    settings.makeMaskRenderer = &makeD3D11MaskRenderer;
+    settings.maskSettingsFile = &systemMaskSettingsFile;
+    settings.maskReloadLogIntervalNs = 1000000000;  // one box line a second while a slider moves
+    settings.rigMaskSource = &systemRigMaskSource;
+    settings.maskUploadBytesPerFrame = 256 * 1024;  // a cap-sized mesh in about ten frames
+    settings.maskWatcherThread = true;
     settings.recenterFile = &systemRecenterFile;
     settings.recenterPollMs = 250;            // quick enough for a key press; a check costs microseconds
     settings.recenterThread = true;
