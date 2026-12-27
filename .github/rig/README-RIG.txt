@@ -100,7 +100,8 @@ rig's centre (%LOCALAPPDATA%\SimRacingXR\config\rig-anchor.json). Later starts r
 Varjo's own recentre should no longer move the masks. Press it again only if the menu or the launcher asks.
 Headset menu: press I while iRacing's window is in front; I again closes it. Up and Down choose a line, Left and
 Right change it, Enter presses or switches. It turns the cabin, wheel and button box masks on and off, recenters,
-and moves all masks (left / right, up / down, forward / back). Mask switches and positions are saved.
+and moves the masks: choose one on the line Mask to move (All masks is the last choice), then move it with
+Left / right, Down / up and Forward / back. Mask switches and positions are saved.
 To use another key, change headsetMenu.hotkey in launcher.json.
 Full checklist and what to send back:
 @REPO_URL@/blob/@COMMIT_FULL@/tests/integration/IT-05-IT-18-rig-centre-and-headset-menu.md
