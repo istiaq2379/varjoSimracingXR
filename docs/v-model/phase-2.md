@@ -51,15 +51,15 @@
 | UT-08 | MaskGeometry | Inflate a box and a cylinder by 10 mm | Closed mesh, sizes grow 20 mm, no gaps at edges | Not run |
 | UT-09 | Calibration | Pinch a rim point with the wheel turned 90° | Rim is grabbed | Not run |
 | UT-10 | Calibration | Check the key map in input.json | No key bound to two actions | Not run |
-| UT-11 | Anchoring | Shift local space the way a recentre does | Rig world pose unchanged | Not run |
-| UT-12 | Anchoring | Press the centre key, save, reload | Same rig pose within 0.1 mm; a damaged file is refused | Not run |
+| UT-11 | Anchoring | Shift local space the way a recentre does | Rig world pose unchanged | Pass |
+| UT-12 | Anchoring | Press the centre key, save, reload | Same rig pose within 0.1 mm; a damaged file is refused | Pass |
 | UT-13 | HandMask | 26 valid joints, then all joints invalid | Capsules, then the fallback volume | Not run |
 | UT-18 | ConfigLoader | Load a file that breaks its schema | Refused; the error names the field | Not run |
 | UT-19 | Pipeline | pipeline.json with one known and one unknown component | Known one built; load fails naming the unknown one | Not run |
 | UT-20 | WheelCalibration | Fit 12 rim points with 1 mm noise | Centre within 1 mm, axis within 0.2° | Not run |
 | UT-21 | PoseFilter | Still pose with jitter, then a fast move | Jitter cut at rest; lag under 1 frame at speed | Not run |
 | UT-38 | HeadsetPanel | Open, update and close the menu, then stop the launcher, keep the texture busy, and have the runtime refuse the frame | Quad added only while open; the game's frame always goes down; masks unaffected | Not run |
-| UT-39 | HeadsetMenu | Read good and refused `headsetMenu` sections; press each key with the menu open and closed | Plain I accepted here only; keys other than the menu key do nothing while it is closed; each press does one thing | Not run |
+| UT-39 | HeadsetMenu | Read good and refused `headsetMenu` sections; press each key with the menu open and closed | Plain I accepted here only; keys other than the menu key do nothing while it is closed; each press does one thing | Pass |
 
 ### Integration tests
 
