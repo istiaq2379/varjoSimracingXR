@@ -7,17 +7,17 @@ Each test's row (check, pass criterion, status) is in the file of the phase that
 | Tests | File |
 | --- | --- |
 | UT-14, UT-15, UT-23, UT-24, UT-29 to UT-31; IT-01, IT-03, IT-10 | [phase-1.md](phase-1.md) |
-| UT-01 to UT-13, UT-18 to UT-21, UT-40; IT-04 to IT-07, IT-19 | [phase-2.md](phase-2.md) |
-| UT-16, UT-17 (UT-32 and UT-33 are named in step 9 but have no row yet); IT-02, IT-08, IT-09, IT-11, IT-13, IT-15, IT-16; ST-05, ST-06, ST-09 | [phase-3.md](phase-3.md) |
-| UT-22, UT-37; IT-12, IT-14, IT-17; ST-01 to ST-04, ST-07, ST-08, ST-10; AT-01 to AT-14, AT-16 | [phase-4.md](phase-4.md) |
+| UT-01 to UT-13, UT-18 to UT-21, UT-40, UT-41; IT-04 to IT-07, IT-19 | [phase-2.md](phase-2.md) |
+| UT-16, UT-17 (UT-32 and UT-33 are named in step 9 but have no row yet); IT-02, IT-08, IT-09, IT-11, IT-13, IT-15, IT-16, IT-20; ST-05, ST-06, ST-09 | [phase-3.md](phase-3.md) |
+| UT-22, UT-37; IT-12, IT-14, IT-17; ST-01 to ST-04, ST-07, ST-08, ST-10; AT-01 to AT-14, AT-16, AT-17 | [phase-4.md](phase-4.md) |
 
 ## Unit tests
 
-Twenty-eight unit tests cover the modules and run in CI on every commit, with no headset. The first run, in Windows CI on a5b9dfc, covered UT-15 and UT-24: both are Blocked, since what exists passed but one part of each waits on code that isn't written yet (tests/results/unit.csv has the detail). 0 of 28 passed. UT-25 to UT-31 are held for rows proposed on other branches. Record the commit and set Status after each run.
+Twenty-nine unit tests cover the modules and run in CI on every commit, with no headset. The first run, in Windows CI on a5b9dfc, covered UT-15 and UT-24: both are Blocked, since what exists passed but one part of each waits on code that isn't written yet (tests/results/unit.csv has the detail). 0 of 29 passed. UT-25 to UT-31 are held for rows proposed on other branches. Record the commit and set Status after each run.
 
 ## Integration tests
 
-Eighteen integration tests join the subsystems one interface at a time on the real rig. IT-03 is the step 3 checkpoint that decides the route. None has run yet: 0 of 18 passed.
+Nineteen integration tests join the subsystems one interface at a time on the real rig. IT-03 is the step 3 checkpoint that decides the route. None has run yet: 0 of 19 passed.
 
 ## System and acceptance tests
 
@@ -58,6 +58,7 @@ What was found on the web on Dec 24, 2026. Nothing here has been tried on the ri
   - Varjo's Mirror API (`varjo_SetMirrorConfig` in the native SDK) gives the [final composited image](https://support.varjo.com/hc/en-us/varjo-base-features). Varjo's page and the SDK header both say it needs Varjo Base Pro.
   - Varjo Base has its own Screenshot button for the headset view. We found no hotkey or API for it.
   - Neither source says whether the camera picture is included. To check on the rig: that, whether the Mirror API works while iRacing holds the OpenXR session, and whether the Legacy license covers it (SR-06).
+- Set up once (M8b, M8d): does the saved centre still fit after a PC and a headset restart, and do the games' anti-cheats accept a layer that is registered for every OpenXR game?
 - Camera picture (M7b): does the Legacy license cover the [camera stream](https://developer.varjo.com/docs/native/datastream-api), which Varjo lists as Pro, and is 832 × 640 per eye sharp enough to place a mask within 10 mm?
 - Does the anti-cheat in LMU and WRC let our layer load, and does the DLL have to be signed for that? Signing is planned only for step 11, so a yes brings it forward to step 8.
 - How many views does each game submit on the XR-4 (two, or four with quad views), and does the mask land right in all of them?

@@ -12,6 +12,16 @@
 - [ ] Tests: UT-17
 - [ ] Run IT-02, IT-08, IT-13 and IT-15
 
+**Milestone M8d: start the game as usual (iRacing first, before the rest of step 8)**
+
+Today the layer loads only in a game that srxr starts, because its manifest needs an `enable_environment` variable. A game started from Steam or its own shortcut runs without masks. For UR-17:
+
+- [ ] First, for iRacing: a desktop shortcut that runs srxr with the saved setup, so one click replaces the usual shortcut
+- [ ] Then: the GameProfiles entry for iRacing brought forward from step 8, and a manifest without the enable variable, so the layer loads however the game is started and steps aside at once in every game not in games.json (IF-10)
+- [ ] Before that manifest is used: the DLL then enters every OpenXR game on the PC, also games with an anti-cheat. Check LMU and WRC with it first; if either refuses it, keep the shortcut route
+- [ ] The masks must not need the launcher. The recenter key, the mask switches and the headset menu do, so offer to start it minimised with Windows, off until the person switches it on
+- [ ] Run IT-20, then AT-17
+
 **Later, after the four games (doesn't block G3 or G4)**
 
 - [ ] AC through OpenComposite
@@ -35,7 +45,7 @@
 
 **G3 gate**
 
-- [ ] IT-02, IT-08, IT-13 and IT-15 pass
+- [ ] IT-02, IT-08, IT-13, IT-15 and IT-20 pass
 - [ ] ST-09 passes in iRacing, LMU, ACE and WRC
 - [ ] Diagnostics are complete, with no missing CSV rows
 - [ ] The layer is within the performance budget
@@ -60,6 +70,7 @@
 | IT-13 | IF-06, IF-07 | Switch the angle source or render route in pipeline.json, restart iRacing | The new pipeline runs, no rebuild | Not run |
 | IT-15 | IF-01, IF-10 | Each game with the Khronos core validation layer after SimRacingXR in the chain | No validation error from SimRacingXR; the API layer order is recorded | Not run |
 | IT-16 | IF-06, IF-09 | Fixed iRacing run in production mode, then development mode, then production again, switched in diagnostics.json | Production: info log, core counters and summary only, no CSV, hook time within noise of the plain layer; development: counters and timestamps in the log and summary, a CSV row every second, added cost ≤ 0.05 ms per frame; each switch takes effect on save | Not run |
+| IT-20 | IF-06, IF-10 | Run the setup once, restart the PC and the headset, then start iRacing the usual way, three times; then once with rig-anchor.json removed, and start an OpenXR app that isn't in games.json | Each start: masks on the real wheel and button box with no key pressed and no window opened; with the file removed, one message asks for the centre key and the rest works; the other app runs with no masks | Not run |
 
 ### System tests
 

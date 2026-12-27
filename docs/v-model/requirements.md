@@ -4,7 +4,7 @@
 
 ## Stakeholder requirements
 
-Fifteen requirements, written from the driver’s seat, define what done means. Each one has an acceptance test with the same number (UR-03 is accepted by AT-03).
+Sixteen requirements, written from the driver’s seat, define what done means. Each one has an acceptance test with the same number (UR-03 is accepted by AT-03).
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
@@ -23,10 +23,11 @@ Fifteen requirements, written from the driver’s seat, define what done means. 
 | UR-13 | Change settings, and which parts run, in JSON files without rebuilding | Must |
 | UR-14 | Choose which key, wheel button or button box button triggers each SimRacingXR action, such as recenter, masks on or off, and taking a screenshot | Later (M8c) |
 | UR-16 | Load a picture of my wheel or button box and have its mask placed by itself | Should (M7b) |
+| UR-17 | Set up my rig, wheel and button box once; after that I start the game as usual, the saved setup loads and everything works | Must (M8b, M8d) |
 
 ## System requirements
 
-Nineteen system requirements turn the driver’s wishes into things that can be measured; the system tests check each one. The numbers in Target are proposals to confirm after the first measurements.
+Twenty system requirements turn the driver’s wishes into things that can be measured; the system tests check each one. The numbers in Target are proposals to confirm after the first measurements.
 
 | ID | Requirement | Target | From | Verified by |
 | --- | --- | --- | --- | --- |
@@ -49,6 +50,7 @@ Nineteen system requirements turn the driver’s wishes into things that can be 
 | SR-17 | Draw the masks in the graphics API the game's OpenXR session uses: D3D11 and D3D12; Vulkan later, with RaceRoom | Same mask in each API; an API the layer can't draw in gets pass-through (SR-11) | UR-06, UR-12 | UT-14, ST-09 |
 | SR-18 | Map keyboard keys, wheel buttons and button box buttons to named SimRacingXR actions, stored in input.json; listen outside the game process and never block the input from reaching the game | Any mapped input triggers its action, taking a screenshot included, while a game has focus; one input never triggers two actions; a changed mapping works on save, without a rebuild | UR-14 | UT-37, IT-17 |
 | SR-20 | Take the outline from the loaded picture, find that wheel or button box in the headset's camera picture during setup, and save the result as a static mask; lining up by hand stays as the fallback | Mask edge within 10 mm of the real part, or the app says it can't place it; no camera picture read and no detection run while racing | UR-16 | UT-40, IT-19 |
+| SR-21 | Keep everything the setup phase produces (rig, wheel and button box masks, their position and rotation, the rig centre, the calibration, the mask switches and the layer's mode) in the config folder, and load all of it at every game start. For a game switched on in games.json the layer loads however the game is started | After one setup, and after a PC restart: masks on the real parts within SR-02 and SR-04 with no key pressed, no window opened and no question asked. If a saved part is missing, refused or can't be trusted, the rest still loads and one message names the part to set up again | UR-17 | UT-41, IT-20 |
 
 ## Traceability
 
@@ -71,3 +73,4 @@ Every stakeholder requirement traces through a system requirement to the tests t
 | UR-13 JSON config | SR-14, SR-15 | IT-13, IT-14, IT-16 |  | AT-13 |
 | UR-14 Button mapping (M8c) | SR-18 | IT-17 |  | AT-14 |
 | UR-16 Mask from a picture (M7b) | SR-20 | IT-19 |  | AT-16 |
+| UR-17 Set up once (M8b, M8d) | SR-21, SR-04, SR-10, SR-12 | IT-20 |  | AT-17 |

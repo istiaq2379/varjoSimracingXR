@@ -42,7 +42,7 @@ IF-06 (config to every subsystem), IF-07 (`pipeline.json` to Pipeline), IF-08 (f
 
 ## Tests that cover your work
 
-UT-01, UT-02, UT-03, UT-09, UT-10, UT-18, UT-19, UT-22, UT-37 (written by unit-tester); IT-07, IT-13, IT-14, IT-17 (integration-tester).
+UT-01, UT-02, UT-03, UT-09, UT-10, UT-18, UT-19, UT-22, UT-37, UT-41 (written by unit-tester); IT-07, IT-13, IT-14, IT-17, IT-20 (integration-tester).
 
 ## Done means
 

@@ -61,7 +61,7 @@ IF-01 (the game and the loader, which you test), IF-10 (profiles, quirks and the
 
 ## Tests that cover your work
 
-UT-17 (unit-tester); IT-02, IT-03, IT-08, IT-11, IT-15, ST-09 (integration-tester); AT-06, AT-10, AT-12 (the driver, after a race).
+UT-17 (unit-tester); IT-02, IT-03, IT-08, IT-11, IT-15, IT-20, ST-09 (integration-tester); AT-06, AT-10, AT-12, AT-17 (the driver, after a race).
 
 ## Done means
 
