@@ -50,6 +50,7 @@ std::string actionText(const MenuAction& action)
         const std::string meters = move->meters == kStep ? "+step" : move->meters == -kStep ? "-step" : std::to_string(move->meters);
         return std::string(axis) + " " + meters;
     }
+    if (const ChooseMask* choose = std::get_if<ChooseMask>(&action)) return "choose " + std::to_string(choose->step);
     return "?";
 }
 
@@ -98,9 +99,10 @@ const std::vector<LineCase> kLines = {
     {MenuLine::WheelMask, "Wheel mask", LineKind::Switch, mask::MaskGroup::Wheel, "", "", ""},
     {MenuLine::ButtonBoxMask, "Button box mask", LineKind::Switch, mask::MaskGroup::ButtonBox, "", "", ""},
     {MenuLine::Recenter, "Recenter", LineKind::Button, std::nullopt, "nothing", "nothing", "recenter"},
-    {MenuLine::PositionX, "Masks left / right", LineKind::Step, std::nullopt, "X -step", "X +step", "nothing"},
-    {MenuLine::PositionY, "Masks down / up", LineKind::Step, std::nullopt, "Y -step", "Y +step", "nothing"},
-    {MenuLine::PositionZ, "Masks forward / back", LineKind::Step, std::nullopt, "Z -step", "Z +step", "nothing"},
+    {MenuLine::MaskToMove, "Mask to move", LineKind::Choice, std::nullopt, "choose -1", "choose 1", "choose 1"},
+    {MenuLine::PositionX, "Left / right", LineKind::Step, std::nullopt, "X -step", "X +step", "nothing"},
+    {MenuLine::PositionY, "Down / up", LineKind::Step, std::nullopt, "Y -step", "Y +step", "nothing"},
+    {MenuLine::PositionZ, "Forward / back", LineKind::Step, std::nullopt, "Z -step", "Z +step", "nothing"},
     {MenuLine::Close, "Close", LineKind::Button, std::nullopt, "nothing", "nothing", "close"},
 };
 
@@ -149,7 +151,7 @@ TEST(MenuModel, UT39_AClosedMenuOnlyAnswersItsToggleKey)
     MenuModel fresh(kStep);
     MenuModel closedByKey = openAt(3);
     EXPECT_EQ("close", actionText(closedByKey.press(MenuKey::ToggleMenu, kUnknown)));
-    MenuModel closedByLine = openAt(7);
+    MenuModel closedByLine = openAt(8);
     EXPECT_EQ("close", actionText(closedByLine.press(MenuKey::Enter, kUnknown)));
 
     for (MenuModel* menu : {&fresh, &closedByKey, &closedByLine}) {
@@ -231,9 +233,14 @@ TEST(MenuModel, UT39_EachPressIsOneActionAndLeavesNothingForTheNext)
         {MenuKey::Down, "nothing"},
         {MenuKey::Enter, "recenter"},
         {MenuKey::Down, "nothing"},
+        {MenuKey::Right, "choose 1"},
+        {MenuKey::Left, "choose -1"},
+        {MenuKey::Down, "nothing"},
         {MenuKey::Right, "X +step"},
         {MenuKey::Right, "X +step"},
         {MenuKey::Left, "X -step"},
+        {MenuKey::Up, "nothing"},
+        {MenuKey::Enter, "choose 1"},
         {MenuKey::Up, "nothing"},
         {MenuKey::Enter, "recenter"},
         {MenuKey::ToggleMenu, "close"},

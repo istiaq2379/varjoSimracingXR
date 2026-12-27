@@ -188,6 +188,113 @@ TEST(RigMaskMove, UT39_TheLayoutsMaskDoesNotDependOnWhatIsFitted)
     EXPECT_EQ(nullptr, layoutMask(c));
 }
 
+// ---- Moving one mask ----------------------------------------------------------------------------
+
+namespace
+{
+const char* const kBoxKey = "rig_a/rig/rig_a/test_box";
+const char* const kSecondKey = "rig_a/rig/rig_a/second";
+const char* const kRimKey = "rig_a/wheel/wheel_1/rim";
+const char* const kButtonsKey = "rig_a/button box/box_1/buttons";
+
+cfg::MaskConfig* byKey(cfg::RigConfig& c, const std::string& key)
+{
+    for (const MaskListEntry& e : listMasks(c)) {
+        if (e.key == key) return findMask(c, e.ref);
+    }
+    return nullptr;
+}
+}  // namespace
+
+TEST(RigMaskMoveOne, UT39_TheListNamesEveryFittedMask)
+{
+    cfg::RigConfig c = bigConfig();
+    const std::vector<MaskListEntry> list = listMasks(c);
+    const char* const keys[] = {kBoxKey, kSecondKey, kRimKey, kButtonsKey};
+    ASSERT_EQ(4u, list.size());
+    for (std::size_t i = 0; i < 4; ++i) EXPECT_EQ(keys[i], list[i].key);
+    EXPECT_EQ("second", list[1].name) << "its id, without a name";
+    EXPECT_EQ("Wheel rim", list[2].name);
+    EXPECT_EQ("Wheel 1", list[2].ownerName);
+    c.rigs[0].wheels[0].name.clear();
+    c.rigs[0].wheels[0].masks[0].name = "Other";
+    EXPECT_EQ("wheel_1", listMasks(c)[2].ownerName);
+    EXPECT_EQ(kRimKey, listMasks(c)[2].key) << "whatever else changes";
+}
+
+TEST(RigMaskMoveOne, UT39_OnlyThatPositionChanges)
+{
+    const cfg::RigConfig before = bigConfig();
+    for (const char* key : {kBoxKey, kSecondKey, kRimKey, kButtonsKey}) {
+        for (int axis = 0; axis < 3; ++axis) {
+            SCOPED_TRACE(testing::Message() << key << " axis " << axis);
+            cfg::RigConfig config = before;
+            std::string error;
+            ASSERT_EQ(MoveResult::Moved, moveRigMask(config, key, axis, 0.01, limits(), error)) << error;
+            cfg::RigConfig want = before;
+            const double to = byKey(config, key)->positionM[axis];
+            EXPECT_NEAR(byKey(want, key)->positionM[axis] + 0.01, to, 1e-9);
+            byKey(want, key)->positionM[axis] = to;
+            EXPECT_TRUE(want == config);
+            ASSERT_EQ(MoveResult::Moved, moveRigMask(config, key, axis, -0.01, limits(), error)) << error;
+            EXPECT_TRUE(before == config) << "and back";
+        }
+    }
+    cfg::RigConfig config = before;
+    std::string error;
+    ASSERT_EQ(MoveResult::Moved, moveRigMask(config, kBoxKey, 1, 0.01, limits(), error));
+    EXPECT_EQ(-0.34, byKey(config, kBoxKey)->positionM[1]) << "no floating point noise";
+}
+
+TEST(RigMaskMoveOne, UT39_StopsAtTheLimitWhereverTheOthersAre)
+{
+    for (const double sign : {1.0, -1.0}) {
+        cfg::RigConfig config = bigConfig();
+        byKey(config, kRimKey)->positionM[0] = sign * 9.99;
+        byKey(config, kButtonsKey)->positionM[0] = sign * 10.0;
+        std::string error;
+        ASSERT_EQ(MoveResult::Moved, moveRigMask(config, kRimKey, 0, sign * 0.01, limits(), error)) << error;
+        EXPECT_EQ(sign * 10.0, byKey(config, kRimKey)->positionM[0]);
+        const cfg::RigConfig at = config;
+        EXPECT_EQ(MoveResult::AtLimit, moveRigMask(config, kRimKey, 0, sign * 0.01, limits(), error));
+        EXPECT_FALSE(error.empty());
+        EXPECT_TRUE(at == config);
+    }
+}
+
+TEST(RigMaskMoveOne, UT39_AMaskThatIsntFittedOrDoesntExistIsGone)
+{
+    const cfg::RigConfig before = bigConfig();
+    for (const char* key : {"rig_a/wheel/wheel_2/w2", "rig_a/button box/box_2/b2", "rig_b/wheel/wheel_1/rim", "rig_a/wheel/wheel_1/rim2", "rim", ""}) {
+        cfg::RigConfig config = before;
+        std::string error;
+        EXPECT_EQ(MoveResult::Gone, moveRigMask(config, key, 0, 0.01, limits(), error)) << key;
+        EXPECT_FALSE(error.empty());
+        EXPECT_TRUE(before == config);
+    }
+    cfg::RigConfig other = before;
+    other.activeRig = "rig_b";
+    std::string error;
+    EXPECT_EQ(MoveResult::Gone, moveRigMask(other, kRimKey, 0, 0.01, limits(), error)) << "another rig is active";
+    cfg::RigConfig off = before;
+    off.rigs[0].activeWheel.reset();
+    EXPECT_EQ(MoveResult::Gone, moveRigMask(off, kRimKey, 0, 0.01, limits(), error)) << "no wheel fitted";
+}
+
+TEST(RigMaskMoveOne, UT39_BadInputFails)
+{
+    const cfg::RigConfig before = bigConfig();
+    const double inf = std::numeric_limits<double>::infinity();
+    const std::pair<int, double> moves[] = {{0, std::numeric_limits<double>::quiet_NaN()}, {1, inf}, {2, -inf}, {-1, 0.01}, {3, 0.01}};
+    for (const auto& move : moves) {
+        cfg::RigConfig config = before;
+        std::string error;
+        EXPECT_EQ(MoveResult::Failed, moveRigMask(config, kRimKey, move.first, move.second, limits(), error)) << move.first << " " << move.second;
+        EXPECT_FALSE(error.empty());
+        EXPECT_TRUE(before == config);
+    }
+}
+
 // ---- The store ----------------------------------------------------------------------------------
 
 namespace
@@ -463,4 +570,164 @@ TEST_F(RigMaskStoreFile, UT39_ARefusedFileCantBeMovedOrOverwrittenByAMove)
     store.flush();
     EXPECT_EQ(Outcome::Nothing, store.writeIfDue(1000, false));
     EXPECT_EQ("{\"version\": 1}", text());
+}
+
+// ---- One mask through the store --------------------------------------------------------------------
+
+namespace
+{
+// The number of lines in which two texts differ; -1: not the same number of lines.
+int differentLines(const std::string& a, const std::string& b)
+{
+    std::istringstream x(a), y(b);
+    std::string p, q;
+    int count = 0;
+    for (;;) {
+        const bool more = static_cast<bool>(std::getline(x, p));
+        if (more != static_cast<bool>(std::getline(y, q))) return -1;
+        if (!more) return count;
+        if (p != q) ++count;
+    }
+}
+
+class RigMaskStoreOne : public RigMaskStoreFile
+{
+protected:
+    void moveOne(RigMaskStore& store, const std::string& key, int axis, double metres = 0.01)
+    {
+        std::string error;
+        ASSERT_EQ(MoveResult::Moved, store.moveOne(key, axis, metres, error)) << error;
+    }
+    cfg::RigConfig fileConfig() const
+    {
+        const cfg::json::ParseResult p = cfg::json::parse(text());
+        cfg::RigConfig c;
+        std::string error;
+        EXPECT_TRUE(p.ok && cfg::rigFromJson(p.value, c, error)) << p.error << error;
+        return c;
+    }
+};
+}  // namespace
+
+TEST_F(RigMaskStoreOne, UT39_TheFileDiffersOnlyInThatPosition)
+{
+    const std::string before = text();
+    for (const char* key : {kBoxKey, kSecondKey, kRimKey, kButtonsKey}) {
+        SCOPED_TRACE(key);
+        put(before);
+        RigMaskStore store = makeStore();
+        store.reload();
+        ASSERT_NO_FATAL_FAILURE(moveOne(store, key, 0, 0.03));
+        EXPECT_EQ(Outcome::Written, store.writeIfDue(1000, false));
+        EXPECT_EQ(1, differentLines(before, text()));
+        cfg::RigConfig want = bigConfig();
+        cfg::RigConfig got = fileConfig();
+        ASSERT_NE(nullptr, byKey(got, key));
+        EXPECT_NEAR(byKey(want, key)->positionM[0] + 0.03, byKey(got, key)->positionM[0], 1e-9);
+        byKey(want, key)->positionM[0] = byKey(got, key)->positionM[0];
+        EXPECT_TRUE(want == got);
+    }
+}
+
+TEST_F(RigMaskStoreOne, UT39_TheWindowsSelectionAndUnwrittenEditStay)
+{
+    RigMaskStore store = makeStore();
+    store.reload();
+    const auto selected = store.editor().selected();
+    const double scale = store.editor().scalePercent();
+    ASSERT_TRUE(store.editor().setRigSteps(2));
+    store.edited();
+    ASSERT_NO_FATAL_FAILURE(moveOne(store, kButtonsKey, 2));
+    EXPECT_TRUE(selected == store.editor().selected());
+    EXPECT_EQ(scale, store.editor().scalePercent());
+    EXPECT_EQ(2, store.editor().config().rigs[0].edges.steps);
+    EXPECT_EQ(Outcome::Written, store.writeIfDue(1000, false));
+    EXPECT_EQ(1, m_writes);
+    cfg::RigConfig want = bigConfig();
+    want.rigs[0].edges.steps = 2;
+    cfg::RigConfig got = fileConfig();
+    EXPECT_NEAR(-0.44, byKey(got, kButtonsKey)->positionM[2], 1e-9);
+    byKey(want, kButtonsKey)->positionM[2] = byKey(got, kButtonsKey)->positionM[2];
+    EXPECT_TRUE(want == got);
+}
+
+TEST_F(RigMaskStoreOne, UT39_ARefusedMoveWritesNothing)
+{
+    RigMaskStore store = makeStore();
+    store.reload();
+    const std::string before = text();
+    std::string error;
+    EXPECT_EQ(MoveResult::AtLimit, store.moveOne(kRimKey, 0, 10.5, error));
+    EXPECT_EQ(MoveResult::Gone, store.moveOne("rig_a/wheel/wheel_2/w2", 0, 0.01, error));
+    EXPECT_EQ(MoveResult::Failed, store.moveOne(kRimKey, 3, 0.01, error));
+    EXPECT_FALSE(store.pending());
+    store.flush();
+    EXPECT_EQ(0, m_writes);
+    EXPECT_EQ(before, text());
+
+    put("{\"version\": 1}");
+    store.reload();
+    EXPECT_EQ(MoveResult::Failed, store.moveOne(kRimKey, 0, 0.01, error)) << "a file that can't be used";
+    EXPECT_FALSE(error.empty());
+    store.flush();
+    EXPECT_EQ("{\"version\": 1}", text());
+}
+
+TEST_F(RigMaskStoreOne, UT39_AWheelTakenOffOutsideIsGoneAndNoOtherMaskMoves)
+{
+    RigMaskStore store = makeStore();
+    store.reload();
+    cfg::RigConfig c = bigConfig();
+    c.rigs[0].activeWheel = "wheel_2";
+    put(cfg::rigToJson(c));
+    const std::string outside = text();
+    const std::uint32_t reads = store.readCount();
+    std::string error;
+    EXPECT_EQ(MoveResult::Gone, store.moveOne(kRimKey, 0, 0.01, error));
+    EXPECT_EQ(reads + 1, store.readCount());
+    EXPECT_FALSE(store.pending());
+    store.flush();
+    EXPECT_EQ(outside, text());
+}
+
+TEST_F(RigMaskStoreOne, UT39_AFileChangedOutsideIsTreatedAsForAllMasks)
+{
+    RigMaskStore store = makeStore();
+    store.reload();
+    ASSERT_NO_FATAL_FAILURE(moveOne(store, kRimKey, 1));
+    changeOutside(0.77);
+    const std::uint32_t reads = store.readCount();
+    EXPECT_EQ(Outcome::ReadAgain, store.writeIfDue(1000, false)) << "only a move was waiting: the file wins";
+    EXPECT_GT(store.readCount(), reads);
+
+    ASSERT_TRUE(store.editor().setRigSteps(2));
+    store.edited();
+    ASSERT_NO_FATAL_FAILURE(moveOne(store, kRimKey, 1));
+    changeOutside(0.5);
+    const std::string outside = text();
+    EXPECT_EQ(Outcome::Conflict, store.writeIfDue(2000, false));
+    std::string error;
+    EXPECT_EQ(MoveResult::Failed, store.moveOne(kRimKey, 1, 0.01, error)) << "waits for the window";
+    EXPECT_FALSE(error.empty());
+    store.flush();
+    EXPECT_EQ(outside, text());
+}
+
+TEST_F(RigMaskStoreOne, UT39_TheLastPositionOfAHeldKeyIsWrittenAlsoWhenTheLauncherEnds)
+{
+    RigMaskStore store = makeStore();
+    store.reload();
+    std::int64_t now = 1000;
+    for (int i = 0; i < 20; ++i, now += 30) {
+        ASSERT_NO_FATAL_FAILURE(moveOne(store, kButtonsKey, 0));
+        store.writeIfDue(now, false);
+    }
+    EXPECT_LE(m_writes, 7) << "at most one per 100 ms";
+    ASSERT_NO_FATAL_FAILURE(moveOne(store, kRimKey, 0, 0.02));
+    EXPECT_TRUE(store.pending());
+    store.flush();
+    EXPECT_FALSE(store.pending());
+    cfg::RigConfig got = fileConfig();
+    EXPECT_NEAR(0.5, byKey(got, kButtonsKey)->positionM[0], 1e-9);
+    EXPECT_NEAR(0.02, byKey(got, kRimKey)->positionM[0], 1e-9);
 }

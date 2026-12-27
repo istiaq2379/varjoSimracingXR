@@ -11,6 +11,7 @@
 
 #include <array>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <map>
 #include <optional>
@@ -40,14 +41,31 @@ recenter::Hotkey hotkey(const std::string& text)
     return key;
 }
 
+RigMask rigMask(const std::string& key, const std::string& name, const std::string& ownerKind, const std::string& ownerName,
+    std::array<double, 3> positionM = {0.0, -0.35, -0.47})
+{
+    RigMask m;
+    m.key = key;
+    m.name = name;
+    m.id = key;
+    m.ownerKind = ownerKind;
+    m.ownerName = ownerName;
+    m.positionM = positionM;
+    return m;
+}
+
 struct FakeActions : MenuActions {
     KnownSwitches known = mask::MaskSwitches{true, true, true};
-    MaskPosition position = std::array<double, 3>{0.0, -0.35, -0.47};
+    RigMasks rig = RigMaskList{{rigMask("cab", "Cabin", "rig", "Rig A"), rigMask("rim", "Wheel rim", "wheel", "Wheel 1", {0.1, 0.2, 0.3}),
+                                   rigMask("box", "Buttons", "button box", "Box 1", {-0.1, -0.2, -0.3})},
+        1};
     MenuMessage answer;
     std::vector<std::string> done;
+    std::vector<std::string> names;    // the names given with moveMask
+    std::function<void()> duringMove;  // what else happens in the launcher meanwhile
 
     KnownSwitches switches() const override { return known; }
-    MaskPosition maskPosition() const override { return position; }
+    RigMasks rigMasks() const override { return rig; }
     MenuMessage setMask(mask::MaskGroup group, bool on) override
     {
         done.push_back(std::string(mask::fileKey(group)) + (on ? " on" : " off"));
@@ -58,9 +76,18 @@ struct FakeActions : MenuActions {
         done.push_back("recenter");
         return answer;
     }
-    MenuMessage moveMasks(Axis axis, double metres) override
+    MenuMessage moveMask(const std::string& key, const std::string& name, Axis axis, double metres) override
     {
-        done.push_back(std::string(axis == Axis::X ? "X" : axis == Axis::Y ? "Y" : "Z") + (metres == kStep ? " +step" : metres == -kStep ? " -step" : " ?"));
+        names.push_back(name);
+        return moved(key, axis, metres);
+    }
+    MenuMessage moveAllMasks(Axis axis, double metres) override { return moved("ALL", axis, metres); }
+
+private:
+    MenuMessage moved(const std::string& what, Axis axis, double metres)
+    {
+        done.push_back(what + (axis == Axis::X ? " X" : axis == Axis::Y ? " Y" : " Z") + (metres == kStep ? " +step" : metres == -kStep ? " -step" : " ?"));
+        if (duringMove) duringMove();
         return answer;
     }
 };
@@ -108,9 +135,21 @@ protected:
         ADD_FAILURE() << "no line " << label;
         return {};
     }
+    // The mask chosen, as the menu shows it.
+    std::string choice() const
+    {
+        const MenuView::Row r = row("Mask to move");
+        return r.value + r.valueOwner + r.valueEnd;
+    }
+    void choose(const std::string& shown)
+    {
+        ASSERT_NO_FATAL_FAILURE(goTo("Mask to move"));
+        for (int i = 0; i < 9 && choice() != shown; ++i) session.press(MenuKey::Right);
+        ASSERT_EQ(shown, choice());
+    }
     void goTo(const std::string& label)
     {
-        for (int i = 0; i < 8 && selected() != label; ++i) session.press(MenuKey::Down);
+        for (int i = 0; i < static_cast<int>(kMenuLines.size()) && selected() != label; ++i) session.press(MenuKey::Down);
         ASSERT_EQ(label, selected());
     }
     void expectKeys(bool menuKey, bool navigation)
@@ -223,9 +262,9 @@ TEST_F(MenuSessionTest, UT39_EachPressCarriesOutItsLinesAction)
         {"Wheel mask", {"wheel off"}, {}, {"wheel off"}},
         {"Button box mask", {"button_box off"}, {}, {"button_box off"}},
         {"Recenter", {}, {}, {"recenter"}},
-        {"Masks left / right", {"X -step"}, {"X +step"}, {}},
-        {"Masks down / up", {"Y -step"}, {"Y +step"}, {}},
-        {"Masks forward / back", {"Z -step"}, {"Z +step"}, {}},
+        {"Left / right", {"cab X -step"}, {"cab X +step"}, {}},
+        {"Down / up", {"cab Y -step"}, {"cab Y +step"}, {}},
+        {"Forward / back", {"cab Z -step"}, {"cab Z +step"}, {}},
     };
     gameInFront();
     openMenu();
@@ -281,21 +320,21 @@ TEST_F(MenuSessionTest, UT39_RowsShowWhatTheFilesHold)
     EXPECT_EQ(std::optional<bool>(false), row("Wheel mask").on);
     EXPECT_EQ("", row("Recenter").value);
     EXPECT_EQ("", row("Close").value);
-    EXPECT_EQ("0.0 cm", row("Masks left / right").value);
-    EXPECT_EQ("35.0 cm down", row("Masks down / up").value);
-    EXPECT_EQ("47.0 cm forward", row("Masks forward / back").value);
-    EXPECT_EQ(LineKind::Step, row("Masks down / up").kind);
+    EXPECT_EQ("0.0 cm", row("Left / right").value);
+    EXPECT_EQ("35.0 cm down", row("Down / up").value);
+    EXPECT_EQ("47.0 cm forward", row("Forward / back").value);
+    EXPECT_EQ(LineKind::Step, row("Down / up").kind);
 
     const MenuView before = session.view();
     EXPECT_TRUE(before == session.view());
-    actions.position = std::array<double, 3>{0.01, -0.35, -0.47};
+    actions.rig->masks[0].positionM[0] = 0.01;
     EXPECT_TRUE(before != session.view());
 }
 
 TEST_F(MenuSessionTest, UT39_WhatIsNotKnownSaysUnknownAndItsMaskKeysDoNothing)
 {
     actions.known = std::nullopt;
-    actions.position = std::nullopt;
+    actions.rig = std::nullopt;
     gameInFront();
     openMenu();
     for (const char* line : {"Cabin mask", "Wheel mask", "Button box mask"}) {
@@ -306,7 +345,7 @@ TEST_F(MenuSessionTest, UT39_WhatIsNotKnownSaysUnknownAndItsMaskKeysDoNothing)
         for (const MenuKey key : {MenuKey::Left, MenuKey::Right, MenuKey::Enter}) session.press(key);
     }
     EXPECT_TRUE(actions.done.empty());
-    for (const char* line : {"Masks left / right", "Masks down / up", "Masks forward / back"}) EXPECT_EQ("Unknown", row(line).value);
+    for (const char* line : {"Mask to move", "Left / right", "Down / up", "Forward / back"}) EXPECT_EQ("Unknown", row(line).value);
 }
 
 TEST(MenuPositionText, UT39_NamesTheDirectionInsteadOfASign)
@@ -436,7 +475,7 @@ TEST_F(MenuSessionTest, UT39_MaskingOffSaysWhyAndNeverAsksForARecenter)
     gameInFront();
     session.layerState(layerState(Centre::Off, "Masking is off in this game: UT-39."), kRecenterKey);
     openMenu();
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < static_cast<int>(kMenuLines.size()); ++i) {
         const MenuMessage message = session.view().message;
         EXPECT_TRUE(contains(message.text, "No masks in this game. Masking is off in this game: UT-39.")) << message.text;
         EXPECT_FALSE(contains(message.text, kRecenterKey));
@@ -449,4 +488,314 @@ TEST_F(MenuSessionTest, UT39_MaskingOffSaysWhyAndNeverAsksForARecenter)
     EXPECT_EQ("Recenter sent", session.view().message.text) << "the result of a press shows first";
     session.press(MenuKey::Down);
     EXPECT_TRUE(contains(session.view().message.text, "No masks in this game."));
+}
+
+// ---- One mask at a time -------------------------------------------------------------------------
+
+TEST_F(MenuSessionTest, UT39_TheFirstMaskIsChosenAndAllMasksComesLastAndWraps)
+{
+    gameInFront();
+    openMenu();
+    EXPECT_EQ("Cabin", choice());
+    EXPECT_EQ(LineKind::Choice, row("Mask to move").kind);
+    goTo("Mask to move");
+    for (const MenuKey next : {MenuKey::Right, MenuKey::Enter}) {
+        for (const char* shown : {"Wheel rim", "Buttons", "All masks", "Cabin"}) {
+            session.press(next);
+            EXPECT_EQ(shown, choice());
+        }
+    }
+    for (const char* shown : {"All masks", "Buttons", "Wheel rim", "Cabin"}) {
+        session.press(MenuKey::Left);
+        EXPECT_EQ(shown, choice());
+    }
+    EXPECT_TRUE(actions.done.empty()) << "choosing changes no file";
+}
+
+TEST_F(MenuSessionTest, UT39_ThePositionLinesShowAndMoveOnlyTheChosenMask)
+{
+    struct Case {
+        const char* shown;
+        const char* key;
+        const char* values[3];
+    };
+    const Case cases[] = {{"Cabin", "cab", {"0.0 cm", "35.0 cm down", "47.0 cm forward"}},
+        {"Wheel rim", "rim", {"10.0 cm right", "20.0 cm up", "30.0 cm back"}},
+        {"Buttons", "box", {"10.0 cm left", "20.0 cm down", "30.0 cm forward"}}, {"All masks", "ALL", {nullptr, nullptr, nullptr}}};
+    const char* lines[] = {"Left / right", "Down / up", "Forward / back"};
+    const char* axes[] = {" X", " Y", " Z"};
+    gameInFront();
+    openMenu();
+    for (const Case& c : cases) {
+        SCOPED_TRACE(c.shown);
+        ASSERT_NO_FATAL_FAILURE(choose(c.shown));
+        for (int axis = 0; axis < 3; ++axis) {
+            if (c.values[axis] != nullptr) {
+                EXPECT_EQ(c.values[axis], row(lines[axis]).value);
+            }
+            ASSERT_NO_FATAL_FAILURE(goTo(lines[axis]));
+            actions.done.clear();
+            actions.names.clear();
+            session.press(MenuKey::Right);
+            session.press(MenuKey::Left);
+            session.press(MenuKey::Enter);
+            const std::string what = std::string(c.key) + axes[axis];
+            EXPECT_EQ((std::vector<std::string>{what + " +step", what + " -step"}), actions.done);
+            for (const std::string& name : actions.names) EXPECT_EQ(c.shown, name);
+        }
+    }
+}
+
+TEST_F(MenuSessionTest, UT39_TheChoiceIsKeptByItsMaskNotItsPlace)
+{
+    gameInFront();
+    openMenu();
+    choose("Wheel rim");
+    std::swap(actions.rig->masks[0], actions.rig->masks[1]);
+    ++actions.rig->readCount;
+    EXPECT_EQ("Wheel rim", choice());
+    actions.rig->masks[0].name = "Rim, renamed";
+    EXPECT_EQ("Rim, renamed", choice());
+    session.press(MenuKey::ToggleMenu);
+    session.press(MenuKey::ToggleMenu);
+    EXPECT_EQ("Rim, renamed", choice());
+    session.gameEnded();
+    session.frontChanged(kOtherGame, 99);
+    openMenu();
+    EXPECT_EQ("Rim, renamed", choice());
+    goTo("Left / right");
+    session.press(MenuKey::Right);
+    ASSERT_FALSE(actions.done.empty());
+    EXPECT_EQ("rim X +step", actions.done.back());
+
+    choose("All masks");
+    session.press(MenuKey::ToggleMenu);
+    actions.rig->masks.erase(actions.rig->masks.begin());
+    session.press(MenuKey::ToggleMenu);
+    EXPECT_EQ("All masks", choice());
+}
+
+TEST_F(MenuSessionTest, UT39_WhileRigJsonCantBeUsedNothingMovesAndTheChoiceIsKept)
+{
+    gameInFront();
+    openMenu();
+    choose("Wheel rim");
+    const RigMasks before = actions.rig;
+    actions.rig = std::nullopt;
+    for (const char* line : {"Mask to move", "Left / right", "Down / up", "Forward / back"}) {
+        SCOPED_TRACE(line);
+        ASSERT_NO_FATAL_FAILURE(goTo(line));
+        session.press(MenuKey::Right);
+        session.press(MenuKey::Left);
+        EXPECT_FALSE(session.view().message.text.empty());
+        EXPECT_TRUE(session.view().message.failed);
+    }
+    EXPECT_TRUE(actions.done.empty());
+    actions.rig = before;
+    EXPECT_EQ("Wheel rim", choice());
+    session.press(MenuKey::Left);
+    EXPECT_EQ((std::vector<std::string>{"rim Z -step"}), actions.done);
+}
+
+TEST_F(MenuSessionTest, UT39_WithoutMasksNothingMovesUntilThereIsOne)
+{
+    const RigMasks full = actions.rig;
+    actions.rig->masks.clear();
+    gameInFront();
+    openMenu();
+    EXPECT_NE("All masks", choice()) << "all together only when that is chosen";
+    EXPECT_FALSE(choice().empty());
+    for (const char* line : {"Left / right", "Down / up", "Forward / back"}) {
+        ASSERT_NO_FATAL_FAILURE(goTo(line));
+        session.press(MenuKey::Left);
+        session.press(MenuKey::Right);
+        EXPECT_FALSE(session.view().message.text.empty());
+    }
+    EXPECT_TRUE(actions.done.empty());
+    actions.rig = full;
+    EXPECT_EQ("Cabin", choice());
+}
+
+TEST_F(MenuSessionTest, UT39_AKeyHeldWhileItsMaskGoesAwayMovesNoOtherMask)
+{
+    for (const bool foundByTheMove : {false, true}) {
+        SCOPED_TRACE(foundByTheMove ? "the move itself reads the file again" : "between two repeats");
+        FakeActions a;
+        MenuSession s{hotkey("I"), kStep, {kGame}, a};
+        s.frontChanged(kGame, kPid);
+        s.press(MenuKey::ToggleMenu);
+        for (int i = 0; i < 4; ++i) s.press(MenuKey::Down);
+        s.press(MenuKey::Right);  // Wheel rim
+        s.press(MenuKey::Down);
+        s.press(MenuKey::Down);
+        s.press(MenuKey::Right);
+        ASSERT_EQ((std::vector<std::string>{"rim Y +step"}), a.done);
+        const auto takeOff = [&a] {
+            a.rig->masks.erase(a.rig->masks.begin() + 1);
+            ++a.rig->readCount;
+        };
+        std::size_t asked = 1;
+        if (foundByTheMove) {
+            a.duringMove = takeOff;
+            a.answer = {"Wheel rim not moved", true};
+            s.press(MenuKey::Right);
+            a.duringMove = nullptr;
+            a.answer = {};
+            asked = 2;
+        } else {
+            takeOff();
+        }
+        for (int i = 0; i < 20; ++i) s.press(MenuKey::Right);
+        EXPECT_EQ(asked, a.done.size()) << "only for the mask that was chosen";
+        for (const std::string& d : a.done) EXPECT_EQ("rim Y +step", d);
+        const MenuMessage message = s.view().message;
+        EXPECT_TRUE(message.failed);
+        EXPECT_TRUE(contains(message.text, "Wheel rim")) << message.text;
+        s.press(MenuKey::Enter);  // another key
+        EXPECT_EQ(asked, a.done.size());
+        s.press(MenuKey::Right);
+        EXPECT_EQ("cab Y +step", a.done.back());
+    }
+}
+
+TEST_F(MenuSessionTest, UT39_ChoosingALineEndsTheWaitToo)
+{
+    gameInFront();
+    openMenu();
+    choose("Buttons");
+    goTo("Left / right");
+    actions.rig->masks.pop_back();
+    session.press(MenuKey::Right);
+    session.press(MenuKey::Right);
+    EXPECT_TRUE(actions.done.empty());
+    session.press(MenuKey::Down);
+    session.press(MenuKey::Up);
+    EXPECT_EQ("Cabin", choice());
+    session.press(MenuKey::Right);
+    EXPECT_EQ((std::vector<std::string>{"cab X +step"}), actions.done);
+}
+
+TEST_F(MenuSessionTest, UT39_AMaskThatWentAwayWhileTheMenuWasClosedGivesTheFirst)
+{
+    gameInFront();
+    openMenu();
+    choose("Buttons");
+    session.press(MenuKey::ToggleMenu);
+    actions.rig->masks.pop_back();
+    ++actions.rig->readCount;
+    openMenu();
+    EXPECT_EQ("Cabin", choice());
+    goTo("Forward / back");
+    session.press(MenuKey::Left);
+    EXPECT_EQ((std::vector<std::string>{"cab Z -step"}), actions.done);
+}
+
+TEST_F(MenuSessionTest, UT39_MasksThatReadTheSameAreToldApart)
+{
+    actions.rig->masks = {rigMask("a", "Rim", "rig", "Rig A"), rigMask("b", "Rim", "wheel", "Wheel 1"), rigMask("c", "Rim", "wheel", "Wheel 1"),
+        rigMask("d", "Rim", "button box", "Wheel 1"), rigMask("e", "All masks", "button box", "Box 1"), rigMask("f", "Alone", "button box", "Box 1")};
+    const std::vector<RigMask> masks = actions.rig->masks;
+    gameInFront();
+    openMenu();
+    goTo("Mask to move");
+    std::map<std::string, int> seen;
+    for (std::size_t i = 0; i <= masks.size(); ++i) {
+        const std::string shown = choice();
+        EXPECT_EQ(1, ++seen[shown]) << shown;
+        EXPECT_EQ(i < masks.size() ? masks[i].name : "All masks", row("Mask to move").value);
+        if (i < 5) {
+            EXPECT_TRUE(contains(shown, masks[i].ownerName)) << shown;
+        } else {
+            EXPECT_EQ("", row("Mask to move").valueOwner);
+        }
+        session.press(MenuKey::Right);
+    }
+    EXPECT_EQ(masks.size() + 1, seen.size());
+}
+
+TEST_F(MenuSessionTest, UT39_AMaskThatIsntDrawnSaysOffAndWhyAndStillMoves)
+{
+    const std::string why = "Wheel mask above is off.";
+    actions.rig->masks[1].hidden = why;
+    gameInFront();
+    openMenu();
+    choose("Wheel rim (off)");
+    EXPECT_TRUE(contains(session.view().message.text, why)) << session.view().message.text;
+    goTo("Down / up");
+    actions.answer = {"UT-39 moved.", false};
+    session.press(MenuKey::Right);
+    EXPECT_EQ((std::vector<std::string>{"rim Y +step"}), actions.done);
+    EXPECT_TRUE(contains(session.view().message.text, "UT-39 moved."));
+    EXPECT_TRUE(contains(session.view().message.text, why)) << session.view().message.text;
+    actions.answer = {"UT-39 no.", true};
+    session.press(MenuKey::Right);
+    EXPECT_TRUE(contains(session.view().message.text, "UT-39 no."));
+    EXPECT_TRUE(session.view().message.failed);
+    actions.rig->masks[1].hidden.clear();
+    EXPECT_EQ("Wheel rim", choice());
+}
+
+TEST_F(MenuSessionTest, UT39_AllMasksShowHowFarTheyWereMovedTogether)
+{
+    gameInFront();
+    openMenu();
+    choose("All masks");
+    const std::string none = row("Down / up").value;
+    EXPECT_FALSE(contains(none, "35.0"));
+    EXPECT_FALSE(contains(none, " up"));
+    goTo("Down / up");
+    session.press(MenuKey::Right);
+    session.press(MenuKey::Right);
+    EXPECT_EQ("moved 5.0 cm up", row("Down / up").value);
+    EXPECT_EQ(none, row("Left / right").value);
+    actions.answer = {"UT-39 at the limit", true};
+    session.press(MenuKey::Right);
+    actions.answer = {};
+    EXPECT_EQ("moved 5.0 cm up", row("Down / up").value) << "nothing moved";
+    for (int i = 0; i < 3; ++i) session.press(MenuKey::Left);
+    EXPECT_EQ("moved 2.5 cm down", row("Down / up").value);
+    session.press(MenuKey::Right);
+    EXPECT_EQ(none, row("Down / up").value) << "back where they were";
+    session.press(MenuKey::Right);
+
+    // A move of one mask in between doesn't count.
+    choose("Cabin");
+    goTo("Down / up");
+    session.press(MenuKey::Right);
+    choose("All masks");
+    EXPECT_EQ("moved 2.5 cm up", row("Down / up").value);
+
+    ++actions.rig->readCount;  // rig.json was read again
+    EXPECT_EQ(none, row("Down / up").value);
+    goTo("Down / up");
+    session.press(MenuKey::Left);
+    EXPECT_EQ("moved 2.5 cm down", row("Down / up").value);
+    actions.duringMove = [this] { ++actions.rig->readCount; };  // the press itself found it changed
+    session.press(MenuKey::Left);
+    actions.duringMove = nullptr;
+    EXPECT_EQ("moved 2.5 cm down", row("Down / up").value) << "counted from the file just read";
+    session.press(MenuKey::ToggleMenu);
+    session.press(MenuKey::ToggleMenu);
+    EXPECT_EQ("All masks", choice());
+    EXPECT_EQ(none, row("Down / up").value);
+}
+
+TEST(MenuShortened, UT39_CutsOnlyWhatDoesntFitAndNeverACharacter)
+{
+    const auto bytes = [](std::size_t most) { return [most](const std::string& s) { return s.size() <= most; }; };
+    EXPECT_EQ("", shortened("", bytes(0)));
+    EXPECT_EQ("Wheel rim", shortened("Wheel rim", bytes(9)));
+    EXPECT_EQ("Wheel...", shortened("Wheel rim", bytes(8)));
+    // Characters of 1, 2, 3 and 4 bytes.
+    const std::string text = "a\xC3\xA9\xE2\x82\xAC\xF0\x9F\x8F\x81z\xC3\xA9\xE2\x82\xAC";
+    const std::size_t starts[] = {0, 1, 3, 6, 10, 11, 13, 16};
+    ASSERT_EQ(16u, text.size());
+    for (std::size_t most = 3; most < text.size(); ++most) {
+        std::size_t keep = 0;
+        for (const std::size_t s : starts) {
+            if (s + 3 <= most) keep = s;
+        }
+        EXPECT_EQ(text.substr(0, keep) + "...", shortened(text, bytes(most))) << most;
+    }
+    EXPECT_EQ(text, shortened(text, bytes(text.size())));
 }

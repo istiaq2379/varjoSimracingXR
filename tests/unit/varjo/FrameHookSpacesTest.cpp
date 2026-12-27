@@ -16,7 +16,9 @@
 #include "HeadsetPanelTestSupport.hpp"
 #include "LocalAppData.hpp"
 #include "RigAnchor.h"
+#include "RigConfig.h"
 
+#include <array>
 #include <functional>
 #include <mutex>
 #include <optional>
@@ -371,6 +373,102 @@ TEST_F(FrameHookCentre, UT15_RestartPutsTheMasksBackInTheRoomWithoutAnyKey)
         EXPECT_TRUE(st.stageSpace);
         layer->pollRigAnchor();
         EXPECT_EQ("restored", field(state(), "centre"));
+        endGame(g);
+    }
+}
+
+// Two masks moved by themselves in the headset menu, by different amounts: seen in the
+// running game, and at the next start without any key; the third mask stays. rig.json gets
+// the text the launcher writes (srxr::config::rigToJson); that the menu's keys lead to it is
+// MenuMaskMovesTest.cpp in tests/unit/frontend.
+TEST_F(FrameHookCentre, UT15_RestartDrawsEachMaskWhereItWasMovedTo)
+{
+    namespace cfg = srxr::config;
+    srxr_test::TempDir data;
+    const srxr_test::LocalAppData redirect(data.path().c_str());
+    const fs::path config = data.path() / "SimRacingXR" / "config";
+    fs::create_directories(config);
+
+    const cfg::json::ParseResult parsed = cfg::json::parse(hardRig());
+    ASSERT_TRUE(parsed.ok) << parsed.error;
+    cfg::RigConfig rig;
+    std::string error;
+    ASSERT_TRUE(cfg::rigFromJson(parsed.value, rig, error)) << error;
+    cfg::DeviceConfig buttons;
+    buttons.id = "box_1";
+    buttons.masks = {rig.rigs[0].masks[0]};
+    buttons.masks[0].id = "buttons";
+    buttons.masks[0].positionM = {0.3, -0.4, -0.45};
+    buttons.masks[0].sizeM = {0.2, 0.1, 0.08};
+    rig.rigs[0].buttonBoxes = {buttons};
+    rig.rigs[0].activeButtonBox = "box_1";
+    srxr_test::writeTextFile(config / "rig.json", cfg::rigToJson(rig));
+    srxr_test::writeTextFile(config / "recenter.request", "1");
+
+    cfg::RigConfig after = rig;
+    after.rigs[0].masks[0].positionM = {-0.12, -0.32, -0.5};
+    after.rigs[0].wheels[0].masks[0].positionM = {0.0, -0.3, -0.52};
+
+    srxr::FrameHookSettings settings = centreSettings();
+    settings.rigMaskSource = &srxr::systemRigMaskSource;
+    settings.maskSwitchesFile = &srxr::systemMaskSwitchesFile;
+    settings.recenterFile = &srxr::systemRecenterFile;
+    settings.rigAnchorFile = &srxr::systemRigAnchorFile;
+    settings.layerStateFile = &srxr::systemLayerStateFile;
+
+    // The middle of each mask's vertices: box, rim, buttons, in that order in the mesh.
+    const auto expectMasksAt = [](const cfg::RigConfig& c, const float* positions, uint32_t count) {
+        ASSERT_EQ(kBoxVertices + kRimVertices + kBoxVertices, count);
+        const cfg::RigProfile& p = c.rigs[0];
+        const std::array<double, 3> at[] = {p.masks[0].positionM, p.wheels[0].masks[0].positionM, p.buttonBoxes[0].masks[0].positionM};
+        const uint32_t vertices[] = {kBoxVertices, kRimVertices, kBoxVertices};
+        uint32_t v = 0;
+        for (size_t m = 0; m < 3; ++m) {
+            double middle[3] = {};
+            for (uint32_t i = 0; i < vertices[m]; ++i, ++v) {
+                for (uint32_t k = 0; k < 3; ++k) middle[k] += positions[3 * v + k] / static_cast<double>(vertices[m]);
+            }
+            for (size_t k = 0; k < 3; ++k) EXPECT_NEAR(at[m][k], middle[k], 1e-5) << "mask " << m << " axis " << k;
+        }
+    };
+    const srxr_test::FakeRenderer& r = srxr_test::fakeRenderer();
+    {
+        MaskGame g;
+        auto layer = start(g, settings);
+        ASSERT_FALSE(HasFatalFailure());
+        ASSERT_NO_FATAL_FAILURE(expectMasksAt(rig, r.meshPositions, r.meshVertexCount));
+        ASSERT_NO_FATAL_FAILURE(frame(g));
+        ASSERT_NO_FATAL_FAILURE(frame(g));
+        srxr_test::writeTextFile(config / "recenter.request", "another press");
+        layer->pollRecenter();
+        ASSERT_NO_FATAL_FAILURE(framesAt(g, 2, kSeated.place));
+        srxr_test::writeTextFile(config / "rig.json", cfg::rigToJson(after));
+        layer->pollRigMasks();
+        ASSERT_NO_FATAL_FAILURE(framesAt(g, 3, kSeated.place));
+        ASSERT_NO_FATAL_FAILURE(expectMasksAt(after, r.lastUpdatePositions, r.lastUpdate.vertexCount));
+        layer->pollRigAnchor();
+        endGame(g);
+        srxr::setActiveLayerForTesting(nullptr);
+    }
+
+    // The next start: LOCAL is somewhere else, and nobody presses a key.
+    srxr_test::resetFakeNext();
+    srxr_test::resetFakeRenderer();
+    m_game = kGameMoved;
+    m_person = kLeaning;
+    {
+        MaskGame g;
+        auto layer = start(g, settings);
+        ASSERT_FALSE(HasFatalFailure());
+        ASSERT_NO_FATAL_FAILURE(expectMasksAt(after, r.meshPositions, r.meshVertexCount));
+        ASSERT_NO_FATAL_FAILURE(frame(g));
+        for (int i = 0; i < 3; ++i) {
+            layer->pollRecenter();
+            layer->pollRigMasks();
+            ASSERT_NO_FATAL_FAILURE(framesAt(g, 1, kSeated.place));
+        }
+        ASSERT_NO_FATAL_FAILURE(expectMasksAt(after, r.meshPositions, r.meshVertexCount));
+        EXPECT_EQ(0u, layer->maskStatus().recenters) << "no key";
         endGame(g);
     }
 }
