@@ -10,10 +10,10 @@ SimRacingXR_Launcher draws the menu and registers its keys; the layer only shows
 | --- | --- | --- |
 | `headsetMenu.hotkey` (`I`) | Opens the menu, on its first line | Closes it |
 | Up, Down | Nothing | Choose a line; wraps around at the ends |
-| Left, Right | Nothing | A mask: off, on. A mask position: one step minus, one step plus |
+| Left, Right | Nothing | A mask: off, on. A position line: Left moves one step left, down or forward; Right moves one step right, up or back |
 | Enter | Nothing | Recenter or Close: presses it. A mask: flips it |
 
-Lines: Cabin mask, Wheel mask, Button box mask, Recenter, Mask position X, Y and Z (all rig masks together; +X right, +Y up, +Z back), Close.
+Lines: Cabin mask, Wheel mask, Button box mask, Recenter, Masks left / right, Masks up / down, Masks forward / back (all rig masks together), Close.
 
 - The menu key is registered only while a game from `launcher.json` is in front (`games[].layerProcess`; without one, the exe srxr starts), and the other keys only while the menu is open as well. They are given back when another window comes to the front, the menu closes or the launcher ends.
 - Holding Left or Right repeats; the other keys act once per press.
@@ -32,9 +32,9 @@ The menu also opens by itself then, on the Recenter line, once per game process 
 | --- | --- |
 | Cabin, Wheel, Button box mask | Sets that switch in `mask-switches.cfg`, as the launcher's hotkeys do. Nothing is written when it is already so |
 | Recenter | The same request as the recenter hotkey |
-| Mask position X, Y, Z | Moves every mask of the active rig in `rig.json`, with those of all its wheels and button boxes, so another wheel keeps the alignment. If one mask would pass the limits of `rig.schema.json`, nothing moves |
+| Masks left / right (X), up / down (Y), forward / back (Z) | Moves every mask of the active rig in `rig.json`, with those of all its wheels and button boxes, so another wheel keeps the alignment. If one mask would pass the limits of `rig.schema.json`, nothing moves |
 
-The position shown is that of the rig's first mask. The lines follow the files, also when they change in the window, with a hotkey or by hand (looked at once a second while the menu is open).
+The position shown is that of the rig's first mask, from the rig's centre. It names the direction instead of a sign, such as `47.0 cm forward`; in `rig.json` that is Z = -0.47, because +Z points back towards the driver (+X right, +Y up). The lines follow the files, also when they change in the window, with a hotkey or by hand (looked at once a second while the menu is open).
 
 A move and the window's Masks (rig.json) panel share one copy of the file, so neither overwrites the other. While a key repeats the file is written at most once per `rigMaskPanel.writeIntervalMs`, and the last position always. If someone else changed the file meanwhile, the menu reads it again and asks for the key press again; with an unwritten edit in the window, nothing is written until you choose Reload or Overwrite there.
 

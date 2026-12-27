@@ -64,7 +64,7 @@ std::vector<KeyBinding> keyBindings(const KeysToRegister& keys, const recenter::
 struct MenuView {
     struct Row {
         std::string label;
-        std::string value;  // "On", "Off", "-35.0 cm", "Unknown"; empty for a button
+        std::string value;  // "On", "Off", "35.0 cm down", "Unknown"; empty for a button
         LineKind kind = LineKind::Button;
         std::optional<bool> on;  // for the colour; the value says it in words
         bool selected = false;
@@ -77,8 +77,9 @@ struct MenuView {
 bool operator==(const MenuView& a, const MenuView& b);
 inline bool operator!=(const MenuView& a, const MenuView& b) { return !(a == b); }
 
-// "-35.0 cm": one decimal, a plus sign above zero, never "-0.0".
-std::string positionText(double metres);
+// "35.0 cm down": the direction in words instead of a sign (rig space: +X right, +Y up, +Z back
+// towards the driver). "0.0 cm" when it rounds to zero.
+std::string positionText(Axis axis, double metres);
 
 // ---- The session ----------------------------------------------------------------------------
 

@@ -26,9 +26,9 @@ const char* hint(MenuLine line, bool known)
     case MenuLine::ButtonBoxMask:
         return known ? "" : "The mask switches can't be read; see the launcher's window.";
     case MenuLine::Recenter: return "Sit as you drive and look straight ahead, then press Enter.";
-    case MenuLine::PositionX: return known ? "All masks move together. Plus is to the right." : kNoRig;
-    case MenuLine::PositionY: return known ? "All masks move together. Plus is up." : kNoRig;
-    case MenuLine::PositionZ: return known ? "All masks move together. Plus is towards you." : kNoRig;
+    case MenuLine::PositionX: return known ? "All masks move together. Left key: left. Right key: right." : kNoRig;
+    case MenuLine::PositionY: return known ? "All masks move together. Left key: down. Right key: up." : kNoRig;
+    case MenuLine::PositionZ: return known ? "All masks move together. Left key: forward. Right key: back, towards you." : kNoRig;
     case MenuLine::Close: break;
     }
     return "";
@@ -69,12 +69,16 @@ bool operator==(const MenuView& a, const MenuView& b)
     return a.message == b.message && a.keys == b.keys;
 }
 
-std::string positionText(double metres)
+std::string positionText(Axis axis, double metres)
 {
+    static constexpr const char* kDirections[3][2] = {{"left", "right"}, {"down", "up"}, {"forward", "back"}};
     const double tenths = std::round(metres * 1000.0);
+    if (tenths == 0.0) {
+        return "0.0 cm";
+    }
     char text[48];
-    std::snprintf(text, sizeof(text), tenths > 0.0 ? "+%.1f cm" : "%.1f cm", tenths == 0.0 ? 0.0 : tenths / 10.0);
-    return text;
+    std::snprintf(text, sizeof(text), "%.1f cm ", std::fabs(tenths) / 10.0);
+    return std::string(text) + kDirections[static_cast<int>(axis)][tenths > 0.0 ? 1 : 0];
 }
 
 MenuSession::MenuSession(const recenter::Hotkey& menuHotkey, double positionStepMeters, std::vector<std::string> games,
@@ -185,7 +189,7 @@ MenuView MenuSession::view() const
         } else if (row.kind == LineKind::Step) {
             known = position.has_value();
             const std::size_t axis = rows[i].line == MenuLine::PositionX ? 0 : rows[i].line == MenuLine::PositionY ? 1 : 2;
-            row.value = known ? positionText((*position)[axis]) : "Unknown";
+            row.value = known ? positionText(static_cast<Axis>(axis), (*position)[axis]) : "Unknown";
         }
         if (row.selected) {
             view.message = !message_.text.empty()  ? message_

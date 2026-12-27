@@ -1,4 +1,4 @@
-SimRacingXR rig bundle, commit @COMMIT@, branch @BRANCH@ (milestones M1 to M4, tests IT-01 to IT-03 and IT-14 part 1)
+SimRacingXR rig bundle, commit @COMMIT@, branch @BRANCH@ (milestones M1 to M5, tests IT-01 to IT-03, IT-05, IT-14 part 1 and IT-18)
 
 
 SimRacingXR_Launcher.exe  status lights, layer registration, bench start, run log
@@ -89,3 +89,18 @@ IT-14 part 1 in brief (M4: launcher Masks panel and rig.json; after IT-03 passes
    rig.json (file)"). One lap, quit cleanly, copy the layer log.
 Full checklist and what to send back:
 @REPO_URL@/blob/@COMMIT_FULL@/tests/integration/IT-14-m4-masks-from-rig-json.md
+
+IT-05 and IT-18 in brief (M5: the saved rig centre and the headset menu; after IT-14 part 1; close iRacing fully):
+At each start:
+1. Varjo Base running, headset connected.
+2. SimRacingXR_Launcher.exe open, and left open (minimised is fine): the menu and all hotkeys need it.
+3. iRacing fully closed, including its tray icon, then: .\srxr.exe launch iracing
+Once, the first time: sit in your driving position, look straight ahead and press Ctrl+Alt+Home. That saves the
+rig's centre (%LOCALAPPDATA%\SimRacingXR\config\rig-anchor.json). Later starts restore it by themselves, and
+Varjo's own recentre should no longer move the masks. Press it again only if the menu or the launcher asks.
+Headset menu: press I while iRacing's window is in front; I again closes it. Up and Down choose a line, Left and
+Right change it, Enter presses or switches. It turns the cabin, wheel and button box masks on and off, recenters,
+and moves all masks (left / right, up / down, forward / back). Mask switches and positions are saved.
+To use another key, change headsetMenu.hotkey in launcher.json.
+Full checklist and what to send back:
+@REPO_URL@/blob/@COMMIT_FULL@/tests/integration/IT-05-IT-18-rig-centre-and-headset-menu.md

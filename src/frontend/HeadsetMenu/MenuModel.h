@@ -29,7 +29,7 @@ inline constexpr std::array<MenuLine, 8> kMenuLines = {
 
 enum class LineKind { Switch, Button, Step };
 
-const char* label(MenuLine line);  // "Cabin mask", "Mask position X", ...
+const char* label(MenuLine line);  // "Cabin mask", "Masks left / right", ...
 LineKind kind(MenuLine line);
 
 // ---- The actions -----------------------------------------------------------------
