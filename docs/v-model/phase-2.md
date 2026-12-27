@@ -69,4 +69,4 @@
 | IT-05 | IF-04 | Centre key pressed, then recentre in Varjo Base | Mask doesn’t move | Not run |
 | IT-06 | IF-02 | Hands on and off the wheel, on the bench and in iRacing | Capsules follow the hands; fallback volume when tracking drops | Not run |
 | IT-07 | IF-06 | Calibrate on the bench, then start iRacing | Same mask placement in the game | Not run |
-| IT-18 | IF-12 | In an iRacing test session, open the menu with I, switch a mask, recenter and move a mask, then close it; type in chat; check the ignition; close the launcher with the menu open | Each action shows in the headset; the engine keeps running; frame budget held; the game carries on when the launcher stops | Not run |
+| IT-18 | IF-12 | In an iRacing test session, open the menu with I, switch a mask, recenter, move one mask and then all of them, then close it; type in chat; check the ignition; close the launcher with the menu open | Each action shows in the headset; the other masks stay put when one is moved; the engine keeps running; frame budget held; the game carries on when the launcher stops | Not run |

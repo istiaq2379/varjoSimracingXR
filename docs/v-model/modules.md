@@ -9,7 +9,7 @@ Twenty-five modules, grouped by subsystem; the integration layer's modules are s
 | Subsystem | Module | Responsibility | Design rule | Tests |
 | --- | --- | --- | --- | --- |
 | Front end | ConfigEditor | Desktop app that edits every JSON file | Forms built from the JSON Schemas | UT-22 |
-| Front end | HeadsetMenu | Menu inside the headset for calibration and races; the first version (M5) has masks on or off, recenter and mask position | Drawn by the launcher into a shared texture; what each key does is plain C++; same forms as ConfigEditor from M18 | UT-39, IT-14, IT-18 |
+| Front end | HeadsetMenu | Menu inside the headset for calibration and races; the first version (M5) has masks on or off, recenter and the position of each mask | Drawn by the launcher into a shared texture; what each key does is plain C++; same forms as ConfigEditor from M18 | UT-39, IT-14, IT-18 |
 | Front end | Calibration | Keyboard, pinch and gizmo editing of masks | Hit tests in rig space with steering applied; one action per key | UT-09, UT-10 |
 | Detection | WheelInput | Steering angle from the G Pro through DirectInput | Raw axis normalised to −1 to 1 and clamped; device and axis from input.json | UT-07 |
 | Detection | WheelCalibration | Hub centre, axis and rim radius from rim points | Plane fit, circle fit, then least-squares refinement | UT-20 |

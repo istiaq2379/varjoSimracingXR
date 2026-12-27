@@ -3,7 +3,7 @@
 Milestone M5. Two parts that share the launcher's hotkeys but can land apart:
 
 - **A. Rig anchor.** The existing recenter key (Ctrl+Alt+Home) moves the rig masks, the centre is kept after a restart, and a Varjo recentre should not move the masks. No marker on the rig.
-- **B. Menu in the headset.** Pressing I in iRacing (OpenXR mode) shows SimRacingXR's own interface as a panel in the headset; pressing it again hides it. First version: masks on or off, recenter, mask position.
+- **B. Menu in the headset.** Pressing I in iRacing (OpenXR mode) shows SimRacingXR's own interface as a panel in the headset; pressing it again hides it. First version: masks on or off, recenter, and moving each mask by itself or all together.
 
 Serves SR-01, SR-04, SR-07, SR-11, SR-14, SR-19; IF-04, IF-08, IF-12; UT-11, UT-12, UT-15, UT-38, UT-39; IT-05, IT-18, ST-04.
 
@@ -92,6 +92,8 @@ Rules for the layer:
 Outside iRacing every key types as usual: the launcher registers them only while iRacing's window is in front, and gives them back when it isn't. The key is `headsetMenu.hotkey` in `launcher.json`, like the recenter key. A key without Ctrl, Alt or Win is refused today, so this section alone allows one.
 
 The menu also opens by itself, on the Recenter line, when the layer says a centre is needed: once per game process, and only while that game is in front. It closes when the centre is there or masking turns out to be off, unless the person closed and opened it meanwhile.
+
+**Moving masks** (decided on 27 December 2026: every mask must be movable on its own). One line chooses the mask: each mask fitted now, by its name in `rig.json`, and "All masks" last. The three position lines then move only that one. Every move is written to `rig.json`, so the layer shows it while the menu is open and the next game start loads it. The first choice is a single mask, so all of them move together only when that is chosen.
 
 Mouse and wheel buttons are not in the first version. Wheel buttons come with M8c.
 
