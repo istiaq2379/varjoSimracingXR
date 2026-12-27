@@ -239,9 +239,10 @@ std::vector<std::string> globalEnvironmentWarnings(const LayerVariables& v)
 
 bool replaceFile(const std::filesystem::path& from, const std::filesystem::path& to, std::string& error)
 {
-    // The layer opens test-mask.cfg briefly (without delete sharing) each time it sees
-    // the file change, and a replace during that read fails with a sharing violation
-    // or access denied. Those are tried again; any other error is reported at once.
+    // Another process may have the file open for a moment without delete sharing, as the
+    // layer has when it reads a file it watches, and a replace during that time fails
+    // with a sharing violation or access denied. Those are tried again; any other error
+    // is reported at once.
     // Fixed retry mechanics, not a setting: 3 tries, 10 ms apart, at most 20 ms of
     // waiting on the UI thread.
     constexpr int kTries = 3;
@@ -261,6 +262,31 @@ bool replaceFile(const std::filesystem::path& from, const std::filesystem::path&
     return false;
 }
 
+void pauseMs(unsigned int milliseconds)
+{
+    Sleep(milliseconds);
+}
+
+static_assert(recenter::kModAlt == MOD_ALT && recenter::kModCtrl == MOD_CONTROL && recenter::kModShift == MOD_SHIFT &&
+                  recenter::kModWin == MOD_WIN,
+              "RecenterHotkey.h's modifier bits must be Windows' MOD_ values");
+
+bool registerHotkey(void* hwnd, int id, const recenter::Hotkey& hotkey, std::string& error)
+{
+    if (RegisterHotKey(static_cast<HWND>(hwnd), id, hotkey.modifiers | MOD_NOREPEAT, hotkey.virtualKey) != 0) {
+        return true;
+    }
+    const DWORD code = GetLastError();
+    error = code == ERROR_HOTKEY_ALREADY_REGISTERED
+                ? std::string("it is already used by Windows or another program (or a second SimRacingXR Launcher is open)")
+                : errorText(code);
+    return false;
+}
+
+void unregisterHotkey(void* hwnd, int id)
+{
+    UnregisterHotKey(static_cast<HWND>(hwnd), id);
+}
 bool openFolder(const std::filesystem::path& folder, std::string& error)
 {
     std::error_code ec;

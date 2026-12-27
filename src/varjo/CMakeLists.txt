@@ -66,6 +66,7 @@ endif()
 # imported from d3d11.dll or d3dcompiler_47.dll: the renderer works through the game's
 # device and loads the shader compiler at session start (see D3D11MaskRenderer.h).
 add_library(srxr_framehook STATIC
+    FrameHook/ConfigFile.cpp
     FrameHook/FrameHookLayer.cpp
     FrameHook/FrameHookMasking.cpp
     FrameHook/FrameHookSettings.cpp
@@ -73,6 +74,10 @@ add_library(srxr_framehook STATIC
     FrameHook/LayerLog.cpp
     FrameHook/MaskSettings.cpp
     FrameHook/MaskSettingsWatcher.cpp
+    FrameHook/MaskSwitches.cpp
+    FrameHook/MaskSwitchWatcher.cpp
+    FrameHook/ModulePin.cpp
+    FrameHook/RecenterWatcher.cpp
     MaskRenderer/D3D11MaskRenderer.cpp
     MaskRenderer/MaskFormats.cpp)
 target_include_directories(srxr_framehook PUBLIC

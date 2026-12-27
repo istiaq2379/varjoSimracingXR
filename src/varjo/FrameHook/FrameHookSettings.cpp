@@ -44,6 +44,12 @@ FrameHookSettings bootstrapFrameHookSettings()
     settings.maskSettingsFile = &systemMaskSettingsFile;
     settings.maskReloadLogIntervalNs = 1000000000;  // one box line a second while a slider moves
     settings.maskWatcherThread = true;
+    settings.recenterFile = &systemRecenterFile;
+    settings.recenterPollMs = 250;            // quick enough for a key press; a check costs microseconds
+    settings.recenterThread = true;
+    settings.maskSwitchesFile = &systemMaskSwitchesFile;
+    settings.maskSwitchPollMs = 250;          // as recenter
+    settings.maskSwitchThread = true;
     return settings;
 }
 }  // namespace srxr
