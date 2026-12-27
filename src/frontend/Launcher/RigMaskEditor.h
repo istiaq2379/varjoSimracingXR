@@ -76,6 +76,9 @@ struct MaskListEntry {
     std::string label;    // "<owner word> <owner name or id>: <mask name or id>", e.g. "wheel Wheel 1: Wheel rim"
     config::MaskShape shape = config::MaskShape::Box;
     bool enabled = false;
+    std::string key;        // names this mask of this rig whatever else changes: "<rig id>/<owner word>/<owner id>/<mask id>"
+    std::string name;       // the mask's name, else its id
+    std::string ownerName;  // the owner's name, else its id
 };
 
 // Every mask of the active rig, then of its active wheel, then of its active button box
@@ -100,7 +103,7 @@ const char* segmentSlotLabel(config::MaskShape shape, int slot);  // "Facets", "
 int segmentSlot(const config::MaskConfig& mask, int slot);        // 0 outside
 void setSegmentSlot(config::MaskConfig& mask, int slot, int count);  // nothing outside
 
-// ---- Moving the whole layout ---------------------------------------------------------------
+// ---- Moving masks ---------------------------------------------------------------------------
 
 // Moves are rounded only to 1 nm, which clears floating point noise (-0.35 + 0.01 is
 // written as -0.34) and keeps the masks' distances from each other, even for a position
@@ -113,6 +116,18 @@ inline constexpr double kMoveStepM = 1.0e-9;
 // when one mask would leave the limits, nothing changes and error names that mask. False
 // too for a bad axis or number, no active rig, or a rig without masks.
 bool moveActiveRigMasks(config::RigConfig& config, int axis, double metres, const RigLimits& limits, std::string& error);
+
+enum class MoveResult {
+    Moved,
+    AtLimit,  // it would leave the limits
+    Gone,     // no such mask in listMasks: removed, renamed, not fitted now, or another rig is active
+    Failed,   // error says why
+};
+
+// The same for one mask, named by MaskListEntry::key; nothing else in the config changes.
+// error is set unless Moved.
+MoveResult moveRigMask(config::RigConfig& config, const std::string& key, int axis, double metres, const RigLimits& limits,
+                       std::string& error);
 
 // The mask whose position stands for the layout: the active rig's first own mask, else the
 // first of its wheels, else of its button boxes. It doesn't depend on what is fitted, so
@@ -201,6 +216,8 @@ public:
     // Every mask of the active rig (moveActiveRigMasks); the selection and its size model
     // stay. False, with error set, when nothing moved.
     bool moveAll(int axis, double metres, std::string& error);
+    // One mask (moveRigMask), selected or not; the rest as moveAll.
+    MoveResult moveOne(const std::string& key, int axis, double metres, std::string& error);
 
     // The active rig.
     bool setRigSoftCm(double cm);

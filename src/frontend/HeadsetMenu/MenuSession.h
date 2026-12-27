@@ -13,6 +13,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -29,8 +30,21 @@ struct MenuMessage {
 };
 bool operator==(const MenuMessage& a, const MenuMessage& b);
 
-// rig.json's position_m of the mask that stands for the layout, in metres (x, y, z).
-using MaskPosition = std::optional<std::array<double, 3>>;
+// A mask of rig.json that is fitted now: the rig's own, the wheel's or the button box's.
+struct RigMask {
+    std::string key;        // names it whatever else changes; no two are the same
+    std::string name;       // for the person: its name, else its id
+    std::string id;         // unique for its owner
+    std::string ownerKind;  // "rig", "wheel", "button box"
+    std::string ownerName;
+    std::array<double, 3> positionM{};  // position_m: metres in rig space (x, y, z)
+    std::string hidden;     // why it isn't drawn now, one short sentence; empty: it is drawn
+};
+struct RigMaskList {
+    std::vector<RigMask> masks;   // in the order to choose them in
+    std::uint32_t readCount = 0;  // another number when rig.json has been read again
+};
+using RigMasks = std::optional<RigMaskList>;  // nullopt: rig.json can't be used
 
 class MenuActions {
 public:
@@ -38,11 +52,14 @@ public:
 
     // The state as the files have it. nullopt: it can't be read.
     virtual KnownSwitches switches() const = 0;
-    virtual MaskPosition maskPosition() const = 0;
+    virtual RigMasks rigMasks() const = 0;
 
     virtual MenuMessage setMask(maskswitch::MaskGroup group, bool on) = 0;
     virtual MenuMessage recenter() = 0;
-    virtual MenuMessage moveMasks(Axis axis, double metres) = 0;
+    // name: the mask as the menu shows it, for the message. When there is no such mask any
+    // more nothing moves, never another mask.
+    virtual MenuMessage moveMask(const std::string& key, const std::string& name, Axis axis, double metres) = 0;
+    virtual MenuMessage moveAllMasks(Axis axis, double metres) = 0;
 };
 
 // ---- The keys ---------------------------------------------------------------------------
@@ -64,7 +81,9 @@ std::vector<KeyBinding> keyBindings(const KeysToRegister& keys, const recenter::
 struct MenuView {
     struct Row {
         std::string label;
-        std::string value;  // "On", "Off", "35.0 cm down", "Unknown"; empty for a button
+        std::string value;       // "On", "Off", "35.0 cm down", "Wheel rim", "Unknown"; empty for a button
+        std::string valueOwner;  // after a mask's name when two read the same: " (Wheel 1)"
+        std::string valueEnd;    // after that: " (off)" for a mask that isn't drawn now
         LineKind kind = LineKind::Button;
         std::optional<bool> on;  // for the colour; the value says it in words
         bool selected = false;
@@ -80,8 +99,23 @@ inline bool operator!=(const MenuView& a, const MenuView& b) { return !(a == b);
 // "35.0 cm down": the direction in words instead of a sign (rig space: +X right, +Y up, +Z back
 // towards the driver). "0.0 cm" when it rounds to zero.
 std::string positionText(Axis axis, double metres);
+// "left", "up", "back", ...; metres isn't 0.
+const char* directionText(Axis axis, double metres);
+
+// text when it fits, else as much of its start as fits with "..." after it. Never cuts a
+// UTF-8 character in two.
+std::string shortened(const std::string& text, const std::function<bool(const std::string&)>& fits);
 
 // ---- The session ----------------------------------------------------------------------------
+//
+// The mask to move: at first the first one of rigMasks, and "All masks" after the last. The
+// choice is kept by its key while the session lives. When that mask is gone the first one is
+// chosen, never All masks. If a press on a position line finds it gone, Left and Right move
+// nothing there until another key is pressed, so a key held down can't go on with another
+// mask.
+//
+// All masks have no one position: their lines show how far they were moved together since
+// the menu opened or rig.json was read again.
 
 class MenuSession {
 public:
@@ -129,6 +163,24 @@ private:
     std::string front_;
     std::uint32_t gamePid_ = 0;
     MenuMessage message_;
+
+    struct Chosen {
+        bool all = false;
+        const RigMask* mask = nullptr;  // in the list given; nullptr: All masks, or there is none
+        bool lost = false;              // the mask chosen before is gone
+    };
+    Chosen chosen(const RigMaskList& list) const;
+    void choose(const RigMask* mask);  // nullptr: none
+    void chooseNext(int step);
+    void move(Axis axis, double metres);
+    void restartShift();
+    std::string lostText(const RigMaskList& list) const;
+    bool allMasks_ = false;
+    std::string chosenKey_;  // empty: none yet
+    std::string chosenName_;
+    std::string lostName_;  // not empty: this mask is gone, and moves wait for another key
+    std::array<double, 3> shift_{};  // of all masks together
+    std::uint32_t shiftRead_ = 0;    // the readCount shift_ counts from
 
     void followCentre();
     std::optional<LayerState> layer_;

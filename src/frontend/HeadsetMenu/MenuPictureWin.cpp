@@ -16,13 +16,13 @@ namespace srxr::frontend::menu {
 namespace {
 
 // Sizes in pixels of a 1024 x 768 picture; another size scales them. At 0.8 m wide and
-// 1.2 m away that picture has about 28 pixels per degree, so a line's text is 1.5 degrees.
+// 1.2 m away that picture has about 28 pixels per degree, so a line's text is 1.4 degrees.
 constexpr float kDesignWidth = 1024.0f;
 constexpr float kDesignHeight = 768.0f;
-constexpr float kLineFont = 42.0f;
+constexpr float kLineFont = 40.0f;
 constexpr float kSmallFont = 30.0f;
 constexpr float kMargin = 28.0f;
-constexpr float kRowHeight = 63.0f;
+constexpr float kRowHeight = 57.0f;
 constexpr float kFirstRow = 74.0f;
 
 constexpr ImU32 kBackground = IM_COL32(16, 19, 24, 255);
@@ -68,12 +68,20 @@ ImFont* loadFont(const std::string& folder, float pixels)
     return fonts.AddFontDefault(&config);
 }
 
-std::string valueText(const MenuView::Row& row)
+// The value in at most this many pixels. A long name is cut, then its owner, and never the
+// end.
+std::string valueText(const MenuView::Row& row, ImFont& font, float pixels)
 {
-    if (!row.selected) {
-        return row.value;
+    const auto widthOf = [&font](const std::string& s) { return font.CalcTextSizeA(font.FontSize, 1.0e6f, 0.0f, s.c_str()).x; };
+    if (row.selected && row.kind == LineKind::Button) {
+        return "Press Enter";
     }
-    return row.kind == LineKind::Button ? std::string("Press Enter") : "<  " + row.value + "  >";
+    const std::string before = row.selected ? "<  " : "";
+    const std::string after = row.valueEnd + (row.selected ? "  >" : "");
+    const float room = pixels - widthOf(before) - widthOf(after);
+    const std::string owner = shortened(row.valueOwner, [&](const std::string& s) { return widthOf(s) <= room * 0.6f; });
+    const float nameRoom = room - widthOf(owner);
+    return before + shortened(row.value, [&](const std::string& s) { return widthOf(s) <= nameRoom; }) + owner + after;
 }
 
 void drawView(ImDrawList& list, const MenuView& view, ImFont* lineFont, ImFont* smallFont, float width, float height)
@@ -98,7 +106,8 @@ void drawView(ImDrawList& list, const MenuView& view, ImFont* lineFont, ImFont* 
         }
         const float textY = y + (rowHeight - lineSize) * 0.5f;
         text(lineFont, margin, textY, row.selected ? kSelectedText : kText, row.label);
-        const std::string value = valueText(row);
+        const float labelWidth = lineFont->CalcTextSizeA(lineSize, 1.0e6f, 0.0f, row.label.c_str()).x;
+        const std::string value = valueText(row, *lineFont, width - 3.0f * margin - labelWidth);
         const float valueWidth = lineFont->CalcTextSizeA(lineSize, 1.0e6f, 0.0f, value.c_str()).x;
         const ImU32 color = row.selected ? kSelectedText : !row.on ? kText : *row.on ? kOn : kOff;
         text(lineFont, width - margin - valueWidth, textY, color, value);

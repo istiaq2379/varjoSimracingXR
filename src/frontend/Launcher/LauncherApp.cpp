@@ -1295,9 +1295,34 @@ menu::KnownSwitches LauncherApp::switches() const
     return maskStore_.known() ? menu::KnownSwitches(maskStore_.switches()) : std::nullopt;
 }
 
-menu::MaskPosition LauncherApp::maskPosition() const
+menu::RigMasks LauncherApp::rigMasks() const
 {
-    return rigStore_ ? rigStore_->position() : std::nullopt;
+    if (!rigStore_ || !rigStore_->editable()) {
+        return std::nullopt;
+    }
+    const menu::KnownSwitches known = switches();
+    const config::RigConfig& rig = rigStore_->editor().config();
+    menu::RigMaskList list;
+    list.readCount = rigStore_->readCount();
+    for (const rigmask::MaskListEntry& entry : rigmask::listMasks(rig)) {
+        const maskswitch::MaskGroup group = entry.ref.owner == config::MaskOwner::Rig     ? maskswitch::MaskGroup::Cabin
+                                            : entry.ref.owner == config::MaskOwner::Wheel ? maskswitch::MaskGroup::Wheel
+                                                                                          : maskswitch::MaskGroup::ButtonBox;
+        menu::RigMask mask;
+        mask.key = entry.key;
+        mask.name = entry.name;
+        mask.id = entry.id;
+        mask.ownerKind = config::toString(entry.ref.owner);
+        mask.ownerName = entry.ownerName;
+        mask.positionM = rigmask::findMask(rig, entry.ref)->positionM;
+        if (!entry.enabled) {
+            mask.hidden = "It is off in the launcher's window, Masks (rig.json).";
+        } else if (known && !maskswitch::isOn(*known, group)) {
+            mask.hidden = std::string(maskswitch::displayName(group)) + " mask above is off.";
+        }
+        list.masks.push_back(std::move(mask));
+    }
+    return list;
 }
 
 menu::MenuMessage LauncherApp::setMask(maskswitch::MaskGroup group, bool on)
@@ -1319,9 +1344,26 @@ menu::MenuMessage LauncherApp::recenter()
     return {"Recenter sent at " + localTimeText(std::time(nullptr)) + ".", false};
 }
 
-menu::MenuMessage LauncherApp::moveMasks(menu::Axis axis, double metres)
+menu::MenuMessage LauncherApp::moveMask(const std::string& key, const std::string& name, menu::Axis axis, double metres)
 {
-    static constexpr const char* kDirections[3][2] = {{"left", "right"}, {"down", "up"}, {"forward", "back"}};
+    if (!rigStore_ || !rigStore_->ok()) {
+        return {name + " not moved. See Masks (rig.json) in the launcher's window.", true};
+    }
+    std::string error;
+    switch (rigStore_->moveOne(key, static_cast<int>(axis), metres, error)) {
+    case rigmask::MoveResult::Moved:
+        return afterMove(name, axis, metres);
+    case rigmask::MoveResult::AtLimit:
+        return {name + " can't go further " + menu::directionText(axis, metres) + ".", true};
+    case rigmask::MoveResult::Gone:
+    case rigmask::MoveResult::Failed:
+        break;
+    }
+    return {name + " not moved: " + error + ".", true};
+}
+
+menu::MenuMessage LauncherApp::moveAllMasks(menu::Axis axis, double metres)
+{
     if (!rigStore_ || !rigStore_->ok()) {
         return {"Masks not moved. See Masks (rig.json) in the launcher's window.", true};
     }
@@ -1329,12 +1371,15 @@ menu::MenuMessage LauncherApp::moveMasks(menu::Axis axis, double metres)
     if (!rigStore_->moveAll(static_cast<int>(axis), metres, error)) {
         return {"Masks not moved: " + error + ".", true};
     }
+    return afterMove("All masks", axis, metres);
+}
+
+menu::MenuMessage LauncherApp::afterMove(const std::string& name, menu::Axis axis, double metres)
+{
     if (menu::MenuMessage message = writeRigIfDue(); !message.text.empty()) {
         return message;
     }
-    char distance[32];
-    std::snprintf(distance, sizeof(distance), "%.1f cm ", std::fabs(metres) * 100.0);
-    return {std::string("All masks moved ") + distance + kDirections[static_cast<int>(axis)][metres > 0.0 ? 1 : 0] + ".", false};
+    return {name + " moved " + menu::positionText(axis, metres) + ".", false};
 }
 
 void LauncherApp::drawHeadsetMenu()

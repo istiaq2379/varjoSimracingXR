@@ -19,17 +19,17 @@ enum class MenuKey { ToggleMenu, Up, Down, Left, Right, Enter };
 
 // ---- The lines -------------------------------------------------------------------
 
-enum class MenuLine { CabinMask, WheelMask, ButtonBoxMask, Recenter, PositionX, PositionY, PositionZ, Close };
+enum class MenuLine { CabinMask, WheelMask, ButtonBoxMask, Recenter, MaskToMove, PositionX, PositionY, PositionZ, Close };
 
 // From top to bottom.
-inline constexpr std::array<MenuLine, 8> kMenuLines = {
-    MenuLine::CabinMask, MenuLine::WheelMask, MenuLine::ButtonBoxMask, MenuLine::Recenter,
+inline constexpr std::array<MenuLine, 9> kMenuLines = {
+    MenuLine::CabinMask, MenuLine::WheelMask, MenuLine::ButtonBoxMask, MenuLine::Recenter,  MenuLine::MaskToMove,
     MenuLine::PositionX, MenuLine::PositionY, MenuLine::PositionZ,     MenuLine::Close,
 };
 
-enum class LineKind { Switch, Button, Step };
+enum class LineKind { Switch, Button, Choice, Step };
 
-const char* label(MenuLine line);  // "Cabin mask", "Masks left / right", ...
+const char* label(MenuLine line);  // "Cabin mask", "Left / right", ...
 LineKind kind(MenuLine line);
 
 // ---- The actions -----------------------------------------------------------------
@@ -45,11 +45,14 @@ struct SetMask {      // write this state to the mask switch file
     bool on;
 };
 struct RecenterRig {};
-struct MoveMasks {  // move every rig mask by this much, on top of the moves before it
+struct ChooseMask {  // the next one in the list of masks to move (+1), or the one before (-1)
+    int step;
+};
+struct MoveMasks {  // move the mask chosen on MaskToMove, or all, by this much, on top of the moves before it
     Axis axis;
     double meters;
 };
-using MenuAction = std::variant<NoAction, OpenMenu, CloseMenu, SetMask, RecenterRig, MoveMasks>;
+using MenuAction = std::variant<NoAction, OpenMenu, CloseMenu, SetMask, RecenterRig, ChooseMask, MoveMasks>;
 
 // ---- The menu --------------------------------------------------------------------
 
@@ -75,6 +78,8 @@ public:
     // - Up and Down move the selection and wrap around at the ends.
     // - A switch: Left is off, Right is on (nothing when it is already so), Enter flips it.
     // - A button: Enter presses it. Close also closes the menu.
+    // - Mask to move: Left is the one before, Right and Enter the next. Which mask that is,
+    //   the caller knows.
     // - A position: Left is one step in the minus direction of the axis, Right one step plus.
     MenuAction press(MenuKey key, const KnownSwitches& switches);
 

@@ -173,7 +173,7 @@ Below the controls: how many masks the layer draws (amber when none: frames go u
 
 ### 8. Headset menu (M5, SR-14, SR-19)
 
-Shows the menu's key, whether the menu is open, the graphics adapter it is drawn on, and in red why there is no menu or which key can't be used. The menu, its keys and its settings: [HeadsetMenu](../HeadsetMenu/README.md). A refused `headsetMenu.hotkey` or a broken game list turns only the menu off.
+Shows the menu's key, whether the menu is open, the graphics adapter it is drawn on, and in red why there is no menu or which key can't be used. The menu, its keys, moving one mask or all of them, and its settings: [HeadsetMenu](../HeadsetMenu/README.md). A refused `headsetMenu.hotkey` or a broken game list turns only the menu off.
 
 ### 9. Run log (IF-09, "Proof of a working change")
 

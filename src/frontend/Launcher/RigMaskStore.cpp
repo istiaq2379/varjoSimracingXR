@@ -16,6 +16,7 @@ RigMaskStore::RigMaskStore(std::filesystem::path file, const RigLimits& limits, 
 void RigMaskStore::reload()
 {
     RigFileRead read = readRigFile(file_, checker_, reader_);
+    ++readCount_;
     state_ = read.state;
     readError_ = std::move(read.error);
     hasComments_ = read.hasComments;
@@ -65,7 +66,7 @@ void RigMaskStore::edited()
     throttle_.changed();
 }
 
-bool RigMaskStore::moveAll(int axis, double metres, std::string& error)
+bool RigMaskStore::readyToMove(std::string& error)
 {
     if (conflict_) {
         error = "rig.json was changed outside the launcher; choose Reload or Overwrite in its window";
@@ -76,12 +77,30 @@ bool RigMaskStore::moveAll(int axis, double metres, std::string& error)
         error = state_ == FileState::Refused ? "rig.json has an error; see the launcher's window" : "rig.json can't be read";
         return false;
     }
-    if (!editor_.moveAll(axis, metres, error)) {
+    return true;
+}
+
+bool RigMaskStore::moveAll(int axis, double metres, std::string& error)
+{
+    if (!readyToMove(error) || !editor_.moveAll(axis, metres, error)) {
         return false;
     }
     movePending_ = true;
     throttle_.changed();
     return true;
+}
+
+MoveResult RigMaskStore::moveOne(const std::string& key, int axis, double metres, std::string& error)
+{
+    if (!readyToMove(error)) {
+        return MoveResult::Failed;
+    }
+    const MoveResult result = editor_.moveOne(key, axis, metres, error);
+    if (result == MoveResult::Moved) {
+        movePending_ = true;
+        throttle_.changed();
+    }
+    return result;
 }
 
 RigWriteResult RigMaskStore::write(const DiskState* expected)

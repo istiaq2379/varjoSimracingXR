@@ -10,10 +10,10 @@ SimRacingXR_Launcher draws the menu and registers its keys; the layer only shows
 | --- | --- | --- |
 | `headsetMenu.hotkey` (`I`) | Opens the menu, on its first line | Closes it |
 | Up, Down | Nothing | Choose a line; wraps around at the ends |
-| Left, Right | Nothing | A mask: off, on. A position line: Left moves one step left, down or forward; Right moves one step right, up or back |
-| Enter | Nothing | Recenter or Close: presses it. A mask: flips it |
+| Left, Right | Nothing | A mask: off, on. Mask to move: the one before, the next. A position line: Left moves one step left, down or forward; Right moves one step right, up or back |
+| Enter | Nothing | Recenter or Close: presses it. A mask: flips it. Mask to move: the next |
 
-Lines: Cabin mask, Wheel mask, Button box mask, Recenter, Masks left / right, Masks down / up, Masks forward / back (all rig masks together), Close.
+Lines: Cabin mask, Wheel mask, Button box mask, Recenter, Mask to move, Left / right, Down / up, Forward / back, Close.
 
 - The menu key is registered only while a game from `launcher.json` is in front (`games[].layerProcess`; without one, the exe srxr starts), and the other keys only while the menu is open as well. They are given back when another window comes to the front, the menu closes or the launcher ends.
 - The launcher makes the menu's texture when it starts and announces it with the menu closed, so the layer prepares for it before the first opening. The first picture and the opening are published together. If the texture can't be made at the start, the window says so and the first opening tries again.
@@ -35,11 +35,20 @@ The menu also opens by itself then, on the Recenter line, once per game process 
 | --- | --- |
 | Cabin, Wheel, Button box mask | Sets that switch in `mask-switches.cfg`, as the launcher's hotkeys do. Nothing is written when it is already so |
 | Recenter | The same request as the recenter hotkey |
-| Masks left / right (X), down / up (Y), forward / back (Z) | Moves every mask of the active rig in `rig.json`, with those of all its wheels and button boxes, so another wheel keeps the alignment. If one mask would pass the limits of `rig.schema.json`, nothing moves |
+| Mask to move | Chooses what the next three lines move: one of the masks fitted now (the rig's own, then the wheel's, then the button box's), or All masks, the last choice |
+| Left / right (X), Down / up (Y), Forward / back (Z) | Moves the chosen mask in `rig.json`, and no other |
 
-The position shown is that of the rig's first mask, from the rig's centre. It names the direction instead of a sign, such as `47.0 cm forward`; in `rig.json` that is Z = -0.47, because +Z points back towards the driver (+X right, +Y up). The lines follow the files, also when they change in the window, with a hotkey or by hand (looked at once a second while the menu is open).
+**Mask to move.** The first mask is chosen when the launcher starts; after that the choice is kept until the launcher closes. Masks show their name from `rig.json`, else their id, and the owner too when two read the same. "(off)" means that the mask isn't drawn now; it can still be moved, and the menu says why it is off. A long name is cut with "...". If the chosen mask goes away, because another wheel is fitted or the file changed, the first one is chosen. A Left or Right key that is held down then moves nothing until you press another key.
+
+**One mask.** The position shown is that mask's, from the rig's centre. A mask stops at the limits of `rig.schema.json`, and the menu says so. It names the direction instead of a sign, such as `47.0 cm forward`; in `rig.json` that is Z = -0.47, because +Z points back towards the driver (+X right, +Y up).
+
+**All masks** moves every mask of the active rig, with those of all its wheels and button boxes, so another wheel keeps the alignment. If one mask would pass the limits, nothing moves. The masks have no one position, so the lines show how far they were moved together since the menu opened or `rig.json` was read again, such as `moved 3.0 cm up`.
+
+The lines follow the files, also when they change in the window, with a hotkey or by hand (looked at once a second while the menu is open).
 
 A move and the window's Masks (rig.json) panel share one copy of the file, so neither overwrites the other. While a key repeats the file is written at most once per `rigMaskPanel.writeIntervalMs`, and the last position always. If someone else changed the file meanwhile, the menu reads it again and asks for the key press again; with an unwritten edit in the window, nothing is written until you choose Reload or Overwrite there.
+
+**How fast a move shows.** The layer looks at `rig.json` every `live_reload_ms` (250 ms by default). With `writeIntervalMs` at 100 ms, a press shows after at most about 0.4 s, plus a frame; 0.6 s in the rare case that the layer reads the file just while it is replaced. While a key is held the mask moves in jumps, about four a second. For smoother moves set `live_reload_ms = 100` in `test-mask.cfg` and restart the game.
 
 While `mask-switches.cfg` can't be read, the menu doesn't know the masks' state, and the mask lines do nothing.
 
@@ -52,7 +61,7 @@ While `mask-switches.cfg` can't be read, the menu doesn't know the masks' state,
 | `belowEyeMeters` | 0.2 | -1 to 1 | The panel's centre below eye height; negative is above |
 | `widthMeters` | 0.8 | 0.1 to 3 | The panel's width; its height follows from the picture's shape |
 | `pictureWidthPixels`, `pictureHeightPixels` | 1024, 768 | 256 to 2048, whole | The picture's size |
-| `positionStepMeters` | 0.01 | 0.001 to 0.1 | One press on a mask position line |
+| `positionStepMeters` | 0.01 | 0.001 to 0.1 | One press on a position line |
 
 - The hotkey is written as `recenter.hotkey` ([Launcher README](../Launcher/README.md)), but needs no `Ctrl`, `Alt` or `Win`.
 - Refused as the hotkey: `Up`, `Down`, `Left` and `Right` without a modifier, `Enter`, and a key that recenter or a mask already has.

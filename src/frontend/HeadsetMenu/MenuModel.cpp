@@ -34,9 +34,10 @@ const char* label(MenuLine line)
     case MenuLine::WheelMask: return "Wheel mask";
     case MenuLine::ButtonBoxMask: return "Button box mask";
     case MenuLine::Recenter: return "Recenter";
-    case MenuLine::PositionX: return "Masks left / right";
-    case MenuLine::PositionY: return "Masks down / up";
-    case MenuLine::PositionZ: return "Masks forward / back";
+    case MenuLine::MaskToMove: return "Mask to move";
+    case MenuLine::PositionX: return "Left / right";
+    case MenuLine::PositionY: return "Down / up";
+    case MenuLine::PositionZ: return "Forward / back";
     case MenuLine::Close: break;
     }
     return "Close";
@@ -51,6 +52,7 @@ LineKind kind(MenuLine line)
     case MenuLine::PositionX:
     case MenuLine::PositionY:
     case MenuLine::PositionZ: return LineKind::Step;
+    case MenuLine::MaskToMove: return LineKind::Choice;
     case MenuLine::Recenter:
     case MenuLine::Close: break;
     }
@@ -107,6 +109,9 @@ MenuAction MenuModel::change(MenuKey key, const KnownSwitches& switches) const
             return NoAction{};
         }
         return SetMask{*group, wanted};
+    }
+    if (line == MenuLine::MaskToMove) {
+        return ChooseMask{key == MenuKey::Left ? -1 : 1};
     }
     if (kind(line) == LineKind::Step) {
         if (key == MenuKey::Enter) {

@@ -100,6 +100,9 @@ std::vector<MaskListEntry> listMasks(const RigConfig& config)
             e.label = std::string(config::toString(owner)) + " " + ownerName + ": " + nameOr(m.name, m.id);
             e.shape = m.shape;
             e.enabled = m.enabled;
+            e.key = rig->id + "/" + config::toString(owner) + "/" + ownerId + "/" + m.id;
+            e.name = nameOr(m.name, m.id);
+            e.ownerName = ownerName;
             out.push_back(std::move(e));
         }
     };
@@ -245,7 +248,7 @@ void setSegmentSlot(MaskConfig& mask, int slot, int count)
     }
 }
 
-// ---- Moving the whole layout ---------------------------------------------------------------
+// ---- Moving masks ---------------------------------------------------------------------------
 
 namespace {
 
@@ -268,11 +271,25 @@ std::vector<MaskConfig*> allMasks(RigProfile& rig)
     return out;
 }
 
+bool isMove(int axis, double metres) { return axis >= 0 && axis <= 2 && std::isfinite(metres); }
+
+// Where the mask would be on this axis. False, with error set, outside the limits.
+bool movedTo(const MaskConfig& mask, std::size_t axis, double metres, const RigLimits& limits, double& to, std::string& error)
+{
+    to = roundTo(mask.positionM[axis] + metres, kMoveStepM);
+    if (to >= limits.positionM.min && to <= limits.positionM.max) {
+        return true;
+    }
+    error = nameOr(mask.name, mask.id) + " would be outside " + json::formatNumber(limits.positionM.min) + " to " +
+            json::formatNumber(limits.positionM.max) + " m";
+    return false;
+}
+
 }  // namespace
 
 bool moveActiveRigMasks(RigConfig& config, int axis, double metres, const RigLimits& limits, std::string& error)
 {
-    if (axis < 0 || axis > 2 || !std::isfinite(metres)) {
+    if (!isMove(axis, metres)) {
         error = "not a move";
         return false;
     }
@@ -289,10 +306,8 @@ bool moveActiveRigMasks(RigConfig& config, int axis, double metres, const RigLim
     const std::size_t k = static_cast<std::size_t>(axis);
     std::vector<double> moved;
     for (const MaskConfig* m : masks) {
-        const double to = roundTo(m->positionM[k] + metres, kMoveStepM);
-        if (!(to >= limits.positionM.min && to <= limits.positionM.max)) {
-            error = nameOr(m->name, m->id) + " would be outside " + json::formatNumber(limits.positionM.min) + " to " +
-                    json::formatNumber(limits.positionM.max) + " m";
+        double to = 0.0;
+        if (!movedTo(*m, k, metres, limits, to, error)) {
             return false;
         }
         moved.push_back(to);
@@ -301,6 +316,29 @@ bool moveActiveRigMasks(RigConfig& config, int axis, double metres, const RigLim
         masks[i]->positionM[k] = moved[i];
     }
     return true;
+}
+
+MoveResult moveRigMask(RigConfig& config, const std::string& key, int axis, double metres, const RigLimits& limits, std::string& error)
+{
+    if (!isMove(axis, metres)) {
+        error = "not a move";
+        return MoveResult::Failed;
+    }
+    for (const MaskListEntry& entry : listMasks(config)) {
+        if (entry.key != key) {
+            continue;
+        }
+        MaskConfig& mask = *findMask(config, entry.ref);
+        const std::size_t k = static_cast<std::size_t>(axis);
+        double to = 0.0;
+        if (!movedTo(mask, k, metres, limits, to, error)) {
+            return MoveResult::AtLimit;
+        }
+        mask.positionM[k] = to;
+        return MoveResult::Moved;
+    }
+    error = "that mask isn't fitted now or not in rig.json";
+    return MoveResult::Gone;
 }
 
 const MaskConfig* layoutMask(const RigConfig& config)
@@ -785,6 +823,12 @@ bool RigMaskEditor::moveAll(int axis, double metres, std::string& error)
 {
     notices_.clear();
     return moveActiveRigMasks(config_, axis, metres, limits_, error);
+}
+
+MoveResult RigMaskEditor::moveOne(const std::string& key, int axis, double metres, std::string& error)
+{
+    notices_.clear();
+    return moveRigMask(config_, key, axis, metres, limits_, error);
 }
 
 bool RigMaskEditor::setRigSoftCm(double cm)

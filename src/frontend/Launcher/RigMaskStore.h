@@ -43,6 +43,9 @@ public:
     // may be replacing it. True when the file was read again.
     bool refresh();
 
+    // Goes up at each read into the editor, which drops moves that weren't written.
+    std::uint32_t readCount() const { return readCount_; }
+
     // What the last read found. The editor holds the file's config, or the default when
     // there is no file, only while editable().
     FileState state() const { return state_; }
@@ -65,6 +68,8 @@ public:
     // The menu: moves every mask of the active rig (moveActiveRigMasks). Reads a file that
     // was changed outside first. False, with error set, when nothing moved.
     bool moveAll(int axis, double metres, std::string& error);
+    // The same for one mask, named by MaskListEntry::key (moveRigMask).
+    MoveResult moveOne(const std::string& key, int axis, double metres, std::string& error);
 
     // ---- Writing ----
 
@@ -88,6 +93,7 @@ public:
     const std::string& writeError() const { return writeError_; }  // of the last write; empty when it worked
 
 private:
+    bool readyToMove(std::string& error);
     RigWriteResult write(const DiskState* expected);
 
     std::filesystem::path file_;
@@ -99,6 +105,7 @@ private:
 
     FileState state_ = FileState::Unreadable;
     std::string readError_;
+    std::uint32_t readCount_ = 0;
     bool hasComments_ = false;
     DiskState disk_;             // the file as last read or written
     bool goneOnce_ = false;      // refresh didn't find the file the last time

@@ -120,10 +120,12 @@ private:
 
     // MenuActions: the headset menu.
     menu::KnownSwitches switches() const override;
-    menu::MaskPosition maskPosition() const override;
+    menu::RigMasks rigMasks() const override;
     menu::MenuMessage setMask(maskswitch::MaskGroup group, bool on) override;
     menu::MenuMessage recenter() override;
-    menu::MenuMessage moveMasks(menu::Axis axis, double metres) override;
+    menu::MenuMessage moveMask(const std::string& key, const std::string& name, menu::Axis axis, double metres) override;
+    menu::MenuMessage moveAllMasks(menu::Axis axis, double metres) override;
+    menu::MenuMessage afterMove(const std::string& name, menu::Axis axis, double metres);
 
     void* hwnd_;
     LauncherPaths paths_;
