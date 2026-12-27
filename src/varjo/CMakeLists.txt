@@ -34,6 +34,53 @@ else()
     set(SRXR_LAYER_ENABLE_ENV_ENTRY "")
 endif()
 
+# srxr_detection (model-algorithm-dev's src/detection): Anchoring levels the head pose the
+# headset menu is placed by, RigMath has the pose types. Built on its own, this project
+# adds it. Under a parent project the parent adds src/detection itself, possibly after this
+# folder (tests/unit adds varjo first, then detection), so only the check waits for the end
+# of the parent's top-level folder: CMake allows no add_subdirectory that late.
+# target_link_libraries below names the target before it exists; CMake resolves the name at
+# generate time.
+get_filename_component(_srxr_src_dir "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+function(_srxr_varjo_check_detection)
+    if(NOT TARGET srxr_detection)
+        message(FATAL_ERROR "src/varjo needs srxr_detection: add src/detection to this project as well")
+    endif()
+    get_property(_runtime GLOBAL PROPERTY SRXR_VARJO_STATIC_RUNTIME)
+    if(_runtime)
+        set_property(TARGET srxr_detection PROPERTY MSVC_RUNTIME_LIBRARY "${_runtime}")
+    endif()
+endfunction()
+if(NOT TARGET srxr_detection)
+    if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+        add_subdirectory("${_srxr_src_dir}/detection" "${CMAKE_CURRENT_BINARY_DIR}/detection" EXCLUDE_FROM_ALL)
+    else()
+        cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _srxr_varjo_check_detection)
+    endif()
+endif()
+
+# HeadsetPanel: the launcher's menu as a panel in the headset (M5, SR-19, IF-12, UT-38).
+# srxr_panelshare, the part the launcher uses too, has its own CMakeLists.txt. Not in the
+# layer DLL yet: the hook-up in FrameHook links srxr_headsetpanel to srxr_framehook.
+if(NOT TARGET srxr_panelshare)
+    add_subdirectory(HeadsetPanel)
+endif()
+add_library(srxr_headsetpanel STATIC
+    HeadsetPanel/D3D11PanelPicture.cpp
+    HeadsetPanel/HeadsetPanel.cpp)
+target_include_directories(srxr_headsetpanel PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/HeadsetPanel"
+    "${SRXR_OPENXR_INCLUDE}")
+target_compile_definitions(srxr_headsetpanel PUBLIC XR_NO_PROTOTYPES)
+target_compile_features(srxr_headsetpanel PUBLIC cxx_std_17)
+set_target_properties(srxr_headsetpanel PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(srxr_headsetpanel PUBLIC srxr_panelshare srxr_detection)
+if(MSVC)
+    target_compile_options(srxr_headsetpanel PRIVATE /W4 /permissive- /utf-8)
+else()
+    target_compile_options(srxr_headsetpanel PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 # FrameHook core, as a static library so unit tests link the same code as the DLL.
 add_library(srxr_framehook STATIC
     FrameHook/ConfigFile.cpp
@@ -67,6 +114,14 @@ if(SRXR_BUILD_LAYER_DLL)
     # Only for the DLL build; tests/unit turns the DLL off and keeps GoogleTest's /MD.
     if(MSVC)
         set_property(TARGET srxr_framehook ${SRXR_LAYER_TARGET} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        # The headset menu goes into the DLL too, so it needs the same runtime.
+        set_property(TARGET srxr_headsetpanel srxr_panelshare PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        # srxr_detection goes into the DLL too, so it needs the same runtime.
+        if(TARGET srxr_detection)
+            set_property(TARGET srxr_detection PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        else()
+            set_property(GLOBAL PROPERTY SRXR_VARJO_STATIC_RUNTIME "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        endif()
     endif()
     target_link_libraries(${SRXR_LAYER_TARGET} PRIVATE srxr_framehook)
     # No "lib" prefix on any platform, so the manifest names the same file everywhere.
