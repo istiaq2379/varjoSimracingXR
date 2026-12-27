@@ -47,6 +47,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
+using namespace srxr::frontend;  // FileAccess.h
 using namespace srxr::frontend::testmask;
 
 #ifndef SRXR_UT36_REPO_ROOT

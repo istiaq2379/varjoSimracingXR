@@ -14,6 +14,7 @@ endif()
 if(NOT TARGET ut_frontend_testmask)
     add_executable(ut_frontend_testmask
         "${CMAKE_CURRENT_LIST_DIR}/TestMaskFileTest.cpp"
+        "${SRXR_REPO_ROOT}/src/varjo/FrameHook/ConfigFile.cpp"
         "${SRXR_REPO_ROOT}/src/varjo/FrameHook/MaskSettings.cpp")
     target_include_directories(ut_frontend_testmask PRIVATE "${SRXR_REPO_ROOT}/src/varjo/FrameHook")
     target_link_libraries(ut_frontend_testmask PRIVATE srxr_test_mask_logic GTest::gtest_main)
