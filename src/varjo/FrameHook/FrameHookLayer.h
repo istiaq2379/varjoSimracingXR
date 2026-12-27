@@ -89,7 +89,7 @@
 // The rig's centre (M5; SR-04, IF-04; FrameHookSpaces.cpp): a recenter request sets it. With
 // a STAGE space it is held there, kept in rig-anchor.json and read again at the next session
 // start; the masks then follow it instead of box_anchor, also through a recentre of the
-// headset. A saved centre that can't be used means no masks until the next request, and the
+// headset. A damaged file or no STAGE means no masks until the next request, and the
 // launcher is told in layer-state.json. The layer sees those in the events the game polls (xrPollEvent).
 //
 // The headset menu (M5; SR-19, IF-12; HeadsetPanel.h): in every mode but off, xrEndFrame adds
@@ -286,7 +286,7 @@ public:
             SwapchainUntracked = 1u << 10, // which image is released is unknown (too many acquired, a failed release)
             NoMasks = 1u << 11,            // the mesh in use is empty (every rig.json mask off or refused)
             RigNotLocated = 1u << 12,      // the rig has a centre, but the runtime doesn't say where STAGE is
-            CentreNeeded = 1u << 13,       // a saved centre can't be used: no masks until a recenter request
+            CentreNeeded = 1u << 13,       // the saved centre or STAGE can't be used: no masks until a recenter request
             Count = 14,
         };
     };

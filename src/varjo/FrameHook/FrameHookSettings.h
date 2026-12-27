@@ -84,7 +84,7 @@ struct FrameHookSettings {
     // rigAnchorFile and only when that gave a file. Empty: it isn't told.
     std::function<LayerStateFile()> layerStateFile;
     // How long the runtime may leave a STAGE space unlocated before the launcher is told
-    // that the centre is needed. The masks are not drawn meanwhile either way.
+    // that the centre is needed, and a recenter request is taken in the game's space instead.
     int64_t stageWaitNs = 0;
     // true: a thread writes each new centre. false: no thread; a test calls
     // FrameHookLayer::pollRigAnchor().

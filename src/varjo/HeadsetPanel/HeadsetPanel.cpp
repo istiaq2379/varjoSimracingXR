@@ -11,6 +11,8 @@ namespace
 {
 // A bound on what a misbehaving launcher can put in the log of one session.
 constexpr uint32_t kMaxLines = 32;
+// The same for the lines about openings, counted apart so they never use up the causes' room.
+constexpr uint32_t kMaxOpeningsLogged = 100;
 
 bool canBeThePanel(XrResult result) noexcept
 {
@@ -96,12 +98,27 @@ void HeadsetPanel::log(const char* format, const char* detail) noexcept
     }
 }
 
+void HeadsetPanel::logOpening(const char* what) noexcept
+{
+    if (!m_log || m_openingsShown > kMaxOpeningsLogged) {
+        return;
+    }
+    PanelError line;
+    line.set("Headset menu %s (opening %u of this session)", what, m_openingsShown);
+    try {
+        m_log(line.text);
+    } catch (...) {
+        // A line lost; the panel goes on.
+    }
+}
+
 bool HeadsetPanel::startSession(const PanelSessionDesc& desc) noexcept
 {
     endSession(false);
     m_stats = PanelStats{};
     m_lastLogged = PanelError{};
     m_linesLogged = 0;
+    m_openingsShown = 0;
     m_jumped.store(false, std::memory_order_relaxed);
     PanelError error;
     if (!m_reader || !m_picture) {
@@ -136,6 +153,10 @@ void HeadsetPanel::endSession(bool sessionExists) noexcept
 
 void HeadsetPanel::hide() noexcept
 {
+    if (m_openingShown) {
+        m_openingShown = false;
+        logOpening("closed");
+    }
     m_open = false;
     m_pictureReady = false;
     m_pose.reset();
@@ -292,6 +313,11 @@ const XrFrameEndInfo* HeadsetPanel::addToFrame(const XrFrameEndInfo& frame, cons
     m_frame.layers = m_layers.data();
     m_frame.layerCount = frame.layerCount + 1;
     m_stats.shown = true;
+    if (!m_openingShown) {
+        m_openingShown = true;
+        ++m_openingsShown;
+        logOpening("shown");
+    }
     ++m_stats.framesShown;
     return &m_frame;
 }

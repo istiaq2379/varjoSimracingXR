@@ -11,12 +11,13 @@
 // At session start, without any key press:
 //   rig-anchor.json is good and there is STAGE: the masks appear at the saved centre in the
 //     first frame that has STAGE located, and nowhere else before.
-//   There is a rig-anchor.json, but it can't be used (damaged, or no STAGE): no masks until
-//     the recenter key. A guessed place would cut the wrong part of the game's picture.
-//   There is none (never set up): the masks sit where box_anchor says, as before M5.
+//   The file is damaged, or there is no STAGE (then no centre can be kept, file or not): no
+//     masks until the recenter key. A guessed place would cut the wrong part of the picture.
+//   There is STAGE but no file (never set up): the masks sit where box_anchor says, as before M5.
 // The launcher reads which it was in layer-state.json (LayerState).
 //
-// Without STAGE the centre is held in the game's space, and moves back by what the runtime
+// Without STAGE, or when the recenter key is pressed after STAGE hasn't been located for
+// stageWaitNs, the centre is held in the game's space until the next recenter, and moves back by what the runtime
 // says a recentre moved that space (moveCentreBack). It isn't saved then: the game's space
 // is usually LOCAL, whose origin is a new one at each start.
 //
@@ -26,6 +27,7 @@
 
 #include "FrameHookMasking.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -41,12 +43,14 @@ namespace
 constexpr float kJumpM = 0.01f;
 constexpr float kJumpRad = 0.0087f;  // half a degree
 
-// For the driver, in the launcher (LayerState::reason).
-constexpr const char* kFileUnusable = "The saved rig centre can't be read. Sit in your driving position and press the recenter key.";
-constexpr const char* kNoStage =
-    "The headset doesn't offer a fixed room position, so the saved rig centre can't be used. Sit in your driving position and press the recenter key.";
-constexpr const char* kStageNotLocated =
-    "The headset doesn't know where the room is yet. The masks appear when it does; a press of the recenter key counts from then on.";
+// The most one frame adds to the time STAGE wasn't located. A longer step between two frames
+// is a tracking loss or a pause of the game, which says nothing about STAGE.
+constexpr int64_t kMaxLostStepNs = 100000000;
+
+// For the driver (LayerState::reason). The launcher adds what to do, with the real key.
+constexpr const char* kFileUnusable = "The saved rig centre can't be read.";
+constexpr const char* kNoStage = "The headset doesn't offer a fixed room position, so the rig centre can't be kept between games.";
+constexpr const char* kStageNotLocated = "The headset doesn't know where the room is, so the rig centre can't be placed.";
 
 template <typename Pfn>
 Pfn resolveSpaces(PFN_xrGetInstanceProcAddr next, XrInstance instance, const char* name)
@@ -407,7 +411,8 @@ void FrameHookLayer::startRigCentre(XrSession session, bool stageListed)
         }
         m_log.writeOutsideFrame("Rig centre: held in the game's space, because the layer has no STAGE space; it isn't kept after a restart, so press the "
                                 "recenter key once in each session");
-        m.centreNeeded = saved.anchor || saved.unusable ? kNoStage : nullptr;
+        m.centreInGame = true;
+        m.centreNeeded = kNoStage;
     } else {
         m.centreLoaded = saved.anchor.has_value() && m.rig.set(*saved.anchor);
         m.centreNeeded = saved.unusable ? kFileUnusable : nullptr;
@@ -431,7 +436,7 @@ LayerState FrameHookLayer::centreState() const
     if (!m.rig.isSet()) {
         state.centre = m.centreNeeded != nullptr ? LayerState::Centre::Needed : LayerState::Centre::Default;
         state.reason = m.centreNeeded != nullptr ? m.centreNeeded : "";
-    } else if (m.unlocatedSince != 0 && m.viewsTime - m.unlocatedSince >= m_settings.stageWaitNs) {
+    } else if (m.stageLost && !m.anchorReady && m.stageLostNs >= m_settings.stageWaitNs) {
         state.centre = LayerState::Centre::Needed;
         state.reason = kStageNotLocated;
     } else {
@@ -458,7 +463,7 @@ void FrameHookLayer::endRigCentre(bool sessionExists)
     destroyOwnSpace(m.stage, sessionExists);
 }
 
-// Without STAGE: the game's space was moved, so the centre moves the other way in it and
+// A centre held in the game's space, when that space was moved, so the centre moves the other way in it and
 // stays where it was in the room.
 //
 // OpenXR 1.1, section 7.1 (XrEventDataReferenceSpaceChangePending): poseInPreviousSpace is
@@ -515,15 +520,22 @@ void FrameHookLayer::latchRigCentre()
         if (inStage) {
             m.rig.forgetHeldPose();
             m.addStageNote({StageNote::Kind::Change, due[i], m.stageInGame, std::nullopt});
-        } else {
+        }
+        if (m.centreInGame) {
             moveCentreBack(due[i]);
         }
     }
 
-    // The space the centre is held in, in the game's space: STAGE, or the game's space itself.
-    const std::optional<detection::Pose> room = inStage ? locate(m.stage, m.viewSpace, m.viewsTime) : detection::identityPose();
+    const std::optional<detection::Pose> stage = inStage ? locate(m.stage, m.viewSpace, m.viewsTime) : std::nullopt;
     if (inStage) {
-        noteStage(room, dueCount > 0);
+        noteStage(stage, dueCount > 0);
+        if (stage) {
+            m.stageLostNs = 0;
+        } else if (m.stageLost) {
+            m.stageLostNs += std::clamp<int64_t>(m.viewsTime - m.latchedTime, 0, kMaxLostStepNs);
+        }
+        m.stageLost = !stage.has_value();
+        m.latchedTime = m.viewsTime;
     }
 
     const uint32_t requests = m_recenterRequests.load(std::memory_order_acquire);
@@ -532,19 +544,24 @@ void FrameHookLayer::latchRigCentre()
         // The head of this frame's views (valid and fresh: the caller checked), midway
         // between the eyes and turned as eye 0. RigAnchor levels it.
         const detection::Pose head{m.eyePose[0].orientation, (m.eyePose[0].position + m.eyePose[1].position) * 0.5f};
-        if (room && m.rig.recenter(head, *room)) {
+        // STAGE whenever it is there. The game's space only without one, or once STAGE has
+        // been lost for so long that waiting on would leave the key dead.
+        const bool inGame = !stage && (!inStage || m.stageLostNs >= m_settings.stageWaitNs);
+        if ((stage || inGame) && m.rig.recenter(head, inGame ? detection::identityPose() : *stage)) {
             m.recenterHandled = requests;
             ++m.recenters;
-            m.saveCentre = inStage;
+            m.centreInGame = inGame;
+            m.saveCentre = !inGame;  // an earlier one still waiting is replaced either way
             recentered = true;
         } else if (m.recenterWaitLogged != requests &&
-                   m_log.write("Recenter request %u waits: the runtime doesn't say where STAGE is; the masks move once it does", requests)) {
+                   m_log.write("Recenter request %u waits: the runtime doesn't say where STAGE is; the masks move once it does, or after %.0f s in the game's space", requests,
+                       static_cast<double>(m_settings.stageWaitNs) / 1.0e9)) {
             m.recenterWaitLogged = requests;
         }
     }
 
     if (m.rig.isSet()) {
-        const std::optional<detection::Pose> pose = m.rig.rigPoseInGame(room);
+        const std::optional<detection::Pose> pose = m.rig.rigPoseInGame(m.centreInGame ? detection::identityPose() : stage);
         m.anchorReady = pose.has_value();
         if (pose) {
             m.anchor = *pose;
@@ -552,11 +569,6 @@ void FrameHookLayer::latchRigCentre()
         }
     } else {
         m.anchorReady = m.anchorSet && m.centreNeeded == nullptr;  // box_anchor's place
-    }
-    if (!m.rig.isSet() || m.anchorReady) {
-        m.unlocatedSince = 0;
-    } else if (m.unlocatedSince == 0) {
-        m.unlocatedSince = m.viewsTime;
     }
     const LayerState state = centreState();
     if (m_rigAnchorStore && (state.centre != m.reported.centre || state.reason != m.reported.reason) && m_rigAnchorStore->tryReport(state)) {
@@ -566,7 +578,9 @@ void FrameHookLayer::latchRigCentre()
         m.reported = state;
     }
     if (recentered) {
-        m_log.write("Masks recentered on the driver: position %s in the game's space%s", describe(m.anchor).text, inStage ? ", held in STAGE" : "");
+        m_log.write("Masks recentered on the driver: position %s in the game's space%s", describe(m.anchor).text, !m.centreInGame ? ", held in STAGE"
+            : inStage         ? ", held there and not saved: STAGE isn't located; press the recenter key again once it is"
+                              : "");
     }
     if (m.saveCentre && (!m_rigAnchorStore || m_rigAnchorStore->trySave(*m.rig.anchor()))) {
         m.saveCentre = false;
@@ -670,7 +684,9 @@ void FrameHookLayer::endPanelSession(bool sessionExists)
     }
     m_panelSession.store(XR_NULL_HANDLE, std::memory_order_release);
     const panel::PanelStats stats = m_panel->stats();
+    m_panelLogWaits = true;
     m_panel->endSession(sessionExists);
+    m_panelLogWaits = false;
     destroyOwnSpace(m_panelView, sessionExists);
     m_log.writeOutsideFrame("Headset menu session ended: shown in %llu frames, %llu pictures copied, %llu frames waited for one",
         static_cast<unsigned long long>(stats.framesShown), static_cast<unsigned long long>(stats.picturesCopied),

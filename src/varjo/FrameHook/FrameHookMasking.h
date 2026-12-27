@@ -109,9 +109,12 @@ struct FrameHookLayer::MaskSession {
     XrSpace stage = XR_NULL_HANDLE;  // the layer's own
     detection::RigAnchor rig;
     bool centreLoaded = false;        // it came from rig-anchor.json
-    // Why a saved centre can't be used: no masks until a recenter. nullptr: there is none, or it is in use.
+    // Why there are no masks until a recenter: the saved centre or STAGE can't be used. Until rig is set.
     const char* centreNeeded = nullptr;
-    XrTime unlocatedSince = 0;        // the display time from which on STAGE wasn't located; 0: it is
+    bool centreInGame = false;        // rig is held in the game's space, not in STAGE
+    bool stageLost = false;           // STAGE exists, but wasn't located in the latest frame
+    int64_t stageLostNs = 0;          // for how long, counted over frames with valid views
+    XrTime latchedTime = 0;           // the display time of the latest latch
     LayerState reported;              // what the store last took for the launcher
     bool saveCentre = false;          // a new one the store hasn't taken yet
     uint32_t recenterWaitLogged = 0;  // the request the log said is waiting for STAGE
@@ -214,7 +217,10 @@ struct FrameHookLayer::MaskSession {
         rig = detection::RigAnchor{};
         centreLoaded = false;
         centreNeeded = nullptr;
-        unlocatedSince = 0;
+        centreInGame = false;
+        stageLost = false;
+        stageLostNs = 0;
+        latchedTime = 0;
         reported = LayerState{};
         saveCentre = false;
         recenterWaitLogged = 0;

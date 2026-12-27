@@ -56,8 +56,8 @@ struct LayerState {
     enum class Centre {
         Restored,  // the saved centre is in use
         Set,       // the recenter key set it in this session
-        Needed,    // a centre was saved, but it can't be used now: no masks; reason says why
-        Default,   // none was ever saved: the masks are where box_anchor says
+        Needed,    // the saved centre or STAGE can't be used now: no masks; reason says why
+        Default,   // none was ever saved, but STAGE is there: the masks are where box_anchor says
     };
     bool running = false;  // false: the session has ended
     Centre centre = Centre::Default;

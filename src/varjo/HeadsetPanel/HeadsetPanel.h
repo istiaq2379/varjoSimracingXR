@@ -42,6 +42,8 @@
 //   - A frame that already has the runtime's maxLayerCount layers goes down without the
 //     panel; the next one that has room shows it again.
 //   The same cause isn't logged twice in a row, and a session logs a limited number.
+// Each opening logs one line at the first frame that has the panel and one when the menu
+// closes, whatever closed it (IT-18), for a limited number of openings a session.
 //
 // Threading: not thread-safe, except spaceJumped, which any thread may call. FrameHook
 // holds one lock around every other call, submitWithPanel included.
@@ -136,6 +138,7 @@ private:
     void useTexture(const PanelProcess& launcher, uint32_t textureId) noexcept;
     void drop(const char* cause) noexcept;  // no panel for the rest of the session
     void log(const char* format, const char* detail) noexcept;
+    void logOpening(const char* what) noexcept;
 
     const std::unique_ptr<PanelShareOs> m_os;
     const std::unique_ptr<PanelPicture> m_picture;
@@ -168,6 +171,8 @@ private:
     PanelStats m_stats;
     PanelError m_lastLogged;
     uint32_t m_linesLogged = 0;
+    bool m_openingShown = false;   // this opening has been in a frame
+    uint32_t m_openingsShown = 0;  // this session
 };
 
 // Sends the frame down. withPanel is what addToFrame gave; when it is &frame this is just

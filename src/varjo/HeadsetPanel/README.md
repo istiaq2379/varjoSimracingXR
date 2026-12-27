@@ -40,11 +40,20 @@ The game's frame and the masks go on in every case. The log says why the panel i
 
 | Log line | Means | Comes back |
 | --- | --- | --- |
-| `Headset menu hidden: ...` | The launcher stopped with the menu open, or its shared memory is refused (another version, a value out of range) | When a launcher publishes good values |
+| `Headset menu hidden: ...` | The launcher was killed or crashed with the menu open, or its shared memory is refused (another version, a value out of range) | When a launcher publishes good values |
 | `Headset menu hidden until the launcher makes a new picture: ...` | The texture can't be used: gone, on another graphics adapter, or not the size or format announced | With the next texture |
 | `Headset menu left out: ...` | The game's frame already has as many layers as the runtime takes | When a frame has room |
 | `Headset menu off for this session: ...` | OpenXR or the graphics device failed, or the runtime refused the frame with the panel | With the game's next OpenXR session |
 
-No launcher at all is normal and isn't logged.
+No launcher at all is normal and isn't logged. Neither is a launcher that exits normally: it closes the menu first.
+
+Each opening logs two lines, so a measurement can tell the frames with the menu from those without (IT-18):
+
+```
+Headset menu shown (opening 1 of this session)
+Headset menu closed (opening 1 of this session)
+```
+
+The first comes with the first frame that has the panel, the second when the menu closes for any reason, the end of the session included. A panel left out for a while during one opening logs only its cause above. A session logs its first 100 openings. As with every line from the frame path, one can be lost when the log is busy; the summary line then counts it as dropped.
 
 The allowed ranges in `PanelShare.h` are those of `headsetMenu` in `schemas/launcher.schema.json`; change both together. A changed block layout needs a new `kPanelVersion`.

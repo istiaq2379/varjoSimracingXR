@@ -141,7 +141,7 @@ Some frames simply can't be masked. These go down unchanged without ending maski
 | `image_not_waited` | The game released an image the layer didn't see it wait on |
 | `swapchain_untracked` | The layer lost track of which image is released (too many acquired, or a failed release) |
 | `rig_not_located` | The rig has a centre, but the runtime doesn't say where STAGE is |
-| `centre_needed` | A saved centre can't be used, and the recenter key hasn't been pressed yet |
+| `centre_needed` | The saved centre is damaged or there is no STAGE, and the recenter key hasn't been pressed yet |
 | `no_masks` | The mesh in use is empty: every rig.json mask is off or refused (M4) |
 
 The mask lock is held while the mask is drawn. Acquire, wait and release take it normally: they run on the game's render thread, which is also where the draw runs. xrLocateViews, xrEndFrame and the summary line only try it. A miss leaves that frame unmasked (or puts off the summary to the next second) and counts in `lock misses`.
@@ -205,7 +205,7 @@ The log then shows:
 ```
 Recenter requests on: a change of C:\Users\...\config\recenter.request is one request, checked every 250 ms
 Recenter request 1 received; the masks move in front of the driver with the next frame that can be masked, if masking is on
-Masks recentered on the driver: position 0.021, -0.043, 0.110 m, yaw -3.2 deg in the game's space, held in STAGE
+Masks recentered on the driver: position 0.021, -0.043, 0.110 m yaw -3.2 deg in the game's space, held in STAGE
 ```
 
 ### The rig's centre (M5)
@@ -219,26 +219,28 @@ SR-04, SR-11; UT-12, UT-15, IT-05. The recenter key sets the centre once. After 
 | `rig-anchor.json` | Masks | `centre` in `layer-state.json` |
 | --- | --- | --- |
 | Good, and there is STAGE | At the saved centre, as soon as STAGE is located. Never anywhere else first | `restored` |
-| There, but not usable: damaged, or the layer has no STAGE | None until the recenter key | `needed` |
-| Good, but STAGE isn't located for 3 s (`stageWaitNs`) | None until it is located | `needed`, then `restored` |
-| Missing (never set up), or no config folder | Where `box_anchor` says, as in M4 | `default` |
+| Damaged | None until the recenter key | `needed` |
+| Any or none, and the layer has no STAGE | None until the recenter key, in every session | `needed` |
+| Good, but STAGE isn't located for 3 s (`stageWaitNs`) | None until it is located, or until the recenter key | `needed`, then `restored` or `set` |
+| Missing (never set up) or no config folder, and there is STAGE | Where `box_anchor` says, as in M4 | `default` |
 
 After a recenter it is `set`.
 
 **The files.** `%LOCALAPPDATA%\SimRacingXR\config\rig-anchor.json` holds the centre in STAGE. Only the layer writes it, after each recenter, on its own thread and in one step. A damaged file is refused with a log line and left as it is until the next recenter. `%LOCALAPPDATA%\SimRacingXR\layer-state.json` tells the launcher how it stands; it is written when it changes and at session end:
 
 ```
-{"version": 1, "session": "running", "centre": "needed", "reason": "The saved rig centre can't be read. ...", "process_id": 1234}
+{"version": 1, "session": "running", "centre": "needed", "reason": "The saved rig centre can't be read.", "process_id": 1234}
 ```
 
-`session` is `running` or `ended`; `reason` is empty unless `centre` is `needed`. A game that crashes leaves `running` behind, so check that `process_id` still runs. Only sessions with masking write it: not mode passthrough, nor a session where masking couldn't start.
+`session` is `running` or `ended`; `reason` is empty unless `centre` is `needed`, and leaves out what to do: the launcher adds that, with the real key. A game that crashes leaves `running` behind, so check that `process_id` still runs. Only sessions with masking write it: not mode passthrough, nor a session where masking couldn't start.
 
 **Without STAGE** the centre is held in the game's space. When the runtime reports a recentre and says how far the space moved (`XrEventDataReferenceSpaceChangePending`, `poseInPreviousSpace`; OpenXR 1.1, section 7.1), the centre is moved back by as much. When it doesn't say, the masks move along and the log asks for the recenter key. This centre isn't saved, because the game's space starts somewhere else each time.
 
 **Limits.**
 
 - If STAGE itself moves (a new room setup in Varjo Base), the masks move with it: press the recenter key once. The log shows it.
-- While STAGE isn't located, a press of the recenter key waits.
+- While STAGE isn't located, a press of the recenter key waits. Once that has lasted 3 s, the press is taken in the game's space instead: the masks show, but this centre isn't saved and behaves as without STAGE (above), also when STAGE comes back. The next press with STAGE located is held in STAGE and saved again.
+- The 3 s count only frames with valid head tracking. During a total tracking loss nothing is masked and `layer-state.json` doesn't change.
 
 **The log**, for IT-05. A recentre writes one line with STAGE before and after it. If the game's space moved and STAGE didn't, the two differ by the new origin:
 
