@@ -114,6 +114,39 @@ const char* badValue(const LayerMask& mask)
 }
 }  // namespace
 
+const char* toString(MaskGroup group)
+{
+    switch (group) {
+    case MaskGroup::Cabin:
+        return "cabin";
+    case MaskGroup::Wheel:
+        return "wheel";
+    case MaskGroup::ButtonBox:
+        return "button box";
+    case MaskGroup::None:
+        break;
+    }
+    return "none";
+}
+
+std::vector<LayerMask> switchedOnMasks(const std::vector<LayerMask>& masks, uint32_t switchBits, uint32_t* hidden)
+{
+    std::vector<LayerMask> on;
+    on.reserve(masks.size());
+    uint32_t left = 0;
+    for (const LayerMask& mask : masks) {
+        if (maskSwitchedOn(mask.group, switchBits)) {
+            on.push_back(mask);
+        } else {
+            ++left;
+        }
+    }
+    if (hidden != nullptr) {
+        *hidden = left;
+    }
+    return on;
+}
+
 const char* shapeName(const MaskPrimitive& primitive)
 {
     if (std::holds_alternative<detection::Box>(primitive)) {

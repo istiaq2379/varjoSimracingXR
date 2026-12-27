@@ -99,9 +99,16 @@
 //
 // Mask switches (SR-01): a MaskSwitchWatcher runs the same way beside it. It reads the
 // launcher's mask-switches.cfg when the instance is created and again when it changes, and
-// publishes the switches for maskSwitches(). They are only logged today: M3's test
-// box belongs to no group, and the masks to switch come with M4. If it can't be set up, only later changes, or at worst all the
-// switches, are lost (every mask then counts as on); the game and recenter go on.
+// publishes the switches for maskSwitches(). In mode mask with rig.json's masks, a mask is
+// drawn only when it is enabled in rig.json and its group's switch is on (cabin: the rig's
+// own masks; wheel: the active wheel's; button box: the active button box's). The mesh is
+// built again off the frame path when a switch changes: right after the switches are first
+// read at instance creation, then by the rig.json watcher at its next check (live_reload_ms),
+// so the new mesh starts at a frame's first draw and both eyes agree. Every mask off is
+// no_masks, not a fallback. With live_reload_ms 0 (no rig.json watcher) only the switches
+// at instance creation count. The M3 test box (no config folder) belongs to no group, so
+// the switches never touch it. If the watcher can't be set up, only later changes, or at
+// worst all the switches, are lost (every mask then counts as on); the game and recenter go on.
 //
 // The DLL stays loaded until the process ends once a watcher thread is about to start: it
 // is pinned first (ModulePin.h), so it can't be unloaded under a running thread when the
@@ -251,6 +258,7 @@ public:
         bool rigMasks = false;
         uint64_t meshPublishes = 0;
         uint64_t rigReloads = 0;
+        uint64_t switchReloads = 0;  // meshes the rig.json watcher published for the mask switches, the one at instance creation included
         uint64_t meshUploads = 0;
         uint64_t meshUploadRestarts = 0;
         uint32_t meshVertices = 0;
@@ -356,6 +364,9 @@ private:
     // mesh into m_meshStore, and the live box's start value for the test box.
     void prepareMasks();
     void startMaskWatcher();          // configureMasking, mode mask only
+    // After startMaskSwitchWatcher, mode mask with rig.json's masks: the mesh again with the
+    // switches as first read, when any is off. Never throws.
+    void applyStartMaskSwitches() noexcept;
     void stopMaskWatcher() noexcept;  // joins the watcher threads; safe when none runs
     // The hook to hand out for name in mode mask, or nullptr.
     PFN_xrVoidFunction maskHook(const char* name) const;
@@ -443,6 +454,7 @@ private:
     std::unique_ptr<MaskMeshStore> m_meshStore;  // allocated in the constructor
     std::unique_ptr<RigMaskReader> m_rigReader;  // instance creation until the watcher takes it
     std::optional<MaskFileStamp> m_rigStartStamp;
+    std::vector<LayerMask> m_rigStartMasks;  // instance creation: the masks of the first mesh, every group
     std::unique_ptr<RigMaskWatcher> m_rigWatcher;
     // Written by the watcher, readable anywhere without a lock. Declared before the
     // watcher, which refers to it.

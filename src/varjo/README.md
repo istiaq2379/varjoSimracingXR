@@ -252,7 +252,7 @@ STAGE jumped in the game's space without a reference space change event: before 
 
 ### Mask switches (the launcher's on/off switches)
 
-The layer reads which masks the person has switched on, but **it only logs them today**: the M4 masks don't follow them yet (see below). The test box is not one of these masks, so the switches never touch it.
+The layer reads which masks the person has switched on and, in mode mask, draws only the rig.json masks whose group is on (see below). The test box is not one of these masks, so the switches never touch it.
 
 - **The file.** The launcher writes `%LOCALAPPDATA%\SimRacingXR\config\mask-switches.cfg`, one `key = value` per line. The keys are `cabin`, `wheel` and `button_box`, and the values are `on` and `off`. `#` starts a comment. A missing file or key means on.
 - **When it is read.** Once when the game creates its OpenXR instance, and again when the file's write time or size changes, checked every 250 ms. If the file is being replaced or can't be read, the last state stays and the next check tries again. If the file is missing at two checks in a row, every mask is on.
@@ -272,4 +272,7 @@ Mask switches: cabin off, wheel on, button box on (from C:\Users\...\config\mask
 The frame path calls `FrameHookLayer::maskSwitches()` once per frame. It is one lock-free read.
 
 - **M3 (done):** its single test box belongs to no group, so the switches don't touch it. Recenter moves the box whatever the switches say.
-- **M4 (not done yet):** a mask is to be drawn only when it is enabled in `rig.json` **and** its group's switch is on. The masks the rig owns are the cabin, the active wheel's masks are the wheel, and the active button box's masks are the button box.
+- **M4 (done):** a mask is drawn only when it is enabled in `rig.json` **and** its group's switch is on. The masks the rig owns are the cabin, the active wheel's masks are the wheel, and the active button box's masks are the button box.
+- **How a switch takes effect.** The mesh is built again off the frame path, never at draw time: once right after the switches are first read when the game creates its OpenXR instance, then by the rig.json watcher at its next check (`live_reload_ms`, 250 ms by default) after a switch changes. The new mesh starts at a frame's first draw, so both eyes agree. A rig.json change is built with the switches of that moment. With `live_reload_ms = 0` there is no watcher, so only the switches at game start count.
+- **All off** is a normal state: an empty mesh, frames unmasked with `no_masks`, no fallback. Switching one on brings its masks back.
+- The log shows `Mask switches now cabin on, wheel off, button box on: 1 of 2 rig.json masks hidden` and the new mesh's summary line.

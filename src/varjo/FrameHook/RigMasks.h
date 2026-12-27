@@ -110,6 +110,18 @@ public:
     RigMaskWatcher(const RigMaskWatcher&) = delete;
     RigMaskWatcher& operator=(const RigMaskWatcher&) = delete;
 
+    // The launcher's mask switches (MaskSwitches.h, FrameHookLayer::maskSwitches). switchBits
+    // returns packMaskSwitches' word, read without a lock; allMasks are the masks the mesh in
+    // use was built from, before any switch; builtWith is the word that mesh was built with.
+    // From then on each poll compares the word with the one the mesh in use was built with
+    // and, when it differs, builds the mesh again from the last accepted masks with only the
+    // groups switched on (switchedOnMasks) and publishes it, with rig.json unchanged too. A
+    // rig.json change is built with the switches of that moment. Every mask off gives an
+    // empty mesh (no_masks), not a fallback. Call before start(). Without it, every mask
+    // is drawn.
+    using SwitchBits = std::function<uint32_t()>;
+    void setMaskSwitches(SwitchBits switchBits, std::vector<LayerMask> allMasks, uint32_t builtWith);
+
     // One check at time nowNs (monotonic). Log lines are appended to logLines.
     void poll(int64_t nowNs, std::vector<std::string>& logLines);
 
@@ -118,12 +130,14 @@ public:
     bool start(uint32_t periodMs, ClockNs clock, LogSink sink, std::string& error);
     void stop() noexcept;  // wakes and joins the thread; safe when not started and twice
 
-    uint64_t appliedChanges() const;  // meshes published by poll
+    uint64_t appliedChanges() const;  // meshes published by poll for a rig.json change
+    uint64_t switchChanges() const;   // meshes published by poll for a change of the mask switches
     uint64_t checks() const;
 
 private:
     void pollLocked(int64_t nowNs, std::vector<std::string>& logLines);
     void logApplied(std::vector<std::string>& logLines) const;
+    void applySwitchesLocked(std::vector<std::string>& logLines);
 
     std::unique_ptr<RigMaskReader> m_reader;
     MaskMeshStore& m_store;
@@ -142,6 +156,10 @@ private:
     int64_t m_lastLogNs = 0;
     bool m_pendingLog = false;
     uint64_t m_applied = 0;
+    SwitchBits m_switchBits;           // empty: no switches, every mask drawn
+    std::vector<LayerMask> m_allMasks;  // the last accepted masks, every group
+    uint32_t m_builtSwitches = 0;       // the switch word the mesh in use was built with
+    uint64_t m_switchChanges = 0;
     uint64_t m_checks = 0;
 
     std::mutex m_threadMutex;

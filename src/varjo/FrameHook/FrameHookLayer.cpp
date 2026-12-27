@@ -305,6 +305,7 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
         configureSpaces(next, *instance, mode);  // never throws: at worst no STAGE and no headset menu
         startRecenterWatcher();  // never throws: without it there is only no recenter
         startMaskSwitchWatcher();  // never throws either: at worst every mask counts as on
+        applyStartMaskSwitches();  // never throws: at worst every mask is drawn until the watcher's next check
         m_instance.store(*instance, std::memory_order_release);
     } catch (...) {
         // Everything in here is noexcept: from here the function can only return result.

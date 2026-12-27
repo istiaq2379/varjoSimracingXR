@@ -27,6 +27,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -507,6 +508,10 @@ TEST(RigLayerMasks, UT35_ActiveMasksBecomeLayerMasksWithMarginZero)
     EXPECT_EQ("rig rig_a/frame", masks[0].name);
     EXPECT_EQ("wheel wheel_1/rim", masks[1].name);
     EXPECT_EQ("button box box_1/knob", masks[2].name);
+    // The launcher's switches (MaskSwitches.h) by owner: the rig's own masks are the cabin.
+    EXPECT_EQ(srxr::MaskGroup::Cabin, masks[0].group);
+    EXPECT_EQ(srxr::MaskGroup::Wheel, masks[1].group);
+    EXPECT_EQ(srxr::MaskGroup::ButtonBox, masks[2].group);
     for (size_t i = 0; i < masks.size(); ++i) {
         SCOPED_TRACE(masks[i].name);
         EXPECT_EQ(0.0f, masks[i].marginM) << "activeMasks already inflated by margin_m";
@@ -758,4 +763,56 @@ TEST(RigLayerMesh, UT35_BuildLayerMeshEndsWithOneSummaryLine)
     EXPECT_EQ(24u, alphas.size());
     ASSERT_EQ(3u, lines.size()) << joinedLines(lines);
     EXPECT_EQ(0u, lines.back().rfind("UT summary", 0)) << lines.back();
+}
+
+// --- MaskGroup and switchedOnMasks (M4 hook-up of the mask switches) -----------------------
+// From LayerMasks.h: a mask is kept when its group's switch is on in the packed word
+// (packMaskSwitches); group None (the M3 test box) is always kept; the order stays; hidden
+// counts what was left out.
+
+TEST(LayerMaskSwitches, UT35_EachSwitchHidesOnlyItsOwnGroupAndNoneIsAlwaysKept)
+{
+    using srxr::MaskGroup;
+    std::vector<srxr::LayerMask> masks(5);
+    const MaskGroup groups[5] = {MaskGroup::Cabin, MaskGroup::Wheel, MaskGroup::ButtonBox, MaskGroup::None, MaskGroup::Cabin};
+    for (int i = 0; i < 5; ++i) {
+        masks[i].name = "m" + std::to_string(i);
+        masks[i].group = groups[i];
+    }
+    struct Case {
+        srxr::MaskSwitches switches;
+        std::vector<std::string> kept;
+    };
+    const Case cases[] = {
+        {{true, true, true}, {"m0", "m1", "m2", "m3", "m4"}},
+        {{false, true, true}, {"m1", "m2", "m3"}},
+        {{true, false, true}, {"m0", "m2", "m3", "m4"}},
+        {{true, true, false}, {"m0", "m1", "m3", "m4"}},
+        {{false, false, false}, {"m3"}},
+    };
+    for (const Case& c : cases) {
+        const uint32_t bits = srxr::packMaskSwitches(c.switches);
+        SCOPED_TRACE(testing::Message() << "bits " << bits);
+        uint32_t hidden = 99;
+        const std::vector<srxr::LayerMask> on = srxr::switchedOnMasks(masks, bits, &hidden);
+        std::vector<std::string> names;
+        for (const srxr::LayerMask& m : on) names.push_back(m.name);
+        EXPECT_EQ(c.kept, names);
+        EXPECT_EQ(masks.size() - c.kept.size(), hidden);
+        for (const srxr::LayerMask& m : masks) {
+            const bool kept = std::find(c.kept.begin(), c.kept.end(), m.name) != c.kept.end();
+            EXPECT_EQ(kept, srxr::maskSwitchedOn(m.group, bits)) << m.name;
+        }
+    }
+    EXPECT_TRUE(srxr::maskSwitchedOn(MaskGroup::None, 0xffffffffu)) << "no switch hides the test box";
+    EXPECT_TRUE(srxr::switchedOnMasks({}, 0x7u).empty());
+    EXPECT_STREQ("cabin", srxr::toString(MaskGroup::Cabin));
+    EXPECT_STREQ("button box", srxr::toString(MaskGroup::ButtonBox));
+}
+
+TEST(LayerMaskSwitches, UT35_TheM3TestBoxBelongsToNoGroup)
+{
+    const std::vector<srxr::LayerMask> masks = srxr::layerMasksFromSettings(srxr::defaultMaskSettings());
+    ASSERT_EQ(1u, masks.size());
+    EXPECT_EQ(srxr::MaskGroup::None, masks[0].group);
 }

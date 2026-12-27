@@ -29,6 +29,7 @@
 // no mask is left.
 
 #include "MaskGeometry.h"
+#include "MaskSwitches.h"
 #include "RigConfig.h"
 
 #include <cstddef>
@@ -47,8 +48,32 @@ struct MaskSettings;
 // for rig.json's masks that is rig space, the game's reference space until Anchoring).
 using MaskPrimitive = std::variant<detection::Box, detection::Cylinder, detection::Torus>;
 
+// Which of the launcher's mask switches (MaskSwitches.h) a mask follows. rig.json's own
+// masks are the cabin, the active wheel's the wheel, the active button box's the button
+// box. The M3 test box (no config folder) belongs to no group: no switch hides it.
+enum class MaskGroup : uint8_t { None, Cabin, Wheel, ButtonBox };
+
+const char* toString(MaskGroup group);  // "none", "cabin", "wheel", "button box"
+
+// True when switchBits (packMaskSwitches) leaves a mask of this group on.
+constexpr bool maskSwitchedOn(MaskGroup group, uint32_t switchBits) noexcept
+{
+    switch (group) {
+    case MaskGroup::Cabin:
+        return (switchBits & kMaskSwitchCabinOff) == 0;
+    case MaskGroup::Wheel:
+        return (switchBits & kMaskSwitchWheelOff) == 0;
+    case MaskGroup::ButtonBox:
+        return (switchBits & kMaskSwitchButtonBoxOff) == 0;
+    case MaskGroup::None:
+        break;
+    }
+    return true;
+}
+
 struct LayerMask {
     std::string name;               // for the log ("test_box", a rig.json mask's id)
+    MaskGroup group = MaskGroup::None;  // the switch it follows (rig.json's masks); None: always drawn
     MaskPrimitive primitive;
     float marginM = 0.0f;           // grows (or, < 0, shrinks) the core shell on every side, metres
     float softM = 0.0f;             // width of the soft edge outside the core, metres, >= 0
@@ -188,6 +213,11 @@ private:
     uint64_t m_generation = 0;
     std::atomic<uint64_t> m_latest{0};  // m_generation, readable without the lock
 };
+
+// The masks of `masks` whose group's switch is on in switchBits, in the same order
+// (allocates: setup or a watcher thread, never the frame path). hidden, when given, gets
+// how many were left out.
+std::vector<LayerMask> switchedOnMasks(const std::vector<LayerMask>& masks, uint32_t switchBits, uint32_t* hidden = nullptr);
 
 // The shape's name for the log: "box", "cylinder" or "torus".
 const char* shapeName(const MaskPrimitive& primitive);

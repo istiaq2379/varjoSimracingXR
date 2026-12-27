@@ -4207,3 +4207,370 @@ TEST_F(FrameHookMaskRecenter, UT15_RecenterThreadMovesTheBoxAndStopsWithTheInsta
     layer->pollRecenter();
     EXPECT_EQ(stats, m_request->stats());
 }
+
+// --- UT-15, the mask switches and recenter with rig.json's masks (M4 hook-up) ------------
+// From FrameHookLayer.h ("Mask switches", MaskStatus::switchReloads), RigMasks.h
+// (RigMaskWatcher::setMaskSwitches), LayerMasks.h (MaskGroup, switchedOnMasks) and
+// docs/v-model/m3-m4-mask-switch-hookup.md: a rig.json mask is drawn only when it is
+// enabled and its group's switch is on (the rig's own masks: cabin; the active wheel's:
+// wheel); the switches as read at instance creation shape the session's first mesh; a
+// later change is one new mesh at the rig watcher's next check, also with rig.json
+// unchanged; every switch off is no_masks with masking still on; a rig.json change is
+// built with the switches of that moment. A recenter request moves the whole rig.json
+// mesh to the levelled head, every vertex keeping its rig space offset.
+
+namespace
+{
+// rigJson hard-edged: the box (cabin) is a core of 8 vertices and 36 indices, the rim
+// (wheel) a 8 x 4 torus of 32 and 192 (MaskGeometry.h).
+constexpr uint32_t kBoxVertices = 8;
+constexpr uint32_t kBoxIndices = 36;
+constexpr uint32_t kRimVertices = 8 * 4;
+constexpr uint32_t kRimIndices = 6 * 8 * 4;
+
+std::string hardRig(bool boxOn = true, bool rimOn = true) { return rigJson(0.6, boxOn, rimOn, 0.0, 1); }
+
+// mask-switches.cfg as the launcher writes it; the test changes text and stamp.
+struct FakeSwitches {
+    std::mutex mutex;
+    std::optional<std::string> text;  // nullopt: no file
+    int64_t stamp = 1;
+};
+}  // namespace
+
+class FrameHookMaskRigSwitches : public FrameHookMaskRig
+{
+protected:
+    srxr::FrameHookSettings switchSettings()
+    {
+        srxr::FrameHookSettings settings = rigSettings();
+        std::shared_ptr<FakeSwitches> file = m_switches;
+        settings.maskSwitchesFile = [file]() {
+            srxr::MaskSwitchesFile f;
+            f.pathForLog = "fake/mask-switches.cfg";
+            f.stamp = [file]() -> std::optional<srxr::FileStamp> {
+                std::lock_guard<std::mutex> lock(file->mutex);
+                if (!file->text) return std::nullopt;
+                return srxr::FileStamp{file->stamp, static_cast<uint64_t>(file->text->size())};
+            };
+            f.read = [file]() {
+                std::lock_guard<std::mutex> lock(file->mutex);
+                srxr::MaskSwitchesRead read;
+                if (!file->text) {
+                    read.status = srxr::MaskSwitchesRead::Status::Missing;
+                } else {
+                    read.status = srxr::MaskSwitchesRead::Status::Ok;
+                    read.text = *file->text;
+                }
+                return read;
+            };
+            return f;
+        };
+        settings.maskSwitchPollMs = 250;
+        settings.maskSwitchThread = false;
+        return settings;
+    }
+
+    void writeSwitches(const std::string& text)
+    {
+        std::lock_guard<std::mutex> lock(m_switches->mutex);
+        m_switches->text = text;
+        ++m_switches->stamp;
+    }
+
+    // The launcher switches; the switch watcher's check, then the rig watcher's.
+    void flip(srxr::FrameHookLayer& layer, const std::string& text)
+    {
+        writeSwitches(text);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        layer.pollMaskSwitches();
+        layer.pollRigMasks();
+    }
+
+    std::shared_ptr<FakeSwitches> m_switches = std::make_shared<FakeSwitches>();
+};
+
+TEST_F(FrameHookMaskRigSwitches, UT15_SwitchesReadAtStartShapeTheFirstMesh)
+{
+    struct Case {
+        const char* text;
+        uint32_t vertices, indices;
+    };
+    const Case cases[] = {
+        {"", kBoxVertices + kRimVertices, kBoxIndices + kRimIndices},
+        {"wheel = off\n", kBoxVertices, kBoxIndices},
+        {"cabin = off\n", kRimVertices, kRimIndices},
+        {"cabin = on\nwheel = on\nbutton_box = off\n", kBoxVertices + kRimVertices, kBoxIndices + kRimIndices},  // no button box fitted
+    };
+    for (const Case& c : cases) {
+        SCOPED_TRACE(c.text);
+        m_rig->write(hardRig(), ++m_stamp);
+        writeSwitches(c.text);
+        MaskGame g;
+        auto layer = rigGame(g, switchSettings());
+        ASSERT_FALSE(HasFatalFailure());
+        const srxr_test::FakeRenderer& r = srxr_test::fakeRenderer();
+        EXPECT_EQ(c.vertices, r.meshVertexCount);
+        EXPECT_EQ(c.indices, r.meshIndexCount);
+        EXPECT_EQ(0, r.updateMeshCalls) << "the session starts with the switched mesh";
+        EXPECT_EQ(c.text[0] != '\0' ? 1u : 0u, layer->maskStatus().switchReloads) << "one mesh at instance creation when any switch is off";
+        endGame(g);
+        srxr::setActiveLayerForTesting(nullptr);
+        layer.reset();
+        srxr_test::resetFakeNext();
+        srxr_test::resetFakeRenderer();
+    }
+}
+
+TEST_F(FrameHookMaskRigSwitches, UT15_SwitchChangeIsOneNewMeshWithRigJsonUnchanged)
+{
+    m_rig->write(hardRig(), ++m_stamp);
+    writeSwitches("");
+    MaskGame g;
+    auto layer = rigGame(g, switchSettings());
+    ASSERT_FALSE(HasFatalFailure());
+    const srxr_test::FakeRenderer& r = srxr_test::fakeRenderer();
+    ASSERT_EQ(kBoxVertices + kRimVertices, r.meshVertexCount);
+
+    flip(*layer, "wheel = off\n");
+    EXPECT_EQ(0, r.updateMeshCalls) << "the new mesh starts at the next frame's first draw";
+    EXPECT_EQ(0, g.frames(2));
+    expectMaskedFrameWentDown(g);
+    ASSERT_EQ(1, r.updateMeshCalls);
+    EXPECT_EQ(kBoxVertices, r.lastUpdate.vertexCount);
+    EXPECT_EQ(kBoxIndices, r.lastUpdate.indexCount);
+    EXPECT_EQ(1u, layer->maskStatus().switchReloads);
+    EXPECT_EQ(0u, layer->maskStatus().rigReloads) << "rig.json was not read again";
+
+    // Unchanged switches: no new mesh at the next check.
+    layer->pollMaskSwitches();
+    layer->pollRigMasks();
+    EXPECT_EQ(0, g.frames(2));
+    EXPECT_EQ(1, r.updateMeshCalls);
+
+    flip(*layer, "cabin = off\n");
+    EXPECT_EQ(0, g.frames(2));
+    ASSERT_EQ(2, r.updateMeshCalls);
+    EXPECT_EQ(kRimVertices, r.lastUpdate.vertexCount);
+    EXPECT_EQ(kRimIndices, r.lastUpdate.indexCount);
+
+    // Every switch off: an empty mesh, frames unmasked with no_masks, masking still on.
+    flip(*layer, "cabin = off\nwheel = off\nbutton_box = off\n");
+    EXPECT_EQ(0, g.frames(2));
+    ASSERT_EQ(3, r.updateMeshCalls);
+    EXPECT_EQ(0u, r.lastUpdate.vertexCount);
+    srxr::FrameHookLayer::MaskStatus st = layer->maskStatus();
+    EXPECT_NE(0u, st.unmaskedReasons & srxr::FrameHookLayer::UnmaskedReason::NoMasks);
+    EXPECT_EQ(srxr::FrameHookLayer::MaskState::On, st.state) << "all masks off is not a fallback";
+
+    // And on again: the masks come back.
+    flip(*layer, "");
+    EXPECT_EQ(0, g.frames(2));
+    expectMaskedFrameWentDown(g);
+    ASSERT_EQ(4, r.updateMeshCalls);
+    EXPECT_EQ(kBoxVertices + kRimVertices, r.lastUpdate.vertexCount);
+    EXPECT_EQ(4u, layer->maskStatus().switchReloads);
+    endGame(g);
+    const std::vector<std::string> lines = srxr_test::readLines(goodLog());
+    EXPECT_EQ(4u, srxr_test::linesContaining(lines, "Mask switches now ").size());
+    EXPECT_EQ(1u, srxr_test::linesContaining(lines, "Mask switches now cabin on, wheel off, button box on: 1 of 2 rig.json masks hidden").size());
+}
+
+TEST_F(FrameHookMaskRigSwitches, UT15_RigJsonChangeIsBuiltWithTheSwitchesOfThatMoment)
+{
+    m_rig->write(hardRig(), ++m_stamp);
+    writeSwitches("wheel = off\n");
+    MaskGame g;
+    auto layer = rigGame(g, switchSettings());
+    ASSERT_FALSE(HasFatalFailure());
+    const srxr_test::FakeRenderer& r = srxr_test::fakeRenderer();
+    ASSERT_EQ(kBoxVertices, r.meshVertexCount);
+
+    // The box switched off in rig.json too: nothing left, the rim stays hidden by its switch.
+    change(*layer, hardRig(false, true));
+    EXPECT_EQ(0, g.frames(2));
+    ASSERT_EQ(1, r.updateMeshCalls);
+    EXPECT_EQ(0u, r.lastUpdate.vertexCount);
+    EXPECT_EQ(1u, layer->maskStatus().rigReloads);
+    EXPECT_EQ(1u, layer->maskStatus().switchReloads) << "only the one at instance creation";
+
+    // The wheel switched on: the rim of the new rig.json appears; the box stays off (rig.json).
+    flip(*layer, "");
+    EXPECT_EQ(0, g.frames(2));
+    expectMaskedFrameWentDown(g);
+    ASSERT_EQ(2, r.updateMeshCalls);
+    EXPECT_EQ(kRimVertices, r.lastUpdate.vertexCount);
+    EXPECT_EQ(2u, layer->maskStatus().switchReloads);
+    endGame(g);
+}
+
+TEST_F(FrameHookMaskRigSwitches, UT15_WithoutARigWatcherTheStartSwitchesStillCount)
+{
+    m_rig->write(hardRig(), ++m_stamp);
+    writeSwitches("cabin = off\n");
+    MaskGame g;
+    auto layer = rigGame(g, [&] {
+        srxr::FrameHookSettings s = switchSettings();
+        const auto load = s.loadMaskSettings;
+        s.loadMaskSettings = [load]() {
+            srxr::MaskSettingsLoad l = load();
+            l.settings.liveReloadMs = 0;  // no rig.json watcher
+            return l;
+        };
+        return s;
+    }());
+    ASSERT_FALSE(HasFatalFailure());
+    EXPECT_EQ(kRimVertices, srxr_test::fakeRenderer().meshVertexCount);
+    flip(*layer, "");
+    EXPECT_EQ(0, g.frames(2));
+    EXPECT_EQ(0, srxr_test::fakeRenderer().updateMeshCalls) << "later changes need a game restart without the watcher";
+    endGame(g);
+    const std::vector<std::string> lines = srxr_test::readLines(goodLog());
+    EXPECT_EQ(1u, srxr_test::linesContaining(lines, "later changes need a game restart (no rig.json watcher)").size());
+}
+
+class FrameHookMaskRigRecenter : public FrameHookMaskRigSwitches
+{
+protected:
+    srxr::FrameHookSettings recenterRigSettings()
+    {
+        srxr::FrameHookSettings settings = switchSettings();
+        std::shared_ptr<srxr_test::FakeMaskFile> file = m_request;
+        settings.recenterFile = [file]() {
+            srxr::RecenterFile f;
+            f.pathForLog = "fake/recenter.request";
+            f.stamp = srxr_test::fakeMaskSettingsFile(file).stat;
+            return f;
+        };
+        settings.recenterPollMs = 250;
+        settings.recenterThread = false;
+        return settings;
+    }
+
+    void request(srxr::FrameHookLayer& layer)
+    {
+        m_request->write("request", ++m_requestStamp);
+        layer.pollRecenter();
+    }
+
+    const srxr_test::FakeRendererDraw& lastDraw(int eye) const
+    {
+        const srxr_test::FakeRenderer& r = srxr_test::fakeRenderer();
+        const int index = r.drawCalls - 2 + eye;
+        if (index < 0 || index >= static_cast<int>(srxr_test::kMaxRecordedDraws)) {
+            ADD_FAILURE() << "draw " << index << " not recorded by the fake renderer";
+            return r.draws[0];
+        }
+        return r.draws[index];
+    }
+
+    // Every vertex of the session's mesh (rig space) drawn at the head's position, turned
+    // by its yaw only; without a head, where it is (the reference space's origin).
+    void expectRigAt(const Head* head, const MaskGame& g)
+    {
+        const srxr_test::FakeRenderer& r = srxr_test::fakeRenderer();
+        ASSERT_GT(r.meshVertexCount, 0u);
+        for (int e = 0; e < 2; ++e) {
+            SCOPED_TRACE(testing::Message() << "eye " << e);
+            const srxr_test::FakeRendererDraw& d = lastDraw(e);
+            ASSERT_EQ(1u, d.eyeCount);
+            const srxr::mask::Mat4 eyeClip = srxr::mask::clipFromMesh(toFov(g.views[e].fov), toPose(g.views[e].pose), srxr::detection::identityPose(),
+                maskLoad(srxr::LayerMode::Mask).settings.nearM, maskLoad(srxr::LayerMode::Mask).settings.farM);
+            for (uint32_t v = 0; v < r.meshVertexCount; ++v) {
+                SCOPED_TRACE(testing::Message() << "mesh vertex " << v);
+                const srxr::detection::Vec3 p{r.meshPositions[3 * v], r.meshPositions[3 * v + 1], r.meshPositions[3 * v + 2]};
+                srxr::detection::Vec3 placed = p;
+                if (head != nullptr) {
+                    const float yawOnly[3] = {head->ypr[0], 0.0f, 0.0f};
+                    const srxr::detection::Vec3 turned = rotateYawPitchRollByHand(yawOnly, p);
+                    placed = {head->position.x + turned.x, head->position.y + turned.y, head->position.z + turned.z};
+                }
+                const float world[4] = {placed.x, placed.y, placed.z, 1.0f};
+                const float vertex[4] = {p.x, p.y, p.z, 1.0f};
+                float expected[4], got[4];
+                applyMat(eyeClip.m, world, expected);
+                applyMat(d.eyes[0].clipFromMesh, vertex, got);
+                for (int k = 0; k < 4; ++k) EXPECT_NEAR(expected[k], got[k], 1e-4f * std::max(1.0f, std::fabs(expected[k]))) << "clip " << k;
+            }
+        }
+    }
+
+    std::shared_ptr<srxr_test::FakeMaskFile> m_request = std::make_shared<srxr_test::FakeMaskFile>();
+    int64_t m_requestStamp = 1000;
+};
+
+TEST_F(FrameHookMaskRigRecenter, UT15_RecenterMovesTheRigMasksToTheLevelledHeadAndTheyStayPut)
+{
+    m_rig->write(hardRig(), ++m_stamp);  // the cabin box and the wheel's rim, both in the mesh
+    m_request->write("request", ++m_requestStamp);  // a file of an earlier run: no request
+    setHead(kHeadA);
+    MaskGame g;
+    auto layer = rigGame(g, recenterRigSettings());
+    ASSERT_FALSE(HasFatalFailure());
+    ASSERT_EQ(kBoxVertices + kRimVertices, srxr_test::fakeRenderer().meshVertexCount);
+    expectRigAt(nullptr, g);  // no request yet: rig space is the reference space
+
+    setHead(kHeadB);
+    request(*layer);
+    EXPECT_EQ(0, g.frame());
+    expectMaskedFrameWentDown(g);
+    expectRigAt(&kHeadB, g);
+    EXPECT_EQ(1u, layer->maskStatus().recenters);
+
+    // The head moves on; the rig masks stay where they were put.
+    for (const Head& head : {kHeadA, kHeadC}) {
+        setHead(head);
+        EXPECT_EQ(0, g.frame());
+        expectRigAt(&kHeadB, g);
+    }
+
+    // A second request moves them again.
+    setHead(kHeadC);
+    request(*layer);
+    EXPECT_EQ(0, g.frame());
+    expectRigAt(&kHeadC, g);
+    EXPECT_EQ(2u, layer->maskStatus().recenters);
+    endGame(g);
+    const std::vector<std::string> lines = srxr_test::readLines(goodLog());
+    EXPECT_EQ(2u, srxr_test::linesContaining(lines, "Masks recentered on the driver").size());
+}
+
+TEST_F(FrameHookMaskRigRecenter, UT15_RecenterAlsoMovesAMeshTheSwitchesChanged)
+{
+    m_rig->write(hardRig(), ++m_stamp);
+    m_request->write("request", ++m_requestStamp);
+    writeSwitches("");
+    setHead(kHeadA);
+    MaskGame g;
+    auto layer = rigGame(g, recenterRigSettings());
+    ASSERT_FALSE(HasFatalFailure());
+    request(*layer);
+    EXPECT_EQ(0, g.frame());
+    expectRigAt(&kHeadA, g);
+
+    // The wheel switched off after the recenter: the box alone, still at the head of the request.
+    setHead(kHeadB);
+    flip(*layer, "wheel = off\n");
+    EXPECT_EQ(0, g.frames(2));
+    const srxr_test::FakeRenderer& r = srxr_test::fakeRenderer();
+    ASSERT_EQ(1, r.updateMeshCalls);
+    ASSERT_EQ(kBoxVertices, r.lastUpdate.vertexCount);
+    // The draw maps the updated mesh's first vertices (lastUpdatePositions) as above.
+    const srxr_test::FakeRendererDraw& d = lastDraw(0);
+    const srxr::mask::Mat4 eyeClip = srxr::mask::clipFromMesh(toFov(g.views[0].fov), toPose(g.views[0].pose), srxr::detection::identityPose(),
+        maskLoad(srxr::LayerMode::Mask).settings.nearM, maskLoad(srxr::LayerMode::Mask).settings.farM);
+    const float yawOnly[3] = {kHeadA.ypr[0], 0.0f, 0.0f};
+    for (uint32_t v = 0; v < kBoxVertices; ++v) {
+        SCOPED_TRACE(testing::Message() << "vertex " << v);
+        const srxr::detection::Vec3 p{r.lastUpdatePositions[3 * v], r.lastUpdatePositions[3 * v + 1], r.lastUpdatePositions[3 * v + 2]};
+        const srxr::detection::Vec3 turned = rotateYawPitchRollByHand(yawOnly, p);
+        const float world[4] = {kHeadA.position.x + turned.x, kHeadA.position.y + turned.y, kHeadA.position.z + turned.z, 1.0f};
+        const float vertex[4] = {p.x, p.y, p.z, 1.0f};
+        float expected[4], got[4];
+        applyMat(eyeClip.m, world, expected);
+        applyMat(d.eyes[0].clipFromMesh, vertex, got);
+        for (int k = 0; k < 4; ++k) EXPECT_NEAR(expected[k], got[k], 1e-4f * std::max(1.0f, std::fabs(expected[k]))) << "clip " << k;
+    }
+    EXPECT_EQ(1u, layer->maskStatus().recenters);
+    endGame(g);
+}

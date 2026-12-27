@@ -759,8 +759,8 @@ void LauncherApp::drawMasks()
     if (!maskBenchError_.empty()) {
         wrappedColored(kRed, maskBenchError_);
     }
-    wrappedColored(kGrey, "The launcher must stay open (minimised is fine). The game layer in this version reads these switches but "
-                          "doesn't apply them to the rig.json masks yet, and never to the test box. A bench started from this launcher gets the key too, but "
+    wrappedColored(kGrey, "The launcher must stay open (minimised is fine). In a game with mode mask on, a switch hides or shows the rig.json masks "
+                          "of its group within about a quarter of a second (never the test box). A bench started from this launcher gets the key too, but "
                           "keeps its own on/off state, so it may not match the boxes.");
 }
 

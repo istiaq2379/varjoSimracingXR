@@ -103,7 +103,7 @@ A bad value, or a combination already taken, shows an error that names the file 
 
 Switches the cabin, wheel and button box masks on and off while a game has focus. As with recenter, the launcher registers the keys with Windows, so no keyboard code runs in the game, and the launcher must stay open (minimised is fine).
 
-**The game layer in this version reads the switches but doesn't apply them to the rig.json masks yet**, so nothing changes in a game yet; use each mask's checkbox in section 7 instead. The test box, used without a config folder, is not one of them: the switches leave it alone.
+**In a game with mode mask**, a switch hides or shows the rig.json masks of its group (section 7) within about a quarter of a second: cabin is the rig's own masks, wheel the fitted wheel's, button box the fitted button box's. A mask switched off in rig.json stays hidden with its switch on. The test box, used without a config folder, is in no group: the switches leave it alone.
 
 | Control | What it does |
 | --- | --- |
