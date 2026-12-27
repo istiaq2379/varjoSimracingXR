@@ -153,8 +153,8 @@ void HeadsetPanel::endSession(bool sessionExists) noexcept
 
 void HeadsetPanel::hide() noexcept
 {
-    if (m_openingShown) {
-        m_openingShown = false;
+    if (m_stats.open) {
+        m_stats.open = false;
         logOpening("closed");
     }
     m_open = false;
@@ -323,8 +323,8 @@ const XrFrameEndInfo* HeadsetPanel::addToFrame(const XrFrameEndInfo& frame, cons
     m_frame.layers = m_layers.data();
     m_frame.layerCount = frame.layerCount + 1;
     m_stats.shown = true;
-    if (!m_openingShown) {
-        m_openingShown = true;
+    if (!m_stats.open) {
+        m_stats.open = true;
         ++m_openingsShown;
         logOpening("shown");
     }

@@ -84,7 +84,6 @@ struct FrameHookLayer::MaskSession {
     uint64_t meshUploads = 0;  // new meshes switched to this session
     // The mesh being uploaded in steps (MaskRenderer::beginMeshUpload); 0: none.
     uint64_t uploadGeneration = 0;
-    uint64_t uploadRestarts = 0;  // uploads dropped for a newer mesh this session
 
     Swapchain swapchains[kMaxSwapchains];
     bool reportedSwapchainOverflow = false;
@@ -183,7 +182,6 @@ struct FrameHookLayer::MaskSession {
     int64_t windowDrawNsSum = 0;
     int64_t windowDrawNsMax = 0;
     uint32_t windowUploadSteps = 0;  // frames that ran an upload step
-    uint32_t windowUploadRestarts = 0;
     int64_t windowUploadNsSum = 0;
     int64_t windowUploadNsMax = 0;
 
@@ -209,7 +207,6 @@ struct FrameHookLayer::MaskSession {
         meshIndices = 0;
         meshUploads = 0;
         uploadGeneration = 0;
-        uploadRestarts = 0;
         for (Swapchain& swapchain : swapchains) {
             swapchain = Swapchain{};
         }
@@ -267,7 +264,6 @@ struct FrameHookLayer::MaskSession {
         windowDrawNsSum = 0;
         windowDrawNsMax = 0;
         windowUploadSteps = 0;
-        windowUploadRestarts = 0;
         windowUploadNsSum = 0;
         windowUploadNsMax = 0;
         frameReasons.store(0);

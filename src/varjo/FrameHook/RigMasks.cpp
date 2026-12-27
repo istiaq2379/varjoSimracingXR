@@ -2,6 +2,7 @@
 
 #include "ConfigStore.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <exception>
@@ -332,10 +333,26 @@ void RigMaskWatcher::pollLocked(int64_t nowNs, std::vector<std::string>& logLine
     }
 }
 
+void RigMaskWatcher::setPeriod(uint32_t periodMs, uint32_t fastMs, std::function<bool()> wantFast)
+{
+    m_periodMs = periodMs;
+    m_fastMs = wantFast ? fastMs : 0;
+    m_wantFast = std::move(wantFast);
+}
+
+uint32_t RigMaskWatcher::periodMs() const { return m_fastMs > 0 && m_fastMs < m_periodMs && m_wantFast() ? m_fastMs : m_periodMs; }
+
 bool RigMaskWatcher::start(uint32_t periodMs, ClockNs clock, LogSink sink, std::string& error)
 {
     stop();
-    if (periodMs == 0 || !clock) {
+    setPeriod(periodMs, 0, nullptr);
+    return start(std::move(clock), std::move(sink), error);
+}
+
+bool RigMaskWatcher::start(ClockNs clock, LogSink sink, std::string& error)
+{
+    stop();
+    if (m_periodMs == 0 || !clock) {
         error = "no period or no clock";
         return false;
     }
@@ -344,12 +361,19 @@ bool RigMaskWatcher::start(uint32_t periodMs, ClockNs clock, LogSink sink, std::
         m_stopping = false;
     }
     try {
-        m_thread = std::thread([this, periodMs, clock = std::move(clock), sink = std::move(sink)]() {
+        m_thread = std::thread([this, clock = std::move(clock), sink = std::move(sink)]() {
+            using Steady = std::chrono::steady_clock;
+            using Ms = std::chrono::milliseconds;
+            const Ms look(m_fastMs > 0 && m_fastMs < m_periodMs ? m_fastMs : m_periodMs);
+            Steady::time_point last = Steady::now();
             std::vector<std::string> lines;
             std::unique_lock<std::mutex> lock(m_threadMutex);
             while (!m_stopping) {
-                if (m_wake.wait_for(lock, std::chrono::milliseconds(periodMs), [this]() { return m_stopping; })) {
-                    break;
+                // In pieces of at most `look`, so a menu that opens shortens the wait under way.
+                const Steady::duration left = last + Ms(periodMs()) - Steady::now();
+                if (left > Steady::duration::zero()) {
+                    m_wake.wait_for(lock, std::min<Steady::duration>(left, look), [this]() { return m_stopping; });
+                    continue;
                 }
                 lock.unlock();
                 try {
@@ -363,6 +387,7 @@ bool RigMaskWatcher::start(uint32_t periodMs, ClockNs clock, LogSink sink, std::
                 } catch (...) {
                     // A failed check (out of memory, say) leaves the masks as they are; the next one tries again.
                 }
+                last = Steady::now();
                 lock.lock();
             }
         });

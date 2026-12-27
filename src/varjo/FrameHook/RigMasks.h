@@ -12,7 +12,8 @@
 // MaskGeometry primitives already inflated by their margin_m; layerMasksFromRig turns
 // them into LayerMasks with marginM 0, so nothing is inflated twice.
 //
-// RigMaskWatcher keeps the masks live: on its own thread, every live_reload_ms, it
+// RigMaskWatcher keeps the masks live: on its own thread, every live_reload_ms (more often
+// while the headset menu is shown, setPeriod), it
 // stats rig.json; when the stamp changed it reads the file (a file still being written
 // is left for the next check), loads it through the same ConfigLoader, rebuilds the
 // LayerMask list and the mesh with its alphas (buildMaskMesh) in its own storage, and
@@ -125,8 +126,17 @@ public:
     // One check at time nowNs (monotonic). Log lines are appended to logLines.
     void poll(int64_t nowNs, std::vector<std::string>& logLines);
 
-    // Runs poll every periodMs on a thread, lines to sink. False, with the cause, when the
-    // thread can't start (the masks then stay as loaded). periodMs must be > 0.
+    // How often the thread polls: every periodMs, or every fastMs while wantFast says so and
+    // that is shorter (fastMs 0: never). The thread asks wantFast itself, at least every
+    // fastMs, so whoever changes its answer needn't wake the thread; it must not wait.
+    // Call before start().
+    void setPeriod(uint32_t periodMs, uint32_t fastMs, std::function<bool()> wantFast);
+    uint32_t periodMs() const;  // the one that holds now
+
+    // Runs poll every periodMs() on a thread, lines to sink. False, with the cause, when the
+    // thread can't start (the masks then stay as loaded). The period must be > 0.
+    bool start(ClockNs clock, LogSink sink, std::string& error);
+    // The same with one fixed period.
     bool start(uint32_t periodMs, ClockNs clock, LogSink sink, std::string& error);
     void stop() noexcept;  // wakes and joins the thread; safe when not started and twice
 
@@ -161,6 +171,11 @@ private:
     uint32_t m_builtSwitches = 0;       // the switch word the mesh in use was built with
     uint64_t m_switchChanges = 0;
     uint64_t m_checks = 0;
+
+    // Set before start(), then only read.
+    uint32_t m_periodMs = 0;
+    uint32_t m_fastMs = 0;
+    std::function<bool()> m_wantFast;
 
     std::mutex m_threadMutex;
     std::condition_variable m_wake;

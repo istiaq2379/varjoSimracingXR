@@ -255,14 +255,14 @@ public:
         uint64_t boxReloads = 0;
         // The masks (M4): from rig.json (else the M3 test box), meshes published to the
         // renderer's hand-over store (the first at instance creation counts as 1), rig.json
-        // changes applied by the watcher, new meshes switched to in this session, uploads
-        // dropped part way for a newer mesh, and the mesh the session draws now.
+        // changes applied by the watcher, how often it checks now (0: no watcher), new meshes
+        // switched to in this session, and the mesh the session draws now.
         bool rigMasks = false;
         uint64_t meshPublishes = 0;
         uint64_t rigReloads = 0;
+        uint32_t rigCheckMs = 0;
         uint64_t switchReloads = 0;  // meshes the rig.json watcher published for the mask switches, the one at instance creation included
         uint64_t meshUploads = 0;
-        uint64_t meshUploadRestarts = 0;
         uint32_t meshVertices = 0;
         uint32_t meshIndices = 0;
         uint32_t recenters = 0;  // times a recenter request set the rig's centre, this session
@@ -465,6 +465,10 @@ private:
     std::unique_ptr<RigMaskReader> m_rigReader;  // instance creation until the watcher takes it
     std::optional<MaskFileStamp> m_rigStartStamp;
     std::vector<LayerMask> m_rigStartMasks;  // instance creation: the masks of the first mesh, every group
+    // The headset menu is in the game's frames: the rig.json watcher checks more often
+    // (FrameHookSettings::menuRigCheckMs). Stored by xrEndFrame, read by that thread,
+    // so declared before it.
+    std::atomic<bool> m_menuShown{false};
     std::unique_ptr<RigMaskWatcher> m_rigWatcher;
     // Written by the watcher, readable anywhere without a lock. Declared before the
     // watcher, which refers to it.

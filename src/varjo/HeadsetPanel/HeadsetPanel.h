@@ -82,6 +82,7 @@ struct PanelSessionDesc {
 struct PanelStats {
     bool on = false;            // the session has a panel (startSession succeeded, nothing dropped it)
     bool shown = false;         // the last addToFrame added the panel
+    bool open = false;          // the menu has been in a frame since it was opened, and wasn't closed since
     uint64_t framesShown = 0;   // frames given the panel, a refused one included
     uint64_t picturesCopied = 0;
     uint64_t waitingFrames = 0;  // frames that left something for the next one: a busy picture, or the swapchain
@@ -175,7 +176,6 @@ private:
     PanelStats m_stats;
     PanelError m_lastLogged;
     uint32_t m_linesLogged = 0;
-    bool m_openingShown = false;   // this opening has been in a frame
     uint32_t m_openingsShown = 0;  // this session
 };
 

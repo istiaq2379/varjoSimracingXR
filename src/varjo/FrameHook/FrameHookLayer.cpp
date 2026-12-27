@@ -654,6 +654,7 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
             panelLock = std::unique_lock<std::mutex>(m_panelMutex, std::try_to_lock);
             if (panelLock.owns_lock() && session == m_panelSession.load(std::memory_order_acquire)) {
                 withPanel = addPanel(*submit, session, entered);
+                m_menuShown.store(m_panel->stats().open, std::memory_order_relaxed);  // one flag; the watcher looks at it itself
             }
         } catch (...) {
             noteCaughtException(EntryPoint::EndFrame);

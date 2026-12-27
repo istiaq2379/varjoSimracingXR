@@ -53,6 +53,9 @@ struct FrameHookSettings {
     // 393216 indices, about 2.6 MB) takes about ten frames at 256 KiB. 0: all in one
     // frame (what a test gets unless it sets one).
     uint32_t maskUploadBytesPerFrame = 0;
+    // While the headset menu is shown, rig.json is checked this often if live_reload_ms is
+    // longer, so a mask follows a held key. 0: never faster. live_reload_ms 0 stays off.
+    uint32_t menuRigCheckMs = 0;
     // true: the watchers poll on their own threads every live_reload_ms. false: no thread;
     // FrameHookLayer::pollMaskSettings() and pollRigMasks() run one check (unit tests: no sleeps, the
     // layer's injected clock).

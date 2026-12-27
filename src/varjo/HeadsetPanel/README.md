@@ -6,6 +6,7 @@ FrameHook makes the calls, in `FrameHook/FrameHookSpaces.cpp` and in xrEndFrame 
 
 - **Lock.** One mutex is held through the downstream xrEndFrame. That hook only tries it; when it is busy (a session is starting or ending), the frame goes down without the panel.
 - **Thread.** The panel is only shown when the game calls xrEndFrame on the thread that releases the eye images (see below).
+- **Faster rig.json checks.** While the menu is shown, the layer checks rig.json every 100 ms, so a mask moves smoothly with a held key ([../README.md](../README.md), "Live").
 - **Refused frames.** The panel goes on top of whichever frame the layer submits, the masked one or the game's own. If the runtime refuses it, the same frame goes down without the panel, and only if that is refused too does the mask's own retry send the game's frame. So a refused panel doesn't turn masking off, and a refused mask doesn't turn the panel off. One exception: a runtime that ends the frame it refuses answers the second try with `XR_ERROR_CALL_ORDER_INVALID`. The game then gets the first error, and the panel is off for the session, because the layer can't tell which of the two it was and every later frame could be lost.
 - **Setting.** `panelLookupIntervalNs` in `FrameHook/FrameHookSettings.cpp` (1 s): how often the layer looks for a launcher while there is none. It is a bootstrap value like the others there.
 

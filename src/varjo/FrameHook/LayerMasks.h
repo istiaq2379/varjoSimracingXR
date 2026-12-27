@@ -121,12 +121,13 @@ bool buildMaskMesh(const std::vector<LayerMask>& masks, const MaskMeshLimits& li
 // watcher thread (RigMaskWatcher.h). Readers: session start (read, may wait) and the
 // release hook on the render thread (tryUse, latestGeneration: never wait, never allocate).
 //
-// One copy behind a mutex. The writer builds the next mesh in its own storage, off the
-// frame path, and only copies it in here; reserve sizes this copy once, so a publish
-// within the reserved size never allocates either. The render thread uses the copy in
+// Two slots behind a mutex. The writer builds the next mesh in its own storage, off the
+// frame path, and only copies it in here; reserve sizes both slots once, so a publish
+// within the reserved size never allocates either. The render thread uses a slot in
 // place: the renderer uploads it to its spare GPU buffers in steps, one per frame, each
-// under the lock, and starts again when the generation has moved on in between. It skips
-// a frame's step when the writer holds the lock and tries again on the next frame.
+// under the lock. Until the last step is in, a newer mesh goes to the other slot, so it
+// can't hold up the upload under way. A step is skipped when the writer holds the lock and
+// tried again on the next frame.
 struct MaskMeshCounts {
     uint32_t masks = 0;    // masks drawn
     uint32_t refused = 0;  // masks left out
@@ -167,22 +168,28 @@ public:
         if (!lock.owns_lock() || m_generation == seenGeneration) {
             return false;
         }
-        use(viewLocked());
+        use(viewOf(m_slots[m_newest]));
         seenGeneration = m_generation;
         return true;
     }
 
     // Render thread, every frame while a mesh is uploading in steps: when the lock is free
     // and a mesh was published, calls use(view, generation) under the lock and returns
-    // true; otherwise false at once. The view stays valid only inside use. Never waits.
+    // true; otherwise false at once. uploading is the generation use kept last time (0:
+    // none): use gets that mesh again, unchanged, whatever was published since, else the
+    // newest. use returns true to keep its mesh for the next call. So an upload that was
+    // started always finishes, however often meshes come. The view may only be read inside
+    // use. Never waits.
     template <class Use>
-    bool tryUse(Use&& use)
+    bool tryUse(uint64_t uploading, Use&& use)
     {
         std::unique_lock<std::mutex> lock(m_mutex, std::try_to_lock);
         if (!lock.owns_lock() || m_generation == 0) {
             return false;
         }
-        use(viewLocked(), m_generation);
+        const Slot& other = m_slots[1 - m_newest];
+        const Slot& slot = uploading != 0 && uploading == m_kept && uploading == other.generation ? other : m_slots[m_newest];
+        m_kept = use(viewOf(slot), slot.generation) ? slot.generation : 0;
         return true;
     }
 
@@ -195,7 +202,7 @@ public:
         if (m_generation == 0) {
             return 0;
         }
-        use(viewLocked());
+        use(viewOf(m_slots[m_newest]));
         return m_generation;
     }
 
@@ -204,12 +211,19 @@ public:
     uint64_t latestGeneration() const { return m_latest.load(std::memory_order_acquire); }
 
 private:
-    MaskMeshView viewLocked() const;
+    struct Slot {
+        detection::Mesh mesh;
+        std::vector<float> alphas;
+        MaskMeshCounts counts;
+        uint64_t generation = 0;
+    };
+    static MaskMeshView viewOf(const Slot& slot);
 
     mutable std::mutex m_mutex;
-    detection::Mesh m_mesh;
-    std::vector<float> m_alphas;
-    MaskMeshCounts m_counts;
+    // The newest mesh, and room for the next one while the newest is being uploaded.
+    Slot m_slots[2];
+    int m_newest = 0;
+    uint64_t m_kept = 0;  // the generation tryUse's caller still uploads; 0: none
     uint64_t m_generation = 0;
     std::atomic<uint64_t> m_latest{0};  // m_generation, readable without the lock
 };

@@ -275,9 +275,11 @@ bool buildMaskMesh(const std::vector<LayerMask>& masks, const MaskMeshLimits& li
 void MaskMeshStore::reserve(std::size_t vertices, std::size_t indices)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
-    m_mesh.positions.reserve(vertices);
-    m_mesh.indices.reserve(indices);
-    m_alphas.reserve(vertices);
+    for (Slot& slot : m_slots) {
+        slot.mesh.positions.reserve(vertices);
+        slot.mesh.indices.reserve(indices);
+        slot.alphas.reserve(vertices);
+    }
 }
 
 bool MaskMeshStore::publish(const detection::Mesh& mesh, const std::vector<float>& alphas, const MaskMeshCounts& counts, std::string* why)
@@ -306,11 +308,15 @@ bool MaskMeshStore::publish(const detection::Mesh& mesh, const std::vector<float
         return false;
     }
     std::lock_guard<std::mutex> lock(m_mutex);
-    m_mesh.positions.assign(mesh.positions.begin(), mesh.positions.end());  // within the reserved capacity: no allocation
-    m_mesh.indices.assign(mesh.indices.begin(), mesh.indices.end());
-    m_alphas.assign(alphas.begin(), alphas.end());
-    m_counts = counts;
-    ++m_generation;
+    // Over the newest mesh, unless that one is being uploaded.
+    const int target = m_kept != 0 && m_slots[m_newest].generation == m_kept ? 1 - m_newest : m_newest;
+    Slot& slot = m_slots[target];
+    slot.mesh.positions.assign(mesh.positions.begin(), mesh.positions.end());  // within the reserved capacity: no allocation
+    slot.mesh.indices.assign(mesh.indices.begin(), mesh.indices.end());
+    slot.alphas.assign(alphas.begin(), alphas.end());
+    slot.counts = counts;
+    slot.generation = ++m_generation;
+    m_newest = target;
     m_latest.store(m_generation, std::memory_order_release);
     return true;
 }
@@ -321,16 +327,16 @@ uint64_t MaskMeshStore::generation() const
     return m_generation;
 }
 
-MaskMeshView MaskMeshStore::viewLocked() const
+MaskMeshView MaskMeshStore::viewOf(const Slot& slot)
 {
     static_assert(sizeof(detection::Vec3) == 3 * sizeof(float), "the mesh positions are packed floats");
     MaskMeshView view;
-    view.positions = m_mesh.positions.empty() ? nullptr : reinterpret_cast<const float*>(m_mesh.positions.data());
-    view.alphas = m_alphas.empty() ? nullptr : m_alphas.data();
-    view.indices = m_mesh.indices.empty() ? nullptr : m_mesh.indices.data();
-    view.vertexCount = static_cast<uint32_t>(m_mesh.positions.size());
-    view.indexCount = static_cast<uint32_t>(m_mesh.indices.size());
-    view.counts = m_counts;
+    view.positions = slot.mesh.positions.empty() ? nullptr : reinterpret_cast<const float*>(slot.mesh.positions.data());
+    view.alphas = slot.alphas.empty() ? nullptr : slot.alphas.data();
+    view.indices = slot.mesh.indices.empty() ? nullptr : slot.mesh.indices.data();
+    view.vertexCount = static_cast<uint32_t>(slot.mesh.positions.size());
+    view.indexCount = static_cast<uint32_t>(slot.mesh.indices.size());
+    view.counts = slot.counts;
     return view;
 }
 

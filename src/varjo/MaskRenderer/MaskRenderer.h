@@ -160,9 +160,9 @@ public:
 
     // The same in steps, so a large mesh never costs one frame more than a byte budget
     // (SR-07). FrameHook calls these on the render thread at the first draw of a frame,
-    // while it holds the MaskMeshStore lock, so the arrays stay valid and unchanged for
-    // as long as it keeps stepping the same mesh; a newer mesh starts again with
-    // beginMeshUpload (any upload in progress is dropped).
+    // while it holds the MaskMeshStore lock. The store keeps the arrays valid and unchanged
+    // until the last step, so a newer mesh waits for its own beginMeshUpload (which would
+    // drop an upload in progress).
     //   beginMeshUpload: remembers the arrays and checks the counts against the
     //     capacities only; the contents must already have passed checkMaskMesh (the store
     //     checks them when the mesh is published). False with the cause: nothing changes.

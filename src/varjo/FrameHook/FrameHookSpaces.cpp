@@ -822,6 +822,7 @@ void FrameHookLayer::endPanelSession(bool sessionExists)
         return;
     }
     m_panelSession.store(XR_NULL_HANDLE, std::memory_order_release);
+    m_menuShown.store(false, std::memory_order_relaxed);
     const panel::PanelStats stats = m_panel->stats();
     m_panelLogWaits = true;
     m_panel->endSession(sessionExists);

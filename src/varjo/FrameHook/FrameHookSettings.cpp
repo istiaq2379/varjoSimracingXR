@@ -47,6 +47,7 @@ FrameHookSettings bootstrapFrameHookSettings()
     settings.maskReloadLogIntervalNs = 1000000000;  // one box line a second while a slider moves
     settings.rigMaskSource = &systemRigMaskSource;
     settings.maskUploadBytesPerFrame = 256 * 1024;  // a cap-sized mesh in about ten frames
+    settings.menuRigCheckMs = 100;                  // as often as the launcher writes while a key is held
     settings.maskWatcherThread = true;
     settings.recenterFile = &systemRecenterFile;
     settings.recenterPollMs = 250;            // quick enough for a key press; a check costs microseconds
