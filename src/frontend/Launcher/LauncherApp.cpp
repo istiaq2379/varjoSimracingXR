@@ -135,7 +135,7 @@ LauncherApp::LauncherApp(void* hwnd, LauncherPaths paths)
     applyPaths();
 
     const std::filesystem::path root = win::dataRoot();
-    testMaskConfig_ = testmask::loadPanelConfig(root, paths_.launcherDir, testmask::isFileStd, testmask::readTextFileStd);
+    testMaskConfig_ = testmask::loadPanelConfig(root, paths_.launcherDir, isFileStd, readTextFileStd);
     testMaskFile_ = testmask::testMaskFilePath(root);
     if (testMaskConfig_.ok) {
         testMaskThrottle_.setInterval(testMaskConfig_.config.writeIntervalMs);
@@ -612,8 +612,8 @@ void LauncherApp::drawRecenter()
         wrappedColored(kRed, recenterBenchError_);
     }
     wrappedColored(kGrey, "The launcher must stay open (minimised is fine). In a bench started from this launcher: look straight "
-                          "ahead, and the rig moves to your head. In a game the request reaches the layer (from this build or "
-                          "later), but the layer has no mask to move until milestone M3.");
+                          "ahead, and the rig moves to your head. In a game with mode mask on (Test mask below), "
+                          "the test box moves in front of you.");
 }
 
 // ---- 5. Masks in games -----------------------------------------------------------
@@ -700,7 +700,7 @@ void LauncherApp::drawMasks()
         wrappedColored(kRed, maskBenchError_);
     }
     wrappedColored(kGrey, "The launcher must stay open (minimised is fine). The game layer in this version reads these switches but "
-                          "draws no masks until milestones M3 and M4. A bench started from this launcher gets the key too, but "
+                          "draws no cabin, wheel or button box mask until milestone M4; the test box below is not switched. A bench started from this launcher gets the key too, but "
                           "keeps its own on/off state, so it may not match the boxes.");
 }
 
@@ -817,7 +817,7 @@ void LauncherApp::drawTestMask()
 
     // Position, collapsed: box_center_m in the game's reference space.
     if (ImGui::TreeNode("Position (box centre)")) {
-        ImGui::TextColored(kGrey, "x right, y up, z back (-z is forward), from the reference space origin (the recentred head).");
+        ImGui::TextColored(kGrey, "x right, y up, z back (-z is forward), from the head position of your last recenter.");
         static const char* const kCenterLabels[3] = {"x (right)", "y (up)", "z (back)"};
         for (int k = 0; k < 3; ++k) {
             float cm = testMask_.centerM[k] * 100.0f;

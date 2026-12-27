@@ -17,6 +17,8 @@
 // other line (comments, blank lines, the layer's other keys) is kept as it is.
 #pragma once
 
+#include "FileAccess.h"  // ReplaceFileFn, writeFileAtomic
+
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -175,13 +177,6 @@ private:
 
 // ---- Files (std::filesystem, with a seam for the atomic replace) ----------------------
 
-// Replaces `to` with `from` in one step, `to` existing or not. Windows uses
-// MoveFileExW(MOVEFILE_REPLACE_EXISTING), retried on a sharing violation while the layer
-// reads the file (WinUtil.h replaceFile); the default below,
-// std::filesystem::rename, does the same on POSIX and is what the tests use.
-using ReplaceFileFn = std::function<bool(const std::filesystem::path& from, const std::filesystem::path& to, std::string& error)>;
-bool replaceFileStd(const std::filesystem::path& from, const std::filesystem::path& to, std::string& error);
-
 struct LoadResult {
     bool exists = false;  // false: no file (the layer uses its defaults); ok is true then
     bool ok = false;      // read and parsed
@@ -191,10 +186,6 @@ struct LoadResult {
 };
 // maxSizeM as for parseTestMaskText.
 LoadResult loadTestMaskFile(const std::filesystem::path& file, const BoxValues& defaults, float maxSizeM = 0.0f);
-
-// Writes `text` next to `file` as "<file>.tmp" and replaces `file` with it, creating
-// the folder when it is missing. The temp file is removed when the replace fails.
-bool writeFileAtomic(const std::filesystem::path& file, const std::string& text, const ReplaceFileFn& replace, std::string& error);
 
 struct WriteResult {
     bool ok = false;

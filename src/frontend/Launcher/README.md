@@ -84,7 +84,7 @@ SimRacingXR's own recenter. Its key is separate from the game's recenter key and
 **What it does today.** The launcher must stay open (minimised is fine).
 
 - **In a bench started from this launcher:** look straight ahead and press it; the rig moves to your head. The launcher sends the bench its own recentre key (C), and the bench console log shows `Recentred at ...`, or `Recentre ignored: the head is not tracked`. A bench started another way doesn't get the key; press C in its console window.
-- **In a game:** the request reaches the layer (one from this build or later), but the layer has no mask to move until milestone M3.
+- **In a game:** with the test mask's mode set to `mask` (section 6), the test box moves in front of you, within about a quarter of a second. The layer log shows `Recenter request 1 received` and `Box recentered on the driver`. In the other modes the layer only logs the request.
 
 **The request.** Each one replaces `%LOCALAPPDATA%\SimRacingXR\config\recenter.request` in one step (`recenter.request.tmp`, then `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING`; a sharing violation or access denied is tried again, 3 tries 10 ms apart). Any change of the file's write time or size is a request; the layer ignores the content. A failed write is not tried again later, since a late recenter would surprise. Holding the key down sends one request. In the code, `LauncherApp::requestRecenter()` does all of this and knows nothing about hotkeys; the button calls it, and so does `LauncherApp::onHotkey(id)`, which gets every `WM_HOTKEY`.
 
@@ -101,7 +101,7 @@ A bad value, or a combination already taken, shows an error that names the file 
 
 Switches the cabin, wheel and button box masks on and off while a game has focus. As with recenter, the launcher registers the keys with Windows, so no keyboard code runs in the game, and the launcher must stay open (minimised is fine).
 
-**The game layer in this version reads the switches but draws no masks until milestones M3 and M4**, so nothing changes in a game yet.
+**The game layer in this version reads the switches but draws no cabin, wheel or button box mask until milestone M4**, so nothing changes in a game yet. The test box (section 6) is not one of them: the switches leave it alone.
 
 | Control | What it does |
 | --- | --- |
@@ -144,7 +144,7 @@ Writes `%LOCALAPPDATA%\SimRacingXR\config\test-mask.cfg`, the file the layer rea
 | **Hole size** | `box_size_m` | Grows or shrinks the whole box uniformly, as a percent of the base size (25 % to 300 % by default). |
 | Width, Height, Depth | `box_size_m` | The base size per axis, in cm. |
 | **Pitch** (tilt forward/back), **Roll** (tilt sideways), **Yaw** (turn) | `box_rotation_deg` | Degrees; pitch and roll -90 to 90, yaw -180 to 180 by default. The file holds yaw, pitch, roll. |
-| Position (box centre), collapsed: x (right), y (up), z (back) | `box_center_m` | cm, in the game's reference space (-z is forward). |
+| Position (box centre), collapsed: x (right), y (up), z (back) | `box_center_m` | cm, from your head at the last recenter (-z is forward). |
 | **Reset to defaults** | all box keys | Size, hole size, tilt and position back to the defaults. Mode is kept: it needs a restart and is a choice of its own. |
 | Reload from file | | Reads the file again (e.g. after editing it by hand), dropping changes not yet written. |
 
