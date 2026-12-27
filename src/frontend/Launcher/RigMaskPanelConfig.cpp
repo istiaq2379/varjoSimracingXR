@@ -317,7 +317,7 @@ RigPanelConfigResult parseRigPanelConfig(std::string_view launcherJsonText, cons
 }
 
 RigPanelConfigLoad loadRigPanelConfig(const std::filesystem::path& dataRoot, const std::filesystem::path& exeDir,
-                                      const testmask::IsFileFn& isFile, const testmask::ReadTextFn& readText,
+                                      const IsFileFn& isFile, const ReadTextFn& readText,
                                       const RigLimits& limits)
 {
     RigPanelConfigLoad load;

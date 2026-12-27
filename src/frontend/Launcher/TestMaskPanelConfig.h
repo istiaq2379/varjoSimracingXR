@@ -8,6 +8,7 @@
 // centre 0, -0.35, -0.5 m; size 0.6, 0.35, 0.4 m; rotation 0, 0, 0; mode passthrough.
 #pragma once
 
+#include "FileAccess.h"  // IsFileFn, ReadTextFn
 #include "TestMaskFile.h"
 
 #include <cstdint>
@@ -61,9 +62,6 @@ struct PanelConfigLoad {
     std::vector<std::string> notes;   // e.g. a file skipped because it has no section
 };
 
-using IsFileFn = std::function<bool(const std::filesystem::path& file)>;
-using ReadTextFn = std::function<std::optional<std::string>(const std::filesystem::path& file)>;  // nullopt: can't read
-
 // Looks in srxr's places for launcher.json (gameListSearchPaths: the person's copy in
 // <dataRoot>\SimRacingXR\config, then <exeDir>\config). A file that doesn't exist is
 // skipped; so is one without a "testMaskPanel" section (with a note), so an older copy
@@ -72,9 +70,5 @@ using ReadTextFn = std::function<std::optional<std::string>(const std::filesyste
 // the error names it.
 PanelConfigLoad loadPanelConfig(const std::filesystem::path& dataRoot, const std::filesystem::path& exeDir, const IsFileFn& isFile,
                                 const ReadTextFn& readText);
-
-// The std::filesystem versions, for the launcher and the tests.
-bool isFileStd(const std::filesystem::path& file);
-std::optional<std::string> readTextFileStd(const std::filesystem::path& file);
 
 }  // namespace srxr::frontend::testmask

@@ -272,24 +272,4 @@ PanelConfigLoad loadPanelConfig(const std::filesystem::path& dataRoot, const std
     return load;
 }
 
-bool isFileStd(const std::filesystem::path& file)
-{
-    std::error_code ec;
-    return std::filesystem::is_regular_file(file, ec);
-}
-
-std::optional<std::string> readTextFileStd(const std::filesystem::path& file)
-{
-    std::ifstream in(file, std::ios::in | std::ios::binary);
-    if (!in) {
-        return std::nullopt;
-    }
-    std::ostringstream text;
-    text << in.rdbuf();
-    if (in.bad()) {
-        return std::nullopt;
-    }
-    return text.str();
-}
-
 }  // namespace srxr::frontend::testmask

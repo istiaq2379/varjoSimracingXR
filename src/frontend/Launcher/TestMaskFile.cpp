@@ -522,17 +522,6 @@ void WriteThrottle::failed(std::int64_t nowMs)
 
 // ---- Files -----------------------------------------------------------------------------
 
-bool replaceFileStd(const std::filesystem::path& from, const std::filesystem::path& to, std::string& error)
-{
-    std::error_code ec;
-    std::filesystem::rename(from, to, ec);
-    if (ec) {
-        error = ec.message();
-        return false;
-    }
-    return true;
-}
-
 LoadResult loadTestMaskFile(const std::filesystem::path& file, const BoxValues& defaults, float maxSizeM)
 {
     LoadResult result;
@@ -558,47 +547,6 @@ LoadResult loadTestMaskFile(const std::filesystem::path& file, const BoxValues& 
     result.error = parsed.error;
     result.warnings = parsed.warnings;
     return result;
-}
-
-bool writeFileAtomic(const std::filesystem::path& file, const std::string& text, const ReplaceFileFn& replace, std::string& error)
-{
-    if (file.empty() || !file.has_filename()) {
-        error = "no file name";
-        return false;
-    }
-    std::error_code ec;
-    const std::filesystem::path folder = file.parent_path();
-    if (!folder.empty()) {
-        std::filesystem::create_directories(folder, ec);
-        if (ec) {
-            error = "can't create the folder: " + ec.message();
-            return false;
-        }
-    }
-    std::filesystem::path temp = file;
-    temp += ".tmp";
-    {
-        std::ofstream out(temp, std::ios::out | std::ios::trunc | std::ios::binary);
-        if (!out) {
-            error = "can't create the temp file";
-            return false;
-        }
-        out.write(text.data(), static_cast<std::streamsize>(text.size()));
-        out.close();
-        if (!out) {
-            std::filesystem::remove(temp, ec);
-            error = "can't write the temp file";
-            return false;
-        }
-    }
-    std::string replaceError;
-    const ReplaceFileFn& doReplace = replace ? replace : ReplaceFileFn(replaceFileStd);
-    if (!doReplace(temp, file, replaceError)) {
-        std::filesystem::remove(temp, ec);
-        error = "can't replace the file: " + replaceError;
-        return false;
-    }
-    return true;
 }
 
 WriteResult writeTestMaskFile(const std::filesystem::path& file, const BoxValues& valuesIn, const ReplaceFileFn& replace,

@@ -905,7 +905,7 @@ RigFileRead readRigFile(const std::filesystem::path& file, const RigFileChecker&
 }
 
 RigWriteResult writeRigFile(const std::filesystem::path& file, const RigConfig& config, const RigFileChecker& checker,
-                            const testmask::ReplaceFileFn& replace, const DiskState* expected, const config::FileReader& reader)
+                            const ReplaceFileFn& replace, const DiskState* expected, const config::FileReader& reader)
 {
     RigWriteResult result;
     Serialised s = serialiseRig(config, checker);
@@ -929,7 +929,7 @@ RigWriteResult writeRigFile(const std::filesystem::path& file, const RigConfig& 
             return result;
         }
     }
-    if (!testmask::writeFileAtomic(file, s.text, replace, result.error)) {
+    if (!writeFileAtomic(file, s.text, replace, result.error)) {
         return result;
     }
     result.ok = true;
@@ -937,7 +937,7 @@ RigWriteResult writeRigFile(const std::filesystem::path& file, const RigConfig& 
     return result;
 }
 
-RigReplaceResult replaceRigWithDefaults(const std::filesystem::path& file, const testmask::ReplaceFileFn& replace,
+RigReplaceResult replaceRigWithDefaults(const std::filesystem::path& file, const ReplaceFileFn& replace,
                                         const config::FileReader& reader)
 {
     RigReplaceResult result;
@@ -955,14 +955,14 @@ RigReplaceResult replaceRigWithDefaults(const std::filesystem::path& file, const
         std::filesystem::path backup = file;
         backup += ".bak";
         std::string error;
-        if (!testmask::writeFileAtomic(backup, now.text, replace, error)) {
+        if (!writeFileAtomic(backup, now.text, replace, error)) {
             result.error = "can't keep the old rig.json as " + config::pathToUtf8(backup.filename()) + " (" + error + "); left as it is";
             return result;
         }
         result.backup = backup;
     }
     const std::string text(def);
-    if (!testmask::writeFileAtomic(file, text, replace, result.error)) {
+    if (!writeFileAtomic(file, text, replace, result.error)) {
         return result;
     }
     result.ok = true;

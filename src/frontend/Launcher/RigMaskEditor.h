@@ -15,7 +15,7 @@
 //    notice naming the field;
 //  - writing (writeRigFile): the whole RigConfig through rigToJson, checked again with
 //    the layer's checks first, so the launcher never writes a file the layer refuses;
-//    atomic replace (testmask::writeFileAtomic); refused when the file changed on disk
+//    atomic replace (writeFileAtomic); refused when the file changed on disk
 //    since the panel read or wrote it (someone edited it), so nothing is overwritten
 //    unseen. Comments in the file are lost on rewrite (JsonValue writes none);
 //  - "Replace with defaults" for a file that fails to load (keeps "<file>.bak").
@@ -26,7 +26,8 @@
 #include "ConfigLoader.h"
 #include "RigConfig.h"
 #include "RigMaskPanelConfig.h"
-#include "TestMaskFile.h"  // ReplaceFileFn, writeFileAtomic, WriteThrottle
+#include "FileAccess.h"    // ReplaceFileFn, writeFileAtomic
+#include "TestMaskFile.h"  // WriteThrottle
 
 #include <array>
 #include <cstddef>
@@ -279,11 +280,11 @@ struct RigWriteResult {
 };
 
 // Serialises config (serialiseRig) and, when it passes, writes it with
-// testmask::writeFileAtomic(replace). With expected, reads the file first and writes
+// writeFileAtomic(replace). With expected, reads the file first and writes
 // only when it is still as expected (same existence and same text); otherwise
 // conflict. Without expected, overwrites whatever is there.
 RigWriteResult writeRigFile(const std::filesystem::path& file, const config::RigConfig& config, const RigFileChecker& checker,
-                            const testmask::ReplaceFileFn& replace, const DiskState* expected,
+                            const ReplaceFileFn& replace, const DiskState* expected,
                             const config::FileReader& reader = config::readFileFromDisk);
 
 struct RigReplaceResult {
@@ -296,7 +297,7 @@ struct RigReplaceResult {
 // Keeps the current file (when there is one) as "<file>.bak" and writes the embedded
 // default (config/rig.json as shipped) in its place, both with writeFileAtomic. A file
 // that exists but can't be read is left alone (ok false): it can't be kept.
-RigReplaceResult replaceRigWithDefaults(const std::filesystem::path& file, const testmask::ReplaceFileFn& replace,
+RigReplaceResult replaceRigWithDefaults(const std::filesystem::path& file, const ReplaceFileFn& replace,
                                         const config::FileReader& reader = config::readFileFromDisk);
 
 }  // namespace srxr::frontend::rigmask

@@ -14,7 +14,8 @@
 //         failed release falls back, only VALIDATION_FAILURE, ENVIRONMENT_BLEND_MODE_UNSUPPORTED
 //         and LAYER_INVALID count as refusing the mask (and fall back only if the game's
 //         frame then succeeds), locates in another space ignored, unmasked reasons.
-//         From 0e7fb01: the live box (FrameHookMaskLive, end of this file).
+//         From 0e7fb01: the live box (FrameHookMaskLive).
+//         Recenter: requests (FrameHookRecenter) and the moved box (FrameHookMaskRecenter).
 //   UT-27 (proposed) LayerDispatch: refusals, a newer loader's larger create info,
 //         the full-version API clamp, lookups before any instance, instance tracking,
 //         one next-layer chain per instance, no exception leaving the layer, caught
@@ -42,6 +43,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <optional>
 
 #include "FakeMaskRenderer.hpp"
 #include "FakeNextLayer.hpp"
@@ -3530,4 +3532,678 @@ TEST_F(FrameHookMaskRig, UT15_LiveReloadOffMeansNoRigWatcher)
     EXPECT_EQ(0, srxr_test::fakeRenderer().updateMeshCalls);
     EXPECT_EQ(0u, layer->maskStatus().rigReloads);
     endGame(g);
+}
+
+// --- UT-15, the launcher's recenter requests -------------------------------------------
+// From FrameHookLayer.h ("Recenter") and FrameHookSettings.h: the layer counts and logs
+// requests for the instance it times, and a failure there costs only recenter. The
+// watcher itself is tested in RecenterWatcherTest.cpp.
+
+namespace
+{
+// A recenter.request whose stamp the test sets; the watcher thread may read it.
+struct FakeRequestFile {
+    std::shared_ptr<std::atomic<int64_t>> modified = std::make_shared<std::atomic<int64_t>>(0);  // 0: no file
+
+    srxr::RecenterFile file() const
+    {
+        srxr::RecenterFile out;
+        out.pathForLog = "fake recenter.request";
+        out.stamp = [m = modified]() -> std::optional<srxr::FileStamp> {
+            const int64_t value = m->load();
+            return value == 0 ? std::nullopt : std::optional<srxr::FileStamp>(srxr::FileStamp{value, 45});
+        };
+        return out;
+    }
+};
+}  // namespace
+
+class FrameHookRecenter : public FrameHookLayerFixture
+{
+protected:
+    srxr::FrameHookSettings recenterSettings(uint32_t pollMs, bool thread)
+    {
+        srxr::FrameHookSettings settings = settingsWithLog(goodLog());
+        settings.recenterFile = [file = m_file]() { return file.file(); };
+        settings.recenterPollMs = pollMs;
+        settings.recenterThread = thread;
+        return settings;
+    }
+    XrInstance createInstance(XrNegotiateApiLayerRequest& request)
+    {
+        const XrInstanceCreateInfo game = gameCreateInfo();
+        LoaderChain chain;
+        XrInstance instance = XR_NULL_HANDLE;
+        EXPECT_EQ(XR_SUCCESS, request.createApiLayerInstance(&game, &chain.createInfo, &instance));
+        return instance;
+    }
+    static void destroyInstance(const XrNegotiateApiLayerRequest& request, XrInstance instance)
+    {
+        const auto destroy = reinterpret_cast<PFN_xrDestroyInstance>(lookup(request, instance, "xrDestroyInstance"));
+        ASSERT_TRUE(destroy != nullptr);
+        EXPECT_EQ(XR_SUCCESS, destroy(instance));
+    }
+
+    FakeRequestFile m_file;
+};
+
+TEST_F(FrameHookRecenter, UT15_RequestsAreCountedAndLoggedForTheTimedInstanceOnly)
+{
+    m_file.modified->store(10);  // there before the game: no request
+    auto layer = makeActiveLayer(recenterSettings(250, false));
+    XrNegotiateApiLayerRequest request = emptyRequest();
+    ASSERT_EQ(XR_SUCCESS, negotiate(&request));
+    layer->pollRecenter();  // no instance yet: nothing happens
+    const XrInstance a = createInstance(request);
+    layer->pollRecenter();
+    EXPECT_EQ(0u, layer->recenterRequests());
+
+    m_file.modified->store(11);
+    layer->pollRecenter();
+    layer->pollRecenter();
+    EXPECT_EQ(1u, layer->recenterRequests());
+
+    // A second instance neither restarts nor stops the first one's watcher.
+    const XrInstance b = createInstance(request);
+    m_file.modified->store(12);
+    layer->pollRecenter();
+    EXPECT_EQ(2u, layer->recenterRequests());
+    destroyInstance(request, b);
+    m_file.modified->store(13);
+    layer->pollRecenter();
+    EXPECT_EQ(3u, layer->recenterRequests());
+
+    destroyInstance(request, a);
+    m_file.modified->store(14);
+    layer->pollRecenter();
+    EXPECT_EQ(3u, layer->recenterRequests());
+
+    const std::vector<std::string> lines = srxr_test::readLines(goodLog());
+    EXPECT_EQ(1u, srxr_test::linesContaining(lines, "Recenter requests on").size());
+    EXPECT_EQ(3u, srxr_test::linesContaining(lines, "Recenter request ").size() + layer->log().droppedLines());
+}
+
+TEST_F(FrameHookRecenter, UT15_ThreadCountsAndStopsWithTheInstance)
+{
+    auto layer = makeActiveLayer(recenterSettings(1, true));
+    XrNegotiateApiLayerRequest request = emptyRequest();
+    ASSERT_EQ(XR_SUCCESS, negotiate(&request));
+    const XrInstance instance = createInstance(request);
+    m_file.modified->store(10);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (layer->recenterRequests() == 0 && std::chrono::steady_clock::now() < deadline) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    EXPECT_EQ(1u, layer->recenterRequests());
+    destroyInstance(request, instance);
+    m_file.modified->store(11);
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    EXPECT_EQ(1u, layer->recenterRequests());
+
+    // A new instance watches again, and the layer can go while its thread runs.
+    createInstance(request);
+    m_file.modified->store(12);
+    srxr::setActiveLayerForTesting(nullptr);
+    layer.reset();
+}
+
+TEST_F(FrameHookRecenter, UT15_PeriodZeroOrAThrowingFileCostsOnlyRecenter)
+{
+    for (const bool throwing : {false, true}) {
+        SCOPED_TRACE(throwing);
+        srxr::FrameHookSettings settings = recenterSettings(throwing ? 250 : 0, false);
+        if (throwing) settings.recenterFile = []() -> srxr::RecenterFile { throw std::runtime_error("no file"); };
+        auto layer = makeActiveLayer(settings);
+        XrNegotiateApiLayerRequest request = emptyRequest();
+        ASSERT_EQ(XR_SUCCESS, negotiate(&request));
+        const XrInstance instance = createInstance(request);
+        m_file.modified->fetch_add(1);
+        layer->pollRecenter();
+        EXPECT_EQ(0u, layer->recenterRequests());
+        EXPECT_TRUE(lookup(request, instance, "xrEndFrame") != fakeFunction("xrEndFrame")) << "the frame hooks stay on";
+        destroyInstance(request, instance);
+        const std::vector<std::string> lines = srxr_test::readLines(goodLog());
+        EXPECT_EQ(1u, srxr_test::linesContaining(lines, throwing ? "Recenter unavailable" : "Recenter off").size());
+        srxr::setActiveLayerForTesting(nullptr);
+    }
+}
+
+// --- UT-15, recenter moves the test box (M3) --------------------------------------------------
+// Through the real hooks like the live box above, with a fake recenter.request in
+// FrameHookSettings::recenterFile and FrameHookLayer::pollRecenter for one check. From
+// FrameHookLayer.h ("Recenter", pollRecenter, MaskStatus::recenters), FrameHookSettings.h
+// (recenterFile, recenterPollMs) and src/varjo/README.md ("Recenter"): a request puts the box's anchor at
+// the head pose of the next frame that can be masked, midway between the eyes and yaw
+// only, for either box_anchor, one anchor for both eyes; requests before the session and
+// requests without a watcher do nothing; a new session starts from the configured anchor.
+// RecenterWatcher itself is in RecenterWatcherTest.cpp.
+
+namespace
+{
+// A head: yaw, pitch, roll in degrees and the point midway between the eyes.
+struct Head {
+    float ypr[3];
+    srxr::detection::Vec3 position;
+};
+const Head kHeadA = {{40.0f, -20.0f, 10.0f}, {0.30f, 1.20f, -0.40f}};
+const Head kHeadB = {{-75.0f, 25.0f, -15.0f}, {-0.50f, 0.10f, 0.80f}};
+const Head kHeadC = {{160.0f, 5.0f, 30.0f}, {1.10f, -0.20f, 0.25f}};
+
+// The runtime locates the eyes of this head, 64 mm apart, from the next frame on.
+void setHead(const Head& head)
+{
+    const srxr::detection::Quat q = srxr::mask::fromYawPitchRollDeg(head.ypr[0], head.ypr[1], head.ypr[2]);
+    for (int e = 0; e < 2; ++e) {
+        const srxr::detection::Vec3 offset = rotateYawPitchRollByHand(head.ypr, {e == 0 ? -0.032f : 0.032f, 0.0f, 0.0f});
+        XrPosef& pose = fakeNext().viewPose[e];
+        pose.orientation = {q.x, q.y, q.z, q.w};
+        pose.position = {head.position.x + offset.x, head.position.y + offset.y, head.position.z + offset.z};
+    }
+}
+
+// The draw takes every vertex of the start mesh to the clip position of the same corner
+// of the live box, placed at the anchor: head's position and yaw, no pitch or roll.
+void expectDrawAnchoredAt(const Head& head, const srxr_test::FakeRendererDraw& d, const XrView& view, const srxr::MaskSettings& start,
+    const srxr::MaskSettings& live)
+{
+    const srxr_test::FakeRenderer& r = srxr_test::fakeRenderer();
+    ASSERT_EQ(1u, d.eyeCount);
+    ASSERT_GT(r.meshVertexCount, 0u);
+    const float yawOnly[3] = {head.ypr[0], 0.0f, 0.0f};
+    const srxr::mask::Mat4 eyeClip = srxr::mask::clipFromMesh(toFov(view.fov), toPose(view.pose), srxr::detection::identityPose(), start.nearM, start.farM);
+    for (uint32_t v = 0; v < r.meshVertexCount; ++v) {
+        SCOPED_TRACE(testing::Message() << "mesh vertex " << v);
+        const srxr::detection::Vec3 p{r.meshPositions[3 * v], r.meshPositions[3 * v + 1], r.meshPositions[3 * v + 2]};
+        const srxr::detection::Vec3 local = inverseRotateYawPitchRollByHand(start.boxRotationDeg,
+            {p.x - start.boxCenterM[0], p.y - start.boxCenterM[1], p.z - start.boxCenterM[2]});
+        const srxr::detection::Vec3 turned = rotateYawPitchRollByHand(live.boxRotationDeg,
+            {local.x / start.boxSizeM[0] * live.boxSizeM[0], local.y / start.boxSizeM[1] * live.boxSizeM[1], local.z / start.boxSizeM[2] * live.boxSizeM[2]});
+        const srxr::detection::Vec3 placed = rotateYawPitchRollByHand(yawOnly,
+            {live.boxCenterM[0] + turned.x, live.boxCenterM[1] + turned.y, live.boxCenterM[2] + turned.z});
+        const float corner[4] = {head.position.x + placed.x, head.position.y + placed.y, head.position.z + placed.z, 1.0f};
+        const float vertex[4] = {p.x, p.y, p.z, 1.0f};
+        float expected[4], got[4];
+        applyMat(eyeClip.m, corner, expected);
+        applyMat(d.eyes[0].clipFromMesh, vertex, got);
+        for (int k = 0; k < 4; ++k) EXPECT_NEAR(expected[k], got[k], 1e-4f * std::max(1.0f, std::fabs(expected[k]))) << "clip " << k;
+    }
+}
+}  // namespace
+
+class FrameHookMaskRecenter : public FrameHookMaskLive
+{
+protected:
+    srxr::FrameHookSettings recenterSettings(const srxr::MaskSettings& start)
+    {
+        srxr::FrameHookSettings settings = liveSettings(start);
+        std::shared_ptr<srxr_test::FakeMaskFile> file = m_request;
+        settings.recenterFile = [file]() {
+            srxr::RecenterFile f;
+            f.pathForLog = "fake/recenter.request";
+            f.stamp = srxr_test::fakeMaskSettingsFile(file).stat;
+            return f;
+        };
+        settings.recenterPollMs = 250;
+        settings.recenterThread = false;
+        return settings;
+    }
+
+    // Instance, session and two frames (the second masked), with a recenter file. The
+    // file of an earlier run is already there.
+    std::unique_ptr<srxr::FrameHookLayer> recenterGame(MaskGame& g, const srxr::MaskSettings& start)
+    {
+        press();
+        srxr::FrameHookSettings settings = recenterSettings(start);
+        return liveGame(g, start, &settings);
+    }
+
+    // The launcher replaces the request file; without the layer's check.
+    void press() { m_request->write("request", ++m_requestStamp); }
+    void request(srxr::FrameHookLayer& layer)
+    {
+        press();
+        layer.pollRecenter();
+    }
+
+    void expectBothEyesAnchoredAt(const Head& head, const MaskGame& g, const srxr::MaskSettings& start, const srxr::MaskSettings& live)
+    {
+        for (int e = 0; e < 2; ++e) {
+            SCOPED_TRACE(testing::Message() << "eye " << e);
+            expectDrawAnchoredAt(head, lastDraw(e), g.views[e], start, live);
+        }
+    }
+    void expectBothEyesUnmoved(const MaskGame& g, const srxr::MaskSettings& start)
+    {
+        for (int e = 0; e < 2; ++e) {
+            SCOPED_TRACE(testing::Message() << "eye " << e);
+            expectDrawExactlyUnchanged(lastDraw(e), g.views[e], start);
+        }
+    }
+
+    std::shared_ptr<srxr_test::FakeMaskFile> m_request = std::make_shared<srxr_test::FakeMaskFile>();
+    int64_t m_requestStamp = 1000;
+};
+
+TEST_F(FrameHookMaskRecenter, UT15_WithoutARequestTheDrawsAreExactlyThoseOfBefore)
+{
+    const srxr::MaskSettings start = startSettings();
+    setHead(kHeadA);
+    MaskGame g;
+    auto layer = recenterGame(g, start);
+    ASSERT_FALSE(HasFatalFailure());
+    expectBothEyesUnmoved(g, start);
+    layer->pollRecenter();  // the file was there before the instance: no request
+    layer->pollRecenter();
+    EXPECT_GE(m_request->stats(), 3);
+    setHead(kHeadB);
+    EXPECT_EQ(0, g.frame());
+    expectMaskedFrameWentDown(g);
+    expectBothEyesUnmoved(g, start);
+    EXPECT_EQ(0u, layer->maskStatus().recenters);
+    endGame(g);
+    const std::vector<std::string> lines = srxr_test::readLines(goodLog());
+    EXPECT_TRUE(srxr_test::linesContaining(lines, "Recenter request ").empty());
+}
+
+TEST_F(FrameHookMaskRecenter, UT15_RequestPutsTheBoxAtTheLevelledHeadAndItStaysPut)
+{
+    const srxr::MaskSettings start = startSettings();
+    MaskGame g;
+    auto layer = recenterGame(g, start);
+    ASSERT_FALSE(HasFatalFailure());
+    setHead(kHeadA);
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));  // the log writer goes idle
+    request(*layer);
+    EXPECT_EQ(0u, layer->maskStatus().recenters) << "it moves with the next masked frame, not at the check";
+    EXPECT_EQ(0, g.frame());
+    expectMaskedFrameWentDown(g);
+    expectBothEyesAnchoredAt(kHeadA, g, start, start);
+    EXPECT_EQ(1u, layer->maskStatus().recenters);
+
+    // The head moves on; the box stays where it was put.
+    for (const Head& head : {kHeadB, kHeadC}) {
+        setHead(head);
+        layer->pollRecenter();
+        EXPECT_EQ(0, g.frame());
+        expectMaskedFrameWentDown(g);
+        expectBothEyesAnchoredAt(kHeadA, g, start, start);
+    }
+    EXPECT_EQ(1u, layer->maskStatus().recenters);
+
+    // A second press moves it again.
+    setHead(kHeadB);
+    request(*layer);
+    EXPECT_EQ(0, g.frame());
+    expectBothEyesAnchoredAt(kHeadB, g, start, start);
+    EXPECT_EQ(2u, layer->maskStatus().recenters);
+    // No new GPU resource.
+    EXPECT_EQ(1, srxr_test::fakeRenderer().startCalls);
+    EXPECT_EQ(2, srxr_test::fakeRenderer().addSwapchainCalls);
+    endGame(g);
+    const std::vector<std::string> lines = srxr_test::readLines(goodLog());
+    expectPollLines(srxr_test::linesContaining(lines, "Recenter request ").size(), 2, layer->log().droppedLines(), "Recenter request N received");
+    expectPollLines(srxr_test::linesContaining(lines, "Masks recentered on the driver").size(), 2, layer->log().droppedLines(), "Masks recentered");
+}
+
+TEST_F(FrameHookMaskRecenter, UT15_RequestWorksWithFirstHeadPoseToo)
+{
+    srxr::MaskSettings start = startSettings();
+    start.anchor = srxr::BoxAnchor::FirstHeadPose;
+    setHead(kHeadA);
+    MaskGame g;
+    auto layer = recenterGame(g, start);
+    ASSERT_FALSE(HasFatalFailure());
+    expectBothEyesAnchoredAt(kHeadA, g, start, start);  // the session's first head pose
+    setHead(kHeadB);
+    EXPECT_EQ(0, g.frame());
+    expectBothEyesAnchoredAt(kHeadA, g, start, start);
+    EXPECT_EQ(0u, layer->maskStatus().recenters);
+
+    request(*layer);
+    EXPECT_EQ(0, g.frame());
+    expectMaskedFrameWentDown(g);
+    expectBothEyesAnchoredAt(kHeadB, g, start, start);
+    setHead(kHeadC);
+    EXPECT_EQ(0, g.frame());
+    expectBothEyesAnchoredAt(kHeadB, g, start, start);
+    EXPECT_EQ(1u, layer->maskStatus().recenters);
+    endGame(g);
+}
+
+TEST_F(FrameHookMaskRecenter, UT15_TwoRequestsBetweenFramesMoveTheBoxOnce)
+{
+    const srxr::MaskSettings start = startSettings();
+    MaskGame g;
+    auto layer = recenterGame(g, start);
+    ASSERT_FALSE(HasFatalFailure());
+    setHead(kHeadA);
+    request(*layer);
+    request(*layer);
+    EXPECT_EQ(0, g.frame());
+    expectBothEyesAnchoredAt(kHeadA, g, start, start);
+    EXPECT_EQ(1u, layer->maskStatus().recenters);
+    setHead(kHeadB);
+    EXPECT_EQ(0, g.frame());  // nothing left over for the next frame
+    expectBothEyesAnchoredAt(kHeadA, g, start, start);
+    EXPECT_EQ(1u, layer->maskStatus().recenters);
+    endGame(g);
+}
+
+TEST_F(FrameHookMaskRecenter, UT15_RequestBetweenTheEyesWaitsForTheNextFrame)
+{
+    const srxr::MaskSettings start = startSettings();
+    MaskGame g;
+    auto layer = recenterGame(g, start);
+    ASSERT_FALSE(HasFatalFailure());
+    setHead(kHeadA);
+    srxr::FrameHookLayer* raw = layer.get();
+    g.afterRelease = [&](int eye) {
+        if (eye == 0) request(*raw);
+    };
+    EXPECT_EQ(0, g.frame());
+    g.afterRelease = nullptr;
+    expectBothEyesUnmoved(g, start);
+    EXPECT_EQ(0u, layer->maskStatus().recenters);
+    setHead(kHeadB);
+    EXPECT_EQ(0, g.frame());
+    expectBothEyesAnchoredAt(kHeadB, g, start, start);
+    EXPECT_EQ(1u, layer->maskStatus().recenters);
+    endGame(g);
+}
+
+TEST_F(FrameHookMaskRecenter, UT15_RequestWithInvalidViewsWaitsForTheNextValidFrame)
+{
+    const srxr::MaskSettings start = startSettings();
+    MaskGame g;
+    auto layer = recenterGame(g, start);
+    ASSERT_FALSE(HasFatalFailure());
+    const XrViewStateFlags valid = fakeNext().viewStateFlags;
+    const int draws = srxr_test::fakeRenderer().drawCalls;
+    setHead(kHeadA);
+    fakeNext().viewStateFlags = 0;  // tracking lost
+    request(*layer);
+    for (int i = 0; i < 2; ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(0, g.frame());
+        expectGamesFrameWentDown(g);
+    }
+    EXPECT_EQ(draws, srxr_test::fakeRenderer().drawCalls);
+    EXPECT_EQ(0u, layer->maskStatus().recenters);
+    EXPECT_TRUE(hasReason(layer->maskStatus(), srxr::FrameHookLayer::UnmaskedReason::ViewsInvalid));
+
+    setHead(kHeadB);
+    fakeNext().viewStateFlags = valid;
+    EXPECT_EQ(0, g.frame());
+    expectMaskedFrameWentDown(g);
+    expectBothEyesAnchoredAt(kHeadB, g, start, start);
+    EXPECT_EQ(1u, layer->maskStatus().recenters);
+    endGame(g);
+}
+
+TEST_F(FrameHookMaskRecenter, UT15_NothingMovesOnceMaskingHasFallenBack)
+{
+    const srxr::MaskSettings start = startSettings();
+    MaskGame g;
+    auto layer = recenterGame(g, start);
+    ASSERT_FALSE(HasFatalFailure());
+    srxr_test::fakeRenderer().drawResult = false;
+    EXPECT_EQ(0, g.frame());
+    ASSERT_EQ(srxr::FrameHookLayer::MaskState::FellBack, layer->maskStatus().state);
+    const int draws = srxr_test::fakeRenderer().drawCalls;
+    request(*layer);
+    EXPECT_EQ(0, g.frames(2));
+    expectGamesFrameWentDown(g);
+    EXPECT_EQ(draws, srxr_test::fakeRenderer().drawCalls);
+    EXPECT_EQ(0u, layer->maskStatus().recenters);
+    endGame(g);
+}
+
+TEST_F(FrameHookMaskRecenter, UT15_RequestBeforeTheSessionIsNotApplied)
+{
+    const srxr::MaskSettings start = startSettings();
+    auto layer = makeActiveLayer(recenterSettings(start));
+    MaskGame g;
+    ASSERT_NO_FATAL_FAILURE(startInstance(g));
+    request(*layer);  // the file appears: a request, but no session to apply it to
+    ASSERT_NO_FATAL_FAILURE(startSession(g));
+    setHead(kHeadA);
+    EXPECT_EQ(0, g.frames(3));
+    expectMaskedFrameWentDown(g);
+    expectBothEyesUnmoved(g, start);
+    EXPECT_EQ(0u, layer->maskStatus().recenters);
+    // One in the session is.
+    request(*layer);
+    EXPECT_EQ(0, g.frame());
+    expectBothEyesAnchoredAt(kHeadA, g, start, start);
+    EXPECT_EQ(1u, layer->maskStatus().recenters);
+    endGame(g);
+}
+
+TEST_F(FrameHookMaskRecenter, UT15_NewSessionStartsFromTheConfiguredAnchor)
+{
+    for (const srxr::BoxAnchor anchor : {srxr::BoxAnchor::ReferenceSpace, srxr::BoxAnchor::FirstHeadPose}) {
+        SCOPED_TRACE(srxr::toString(anchor));
+        srxr_test::resetFakeNext();
+        srxr_test::resetFakeRenderer();
+        srxr::MaskSettings start = startSettings();
+        start.anchor = anchor;
+        MaskGame g;
+        auto layer = recenterGame(g, start);
+        ASSERT_FALSE(HasFatalFailure());
+        setHead(kHeadA);
+        request(*layer);
+        EXPECT_EQ(0, g.frame());
+        expectBothEyesAnchoredAt(kHeadA, g, start, start);
+        EXPECT_EQ(1u, layer->maskStatus().recenters);
+
+        for (XrSwapchain s : g.swapchains) ASSERT_EQ(XR_SUCCESS, g.destroySwapchain(s));
+        ASSERT_EQ(XR_SUCCESS, g.destroySession(g.session));
+        request(*layer);  // between the sessions: neither one's
+        fakeNext().createSwapchainCalls = 0;  // the runtime reuses the handles startSession expects
+        ASSERT_NO_FATAL_FAILURE(startSession(g));
+        setHead(kHeadB);
+        EXPECT_EQ(0, g.frames(2));
+        expectMaskedFrameWentDown(g);
+        if (anchor == srxr::BoxAnchor::ReferenceSpace) {
+            expectBothEyesUnmoved(g, start);
+        } else {
+            expectBothEyesAnchoredAt(kHeadB, g, start, start);
+        }
+        EXPECT_EQ(0u, layer->maskStatus().recenters) << "counted per session";
+
+        setHead(kHeadC);
+        request(*layer);
+        EXPECT_EQ(0, g.frame());
+        expectBothEyesAnchoredAt(kHeadC, g, start, start);
+        EXPECT_EQ(1u, layer->maskStatus().recenters);
+        endGame(g);
+        srxr::setActiveLayerForTesting(nullptr);
+    }
+}
+
+TEST_F(FrameHookMaskRecenter, UT15_NoRecenterWithPollPeriodZeroOrWithoutAFile)
+{
+    struct Case {
+        const char* name;
+        uint32_t pollMs;
+        int file;  // 0: the fake file, 1: no recenterFile, 2: one without a stamp function
+    };
+    const Case cases[] = {{"recenterPollMs 0", 0, 0}, {"no recenterFile", 250, 1}, {"no stamp function", 250, 2}};
+    for (const Case& c : cases) {
+        SCOPED_TRACE(c.name);
+        srxr_test::resetFakeNext();
+        srxr_test::resetFakeRenderer();
+        const srxr::MaskSettings start = startSettings();
+        srxr::FrameHookSettings settings = recenterSettings(start);
+        settings.recenterPollMs = c.pollMs;
+        if (c.file == 1) settings.recenterFile = nullptr;
+        if (c.file == 2) settings.recenterFile = []() { return srxr::RecenterFile{}; };
+        MaskGame g;
+        auto layer = liveGame(g, start, &settings);
+        ASSERT_FALSE(HasFatalFailure());
+        setHead(kHeadA);
+        request(*layer);
+        request(*layer);
+        EXPECT_EQ(0, g.frames(2));
+        expectMaskedFrameWentDown(g);
+        expectBothEyesUnmoved(g, start);
+        EXPECT_EQ(0u, layer->maskStatus().recenters);
+        EXPECT_EQ(0, m_request->stats());
+        endGame(g);
+        srxr::setActiveLayerForTesting(nullptr);
+    }
+}
+
+// live_reload_ms is the live box's period only.
+TEST_F(FrameHookMaskRecenter, UT15_RecenterWorksWithLiveReloadOff)
+{
+    srxr::MaskSettings start = startSettings();
+    start.liveReloadMs = 0;
+    MaskGame g;
+    auto layer = recenterGame(g, start);
+    ASSERT_FALSE(HasFatalFailure());
+    setHead(kHeadA);
+    request(*layer);
+    EXPECT_EQ(0, g.frame());
+    expectMaskedFrameWentDown(g);
+    expectBothEyesAnchoredAt(kHeadA, g, start, start);
+    EXPECT_EQ(1u, layer->maskStatus().recenters);
+    endGame(g);
+}
+
+// The test box belongs to no mask group (docs/v-model/m3-m4-mask-switch-hookup.md).
+TEST_F(FrameHookMaskRecenter, UT15_AllMaskSwitchesOffLeaveTheTestBoxAndItsRecenterAlone)
+{
+    const srxr::MaskSettings start = startSettings();
+    press();
+    srxr::FrameHookSettings settings = recenterSettings(start);
+    settings.maskSwitchesFile = []() {
+        srxr::MaskSwitchesFile f;
+        f.pathForLog = "fake/mask-switches.cfg";
+        f.stamp = []() { return std::optional<srxr::FileStamp>(srxr::FileStamp{1, 1}); };
+        f.read = []() {
+            srxr::MaskSwitchesRead read;
+            read.status = srxr::MaskSwitchesRead::Status::Ok;
+            read.text = "cabin = off\nwheel = off\nbutton_box = off\n";
+            return read;
+        };
+        return f;
+    };
+    settings.maskSwitchPollMs = 250;
+    settings.maskSwitchThread = false;
+    MaskGame g;
+    auto layer = liveGame(g, start, &settings);
+    ASSERT_FALSE(HasFatalFailure());
+    ASSERT_TRUE(layer->maskSwitches() == (srxr::MaskSwitches{false, false, false}));
+    expectMaskedFrameWentDown(g);
+    expectBothEyesUnmoved(g, start);
+    setHead(kHeadA);
+    request(*layer);
+    EXPECT_EQ(0, g.frame());
+    expectMaskedFrameWentDown(g);
+    expectBothEyesAnchoredAt(kHeadA, g, start, start);
+    EXPECT_EQ(1u, layer->maskStatus().recenters);
+    endGame(g);
+}
+
+TEST_F(FrameHookMaskRecenter, UT15_WhenTheDllCannotBeKeptLoadedTheBoxStaysAndFramesAreStillMasked)
+{
+    const srxr::MaskSettings start = startSettings();
+    press();
+    srxr::FrameHookSettings settings = recenterSettings(start);
+    settings.maskWatcherThread = true;
+    settings.recenterThread = true;
+    settings.pinModule = []() noexcept { return false; };
+    MaskGame g;
+    auto layer = liveGame(g, start, &settings);
+    ASSERT_FALSE(HasFatalFailure());
+    m_file->write(boxText(liveBox(kLiveC, kLiveS, kLiveR, start)), 7);
+    setHead(kHeadA);
+    request(*layer);
+    layer->pollMaskSettings();
+    EXPECT_EQ(0, g.frame());
+    expectMaskedFrameWentDown(g);
+    expectBothEyesUnmoved(g, start);
+    EXPECT_EQ(0u, layer->maskStatus().recenters);
+    EXPECT_EQ(0u, layer->maskStatus().boxReloads);
+    endGame(g);
+    const std::vector<std::string> lines = srxr_test::readLines(goodLog());
+    EXPECT_EQ(1u, srxr_test::linesContaining(lines, "Live box off (the layer's DLL can't be kept loaded").size());
+    EXPECT_EQ(1u, srxr_test::linesContaining(lines, "Recenter off (the layer's DLL can't be kept loaded").size());
+}
+
+TEST_F(FrameHookMaskRecenter, UT15_LiveBoxChangesStillWorkAfterARecenter)
+{
+    const srxr::MaskSettings start = startSettings();
+    MaskGame g;
+    auto layer = recenterGame(g, start);
+    ASSERT_FALSE(HasFatalFailure());
+    setHead(kHeadA);
+    request(*layer);
+    EXPECT_EQ(0, g.frame());
+    const srxr::MaskSettings live = liveBox(kLiveC, kLiveS, kLiveR, start);
+    setHead(kHeadB);
+    reload(*layer, boxText(live));
+    EXPECT_EQ(0, g.frame());
+    expectBothEyesAnchoredAt(kHeadA, g, start, live);  // the new box, at the same anchor
+    expectStatusBox(layer->maskStatus(), live);
+
+    // Both at once: one frame takes both.
+    reload(*layer, boxText(start));
+    request(*layer);
+    EXPECT_EQ(0, g.frame());
+    expectBothEyesAnchoredAt(kHeadB, g, start, start);
+    EXPECT_EQ(2u, layer->maskStatus().recenters);
+    EXPECT_EQ(2u, layer->maskStatus().boxReloads);
+    endGame(g);
+}
+
+TEST_F(FrameHookMaskRecenter, UT15_RecenterFramesDontAllocate)
+{
+    const srxr::MaskSettings start = startSettings();
+    MaskGame g;
+    auto layer = recenterGame(g, start);
+    ASSERT_FALSE(HasFatalFailure());
+    EXPECT_EQ(0, g.frames(2));
+    uint64_t allocations = 0;
+    int failures = 0;
+    for (int i = 0; i < 10; ++i) {
+        setHead(i % 2 == 0 ? kHeadA : kHeadB);
+        request(*layer);  // the watcher's side, not counted
+        srxr_test::startCountingAllocations();
+        failures += g.frame();
+        allocations += srxr_test::stopCountingAllocations();
+    }
+    EXPECT_EQ(0, failures);
+    EXPECT_EQ(0u, allocations);
+    EXPECT_EQ(10u, layer->maskStatus().recenters);
+    expectBothEyesAnchoredAt(kHeadB, g, start, start);
+    endGame(g);
+}
+
+TEST_F(FrameHookMaskRecenter, UT15_RecenterThreadMovesTheBoxAndStopsWithTheInstance)
+{
+    const srxr::MaskSettings start = startSettings();
+    press();
+    srxr::FrameHookSettings settings = recenterSettings(start);
+    settings.recenterPollMs = 1;
+    settings.recenterThread = true;
+    MaskGame g;
+    auto layer = liveGame(g, start, &settings);
+    ASSERT_FALSE(HasFatalFailure());
+    expectBothEyesUnmoved(g, start);
+    setHead(kHeadA);
+    press();
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (layer->maskStatus().recenters == 0 && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        srxr_test::fakeRenderer().drawCalls = 0;  // keep within the draws the fake records
+        ASSERT_EQ(0, g.frame());
+    }
+    ASSERT_EQ(1u, layer->maskStatus().recenters);
+    expectBothEyesAnchoredAt(kHeadA, g, start, start);
+    endGame(g);  // joins the thread
+    const int stats = m_request->stats();
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    EXPECT_EQ(stats, m_request->stats()) << "no checks after the instance is destroyed";
+    layer->pollRecenter();
+    EXPECT_EQ(stats, m_request->stats());
 }

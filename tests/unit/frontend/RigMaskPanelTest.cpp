@@ -759,7 +759,7 @@ TEST(RigMaskFiles, UT36_WriteRigFileRoundTripsAndRefusesConflicts)
 
     // No file, expected none: written; read back identical.
     DiskState none;
-    RigWriteResult w = writeRigFile(file, editor.config(), checker, testmask::replaceFileStd, &none);
+    RigWriteResult w = writeRigFile(file, editor.config(), checker, srxr::frontend::replaceFileStd, &none);
     ASSERT_TRUE(w.ok) << w.error;
     EXPECT_EQ(w.text, slurp(file));
     RigFileRead back = readRigFile(file, checker);
@@ -770,32 +770,32 @@ TEST(RigMaskFiles, UT36_WriteRigFileRoundTripsAndRefusesConflicts)
     DiskState expected{true, w.text};
     spit(file, w.text + " ");
     ASSERT_TRUE(editor.setScalePercent(130));
-    w = writeRigFile(file, editor.config(), checker, testmask::replaceFileStd, &expected);
+    w = writeRigFile(file, editor.config(), checker, srxr::frontend::replaceFileStd, &expected);
     EXPECT_FALSE(w.ok);
     EXPECT_TRUE(w.conflict);
     EXPECT_EQ(expected.text + " ", slurp(file));
 
     // Deleted outside: conflict, nothing created.
     fs::remove(file);
-    w = writeRigFile(file, editor.config(), checker, testmask::replaceFileStd, &expected);
+    w = writeRigFile(file, editor.config(), checker, srxr::frontend::replaceFileStd, &expected);
     EXPECT_TRUE(w.conflict);
     EXPECT_FALSE(fs::exists(file));
 
     // Created outside while the panel thought there was none: conflict.
     spit(file, "{}");
-    w = writeRigFile(file, editor.config(), checker, testmask::replaceFileStd, &none);
+    w = writeRigFile(file, editor.config(), checker, srxr::frontend::replaceFileStd, &none);
     EXPECT_TRUE(w.conflict);
     EXPECT_EQ("{}", slurp(file));
 
     // Without expected: overwritten.
-    w = writeRigFile(file, editor.config(), checker, testmask::replaceFileStd, nullptr);
+    w = writeRigFile(file, editor.config(), checker, srxr::frontend::replaceFileStd, nullptr);
     ASSERT_TRUE(w.ok) << w.error;
     EXPECT_EQ(w.text, slurp(file));
 
     // As expected: written.
     DiskState now{true, w.text};
     ASSERT_TRUE(editor.setScalePercent(90));
-    w = writeRigFile(file, editor.config(), checker, testmask::replaceFileStd, &now);
+    w = writeRigFile(file, editor.config(), checker, srxr::frontend::replaceFileStd, &now);
     ASSERT_TRUE(w.ok) << w.error;
     EXPECT_TRUE(readRigFile(file, checker).config == editor.config());
 
@@ -803,7 +803,7 @@ TEST(RigMaskFiles, UT36_WriteRigFileRoundTripsAndRefusesConflicts)
     const std::string before = slurp(file);
     cfg::RigConfig dup = editor.config();
     dup.rigs[0].masks.push_back(dup.rigs[0].masks[0]);
-    w = writeRigFile(file, dup, checker, testmask::replaceFileStd, nullptr);
+    w = writeRigFile(file, dup, checker, srxr::frontend::replaceFileStd, nullptr);
     EXPECT_FALSE(w.ok);
     EXPECT_TRUE(w.refused);
     EXPECT_EQ(before, slurp(file));
@@ -816,7 +816,7 @@ TEST(RigMaskFiles, UT36_FailingReplaceLeavesTheFileAndNoTemporaryFile)
     const fs::path file = dir.path() / "rig.json";
     spit(file, "old");
     RigFileChecker checker;
-    const testmask::ReplaceFileFn failing = [](const fs::path&, const fs::path&, std::string& error) {
+    const srxr::frontend::ReplaceFileFn failing = [](const fs::path&, const fs::path&, std::string& error) {
         error = "UT-36 replace failed";
         return false;
     };
@@ -835,7 +835,7 @@ TEST(RigMaskFiles, UT36_ReplaceWithDefaultsKeepsABackup)
     const fs::path file = dir.path() / "rig.json";
     const std::string broken = "{ \"version\": 1, broken \xC3\xA9\r\n";
     spit(file, broken);
-    const RigReplaceResult r = replaceRigWithDefaults(file, testmask::replaceFileStd);
+    const RigReplaceResult r = replaceRigWithDefaults(file, srxr::frontend::replaceFileStd);
     ASSERT_TRUE(r.ok) << r.error;
     EXPECT_EQ(fs::path(file.string() + ".bak"), r.backup);
     EXPECT_EQ(broken, slurp(r.backup));
@@ -845,7 +845,7 @@ TEST(RigMaskFiles, UT36_ReplaceWithDefaultsKeepsABackup)
     // No file: the default, no backup.
     TempDir empty;
     const fs::path fresh = empty.path() / "rig.json";
-    const RigReplaceResult n = replaceRigWithDefaults(fresh, testmask::replaceFileStd);
+    const RigReplaceResult n = replaceRigWithDefaults(fresh, srxr::frontend::replaceFileStd);
     ASSERT_TRUE(n.ok) << n.error;
     EXPECT_TRUE(n.backup.empty());
     EXPECT_EQ(std::string(cfg::embeddedDefault("rig.json")), slurp(fresh));
@@ -854,7 +854,7 @@ TEST(RigMaskFiles, UT36_ReplaceWithDefaultsKeepsABackup)
     TempDir locked;
     const fs::path keep = locked.path() / "rig.json";
     spit(keep, "mine");
-    const RigReplaceResult u = replaceRigWithDefaults(keep, testmask::replaceFileStd, readerOf(cfg::FileRead::Status::Failed, "", "UT-36 locked"));
+    const RigReplaceResult u = replaceRigWithDefaults(keep, srxr::frontend::replaceFileStd, readerOf(cfg::FileRead::Status::Failed, "", "UT-36 locked"));
     EXPECT_FALSE(u.ok);
     EXPECT_EQ("mine", slurp(keep));
     EXPECT_FALSE(fs::exists(keep.string() + ".bak"));

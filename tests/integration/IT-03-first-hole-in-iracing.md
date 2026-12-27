@@ -184,6 +184,17 @@ To see the panel from the car: Varjo Base's desktop view in the headset, lift th
 
 If a slider does nothing at all: check for `SRXR_MASK_*` variables (`Get-ChildItem Env:SRXR_MASK_*` in the PowerShell that ran srxr) and for a `Live box off` line in the log (`live_reload_ms = 0`); note what you found.
 
+## Part G: the launcher's recenter hotkey (SR-04)
+
+Needs the layer and launcher of a build with main's recenter merged in, both restarted from that build, and mode `mask`. Keep the launcher open; minimised is fine.
+
+- G1. Join a test drive, sit in your driving position and click into iRacing so it has the focus. Look straight ahead and press the hotkey shown in the launcher's **Recenter** section (`Ctrl+Alt+Home` unless `launcher.json` says otherwise). The box moves in front of you within about a quarter of a second and stays there when you turn your head.
+- G2. Lean to one side, look about 45 degrees away and press again: the box moves there and stays level. Sit back, look straight ahead and press once more.
+- G3. Minimise the launcher and press again with iRacing focused: it still works. iRacing itself does nothing else on the key press (no recentre, menu or setting of its own).
+- G4. Restore the launcher: **Last request at** shows the time of the last press. If it doesn't change on a press, the key never reached the launcher (iRacing may block system hotkeys): try **Recenter now** and note which works.
+- G5. The layer log has `Recenter requests on`, and for each press `Recenter request N received` and `Box recentered on the driver`. When looking straight ahead, the yaw is close to 0 if iRacing was recentred the same way. Send the log and a screenshot of the box after G1.
+- G6. Untick Cabin, Wheel and Button box under **Masks in games**: the test box stays, and the hotkey still moves it. Tick them again.
+
 ## Pass criteria
 
 **IT-03 passes when all of these hold:**

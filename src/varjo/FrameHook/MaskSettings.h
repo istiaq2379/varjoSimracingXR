@@ -44,6 +44,8 @@
 // Environment variables are applied together and then checked once (near_m < far_m);
 // if that check fails, all of them are refused.
 
+#include "ConfigFile.h"
+
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -71,6 +73,8 @@ enum class BoxAnchor {
     // The space the game locates its views in and submits its projection layer in
     // (iRacing: expected LOCAL, whose origin is the head at the last recentre, -Z
     // forward, +Y up). Recentre in the driving position and the box follows.
+    // After a launcher recenter request the box sits at the driver's head pose of that
+    // moment instead (RecenterWatcher.h), until the session ends.
     ReferenceSpace,
     // The head pose of the first views the game locates in the session, yaw only (the
     // box stays level). For a game whose reference space is STAGE (origin on the floor).
@@ -138,12 +142,7 @@ bool resolveMaskSettings(std::string_view fileText, const MaskEnvironment& env, 
 std::string restartKeysChanged(const MaskSettings& a, const MaskSettings& b);
 
 // The file's identity for change detection: any change to either value means re-read.
-struct MaskFileStamp {
-    int64_t modified = 0;  // last write time, in the file system's own ticks
-    uint64_t size = 0;
-    bool operator==(const MaskFileStamp& other) const { return modified == other.modified && size == other.size; }
-    bool operator!=(const MaskFileStamp& other) const { return !(*this == other); }
-};
+using MaskFileStamp = FileStamp;  // ConfigFile.h
 
 // The settings file and the environment, as functions, so the live reload is tested
 // without files (UT-15, UT-35): a test hands FrameHookSettings::maskSettingsFile its own.

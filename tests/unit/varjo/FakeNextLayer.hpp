@@ -96,7 +96,10 @@ struct FakeNext {
     // Views located in this space get offsetX added to their x position (so a test can tell them apart).
     XrSpace offsetSpace = XR_NULL_HANDLE;
     float offsetX = 0.0f;
-    // What xrLocateViews returns (two views, both valid).
+    // xrLocateViews' view state: valid and tracked unless a test clears it (tracking lost).
+    XrViewStateFlags viewStateFlags = XR_VIEW_STATE_ORIENTATION_VALID_BIT | XR_VIEW_STATE_POSITION_VALID_BIT | XR_VIEW_STATE_ORIENTATION_TRACKED_BIT |
+                                      XR_VIEW_STATE_POSITION_TRACKED_BIT;
+    // What xrLocateViews returns (two views).
     XrPosef viewPose[2] = {{{0, 0, 0, 1}, {-0.032f, 0.0f, 0.0f}}, {{0, 0, 0, 1}, {0.032f, 0.0f, 0.0f}}};
     XrFovf viewFov[2] = {{-0.9f, 0.8f, 0.85f, -0.75f}, {-0.8f, 0.9f, 0.85f, -0.75f}};
     int64_t waitDownstreamNs = 0;          // the fake clock moves this much inside xrWaitFrame

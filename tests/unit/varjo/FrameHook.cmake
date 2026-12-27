@@ -19,6 +19,9 @@ add_executable(ut_varjo_framehook
     "${CMAKE_CURRENT_LIST_DIR}/LayerLogTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/MaskSettingsTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/MaskMathFormatsTest.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/MaskSwitchesTest.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/MaskSwitchWatcherTest.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/RecenterWatcherTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/FakeNextLayer.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/FakeMaskRenderer.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/FrameHookTestSupport.cpp")

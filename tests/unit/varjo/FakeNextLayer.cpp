@@ -218,8 +218,7 @@ XRAPI_ATTR XrResult XRAPI_CALL fakeLocateViews(XrSession session, const XrViewLo
     *count = f.locateViewCount;
     if (capacity == 0) return f.locateViewsResult;
     if (capacity < f.locateViewCount || views == nullptr) return XR_ERROR_SIZE_INSUFFICIENT;
-    state->viewStateFlags = XR_VIEW_STATE_ORIENTATION_VALID_BIT | XR_VIEW_STATE_POSITION_VALID_BIT | XR_VIEW_STATE_ORIENTATION_TRACKED_BIT |
-                            XR_VIEW_STATE_POSITION_TRACKED_BIT;
+    state->viewStateFlags = f.viewStateFlags;
     for (uint32_t e = 0; e < f.locateViewCount; ++e) {
         views[e].pose = f.viewPose[e < 2 ? e : 1];
         views[e].fov = f.viewFov[e < 2 ? e : 1];

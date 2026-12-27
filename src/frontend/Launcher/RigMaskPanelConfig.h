@@ -106,7 +106,7 @@ struct RigPanelConfigLoad {
 // rigMaskPanel section is skipped with a note; a file that can't be read, is broken or
 // whose section is broken is refused, naming the file and the field.
 RigPanelConfigLoad loadRigPanelConfig(const std::filesystem::path& dataRoot, const std::filesystem::path& exeDir,
-                                      const testmask::IsFileFn& isFile, const testmask::ReadTextFn& readText,
+                                      const IsFileFn& isFile, const ReadTextFn& readText,
                                       const RigLimits& limits);
 
 }  // namespace srxr::frontend::rigmask
