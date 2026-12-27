@@ -183,6 +183,7 @@ You only need to send the logs; I check these. Numbers and paths are shown as `.
 | Step 24 (launcher closed normally) | No line |
 | Step 25 (launcher ended) | `Headset menu hidden: the launcher (process ...) stopped with the menu open` |
 | Start of session 3 | `Rig centre: ...rig-anchor.json refused (...); it is left as it is until the recenter key sets a new centre`, `No masks until the recenter key is pressed: The saved rig centre can't be read.`, and `centre_needed` in `unmasked because` |
+| Once per session, with the launcher open | `Headset menu thread check: same thread`. If it says `other thread`, the menu can't be shown safely in this game and stays off; if `unknown`, watch the picture for glitches while the menu is open |
 | Each time the menu opens and closes | `Headset menu shown (opening ... of this session)`, `Headset menu closed (opening ... of this session)` |
 | End of every session | `Headset menu session ended: shown in ... frames, ...`, `Masking session ended (...)`, `OpenXR instance destroyed (ok); layer idle` |
 | Must not appear | `Masking off for this session`, `Headset menu off for this session`, `Headset menu left out`, `Headset menu hidden until the launcher makes a new picture`, `Caught an exception`, `Rig centre not saved` |
