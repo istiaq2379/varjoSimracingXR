@@ -21,6 +21,7 @@ Thirteen requirements, written from the driver’s seat, define what done means.
 | UR-11 | See my legs and pedals in the footwell | Should |
 | UR-12 | Work in Assetto Corsa and RaceRoom | Should |
 | UR-13 | Change settings, and which parts run, in JSON files without rebuilding | Must |
+| UR-15 | Open SimRacingXR's own menu in the headset with one key while I drive | Must |
 
 ## System requirements
 
@@ -31,7 +32,7 @@ Sixteen system requirements turn the driver’s wishes into things that can be m
 | SR-01 | Submit the game frame with alpha blend and source alpha; alpha 0 inside every mask volume | Passthrough shows only inside masks | UR-01, UR-02, UR-08, UR-11 | IT-03, ST-01 |
 | SR-02 | Draw the wheel mask at the real rim position | Edge error ≤ 10 mm at the rim | UR-02 | ST-02 |
 | SR-03 | Rotate the wheel mask by the DirectInput steering angle × rotation range | Angle error ≤ 2°, lag ≤ 1 frame (11.1 ms at 90 Hz) | UR-02 | IT-04, ST-03 |
-| SR-04 | Store the rig pose against a Varjo marker, spatial anchor or stage space; set it with one centre key | Shift ≤ 5 mm after recentre, head motion, or headset off and on | UR-03 | IT-05, ST-04 |
+| SR-04 | Store the rig pose against stage space or a spatial anchor, with no marker on the rig; set it with one centre key and keep it across restarts | Shift ≤ 5 mm after recentre, head motion, or headset off and on | UR-03 | IT-05, ST-04 |
 | SR-05 | Build hand masks from XR\_EXT\_hand\_tracking joints, with a wheel volume when tracking drops | Hands visible on the wheel at all times | UR-01 | IT-06, ST-01 |
 | SR-06 | Use only features free on the XR-4 or covered by the Legacy license | No Varjo Base license notification | UR-04 | ST-08 |
 | SR-07 | Keep the layer’s cost per frame small | CPU ≤ 0.3 ms, GPU ≤ 0.5 ms, 90 FPS held | UR-05 | ST-05 |
@@ -44,6 +45,7 @@ Sixteen system requirements turn the driver’s wishes into things that can be m
 | SR-14 | Keep every tunable value and the component wiring in JSON files, each checked against a JSON Schema; nothing tunable hard-coded | A value or a component changes without a rebuild; a bad file is refused with the field named | UR-13 | UT-18, UT-19, IT-13 |
 | SR-15 | Offer development diagnostics, switched on in diagnostics.json and off in the shipped defaults: counters (frames seen by xrEndFrame, calls per hooked OpenXR function, masks drawn, pass-through fallbacks, errors), a QPC timestamp per frame and event, trace-level log, Tracy zones and the diagnostics CSV | Off: no measurable cost; on at the default rate: ≤ 0.05 ms CPU per frame and the SR-07 budget still held | UR-05, UR-13 | UT-32, IT-16, ST-05 |
 | SR-16 | Ship production crash diagnostics, always on: a minidump and a crash record on any crash in the layer or the bench, a size-capped info log and the run health summary; kept on the PC only | Every crash leaves one dump and one record that symbolise against the release PDBs; nothing sent over the network; at most the configured number of dumps kept; diagnostics never crash the game themselves | UR-05, UR-09 | UT-33, IT-16, ST-10 |
+| SR-19 | Show SimRacingXR's menu as a panel in the headset, opened and closed with one key (I by default, set in launcher.json) while the game is in front; no interface or keyboard code runs in the game | Masks on or off, recenter and mask position work from the menu; the SR-07 budget still held; if the launcher stops, the panel goes and the game carries on | UR-15 | UT-38, UT-39, IT-18 |
 
 ## Traceability
 
@@ -64,3 +66,4 @@ Every stakeholder requirement traces through a system requirement to the tests t
 | UR-11 Footwell | SR-01 |  | ST-01 | AT-11 |
 | UR-12 AC, RaceRoom | SR-09 | IT-11 | ST-09 | AT-12 |
 | UR-13 JSON config | SR-14, SR-15 | IT-13, IT-14, IT-16 |  | AT-13 |
+| UR-15 Headset menu | SR-19 | IT-18 | ST-05 | AT-15 |

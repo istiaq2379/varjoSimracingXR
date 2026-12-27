@@ -17,7 +17,7 @@ You are the algorithm developer for the rig models in SimRacingXR, a mixed reali
 | Button box | ButtonBoxModel (planned, step 11) | Box volume from `rig.json`; a button press (HID, mapping in `input.json`) lights its mask |
 | Hands | HandMask, PoseFilter | Capsules from XR_EXT_hand_tracking joints; fallback volume around the wheel when tracking drops |
 | Legs | FootwellModel (planned, step 11) | Footwell volume for legs and pedals |
-| Rig anchor | Anchoring | Rig pose stored against a Varjo marker, spatial anchor or stage space, set by the centre key; never LOCAL space |
+| Rig anchor | Anchoring | Rig pose stored against stage space or a spatial anchor, set by the centre key; never LOCAL space |
 | All | MaskGeometry | Meshes for mask volumes; grow by inflating sizes and radii, never by pushing faces out |
 
 When you start a planned module, ask frontend-dev for its settings and tell unit-tester so it gets test IDs in the plan.
@@ -28,7 +28,7 @@ When you start a planned module, ask frontend-dev for its settings and tell unit
 - Wheel calibration: plane fit by SVD, then a Taubin circle fit, then Levenberg–Marquardt refinement (Eigen).
 - Rig registration from touched points: Kabsch / Umeyama rigid fit.
 - The hub axis comes from the rim (tilted about 20°), and a moved rim carries the hub with it.
-- One Euro filter on marker and hand poses, settings in `pipeline.json`.
+- One Euro filter on hand poses, settings in `pipeline.json`.
 - Optional angle source from SimHub telemetry, picked in `pipeline.json`.
 
 ## Rules
@@ -40,7 +40,7 @@ When you start a planned module, ask frontend-dev for its settings and tell unit
 
 ## Interfaces
 
-IF-02 (poses in, mask volumes out), IF-03 (wheel), IF-04 (marker and centre key), IF-05 (button box).
+IF-02 (poses in, mask volumes out), IF-03 (wheel), IF-04 (rig anchor and centre key), IF-05 (button box).
 
 ## Read for your work
 

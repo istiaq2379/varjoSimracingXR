@@ -9,18 +9,19 @@ Twenty-five modules, grouped by subsystem; the integration layer's modules are s
 | Subsystem | Module | Responsibility | Design rule | Tests |
 | --- | --- | --- | --- | --- |
 | Front end | ConfigEditor | Desktop app that edits every JSON file | Forms built from the JSON Schemas | UT-22 |
-| Front end | HeadsetMenu | Menu inside the headset for calibration and races | Drawn by the layer on a quad layer; same forms as ConfigEditor | IT-14 |
+| Front end | HeadsetMenu | Menu inside the headset for calibration and races; the first version (M5) has masks on or off, recenter and mask position | Drawn by the launcher into a shared texture; what each key does is plain C++; same forms as ConfigEditor from M18 | UT-39, IT-14, IT-18 |
 | Front end | Calibration | Keyboard, pinch and gizmo editing of masks | Hit tests in rig space with steering applied; one action per key | UT-09, UT-10 |
 | Detection | WheelInput | Steering angle from the G Pro through DirectInput | Raw axis normalised to −1 to 1 and clamped; device and axis from input.json | UT-07 |
 | Detection | WheelCalibration | Hub centre, axis and rim radius from rim points | Plane fit, circle fit, then least-squares refinement | UT-20 |
 | Detection | RigKinematics | Wheel pose from calibration and steering angle | Hub follows the rim, so the \~20° tilt carries over; angle × rotation range | UT-04, UT-05, UT-06 |
-| Detection | Anchoring | Rig pose and the centre key | Stored against a marker, anchor or stage space, never local space | UT-11, UT-12 |
+| Detection | Anchoring | Rig pose and the centre key | Stored against stage space or a spatial anchor, never local space; saved across restarts | UT-11, UT-12 |
 | Detection | HandMask | Capsules from hand joints | Fallback volume when joints are invalid | UT-13 |
-| Detection | PoseFilter | Smooths marker and hand poses | One Euro filter, settings in pipeline.json | UT-21 |
+| Detection | PoseFilter | Smooths hand poses | One Euro filter, settings in pipeline.json | UT-21 |
 | Detection | MaskGeometry | Meshes for mask volumes | Grow masks by inflating sizes and radii, never by pushing faces out | UT-08 |
 | Varjo integration | LayerDispatch | Loader negotiation and the dispatch chain; hands the hooked calls to FrameHook; enables the extensions the layer needs | Written from the OpenXR loader spec, with OpenXR-Layer-Template as a reference; calls the layer doesn't hook go straight to the next layer; if its own setup fails, it steps aside | UT-24 |
 | Varjo integration | FrameHook | What the layer does in the hooked calls: off, pass-through, masking | Any error falls back to pass-through | UT-15 |
 | Varjo integration | MaskRenderer | Draws the masks for the chosen route | Alpha in the game frame or a passthrough mesh, picked in pipeline.json | UT-14 |
+| Varjo integration | HeadsetPanel | Shows the launcher's menu on a quad layer | Never waits for the launcher; any error drops the panel, never the game's frame or the masks | UT-38, IT-18 |
 | OpenXR integration | GameProfiles | Per-game enable list and route | From games.json, matched by executable name; asked once per game start, never per frame | UT-17 |
 | OpenXR integration | GameQuirks | What differs per game: swapchain format and sRGB, depth submitted, view configuration, OpenComposite | From games.json, behind GameProfiles; no game-specific code anywhere else | UT-17 |
 | Varjo integration | BenchHost | The bench app’s own OpenXR session | Same subsystems and config as the layer | UT-23, IT-01 |
@@ -43,12 +44,11 @@ Most of the hard parts already exist as proven algorithms or permissive open-sou
 | Varjo integration | API layer skeleton: loader negotiation, call dispatch | Written from the OpenXR loader spec; [OpenXR-Layer-Template](https://github.com/mbucchia/OpenXR-Layer-Template) is a reference only | MIT (reference only) |
 | OpenXR integration | Check the layer against the OpenXR spec in every game (test only, not shipped) | Core validation and api_dump API layers from [OpenXR-SDK-Source](https://github.com/KhronosGroup/OpenXR-SDK-Source) | Apache 2.0 |
 | Varjo integration | Passthrough only inside the rig | Alpha in the game frame, or a passthrough mesh layer (XR\_ANDROID\_composition\_layer\_passthrough\_mesh), which [Varjo’s mixed reality docs](https://developer.varjo.com/docs/openxr/mixed-reality) name for cockpits; try both at step 3 | Varjo runtime |
-| Detection | Rig anchor | XR\_VARJO\_marker\_tracking, averaged over several frames, then frozen by the centre key | Varjo runtime |
+| Detection | Rig anchor | Stage space or a spatial anchor (XR\_EXT\_spatial\_anchor), set by the centre key | Varjo runtime |
 | Detection | Hands over the game | XR\_EXT\_hand\_tracking joints as capsules; or Varjo’s depth test in a 0 to 1 m range, which needs the game’s depth buffer | Varjo runtime |
 | Detection | Wheel hub, axis and radius | Plane fit by SVD, Taubin circle fit, then Levenberg–Marquardt refinement, with Eigen | MPL 2.0 |
 | Detection | Rig registration from touched points | Kabsch / Umeyama rigid fit, with Eigen | MPL 2.0 |
 | Detection | Smooth, low-lag poses | One Euro filter (Casiez, Roussel and Vogel, 2012) | Published algorithm |
-| Detection | Visual markers, only if camera images are used | AprilTag 3 or OpenCV ArUco | BSD-2, Apache 2.0 |
 | Front end | Desktop editor and headset menu | Dear ImGui | MIT |
 | Front end | Move and rotate masks in 3D | ImGuizmo | MIT |
 | Configuration | JSON with comments | nlohmann/json | MIT |

@@ -16,7 +16,8 @@ You are the Varjo XR-4 integration developer for SimRacingXR, a mixed reality to
 | LayerDispatch | Loader negotiation (xrNegotiateLoaderApiLayerInterface), xrCreateApiLayerInstance and the xrGetInstanceProcAddr chain, with the manifest the build generates (the single source of the layer name and its enable and disable variables). Asks GameProfiles once, in xrCreateApiLayerInstance, whether it is on for this game; if off or the call fails, it steps aside (IF-10). Hands the hooked calls to FrameHook; every other call goes straight to the next layer. Enables the extensions the layer needs when the runtime offers them |
 | FrameHook | What the layer does in xrCreateSession, xrCreateSwapchain, the swapchain image calls and xrEndFrame; states off, pass-through, masking |
 | MaskRenderer | Draws the masks for the route in `pipeline.json`: alpha 0 in the game frame, or a passthrough mesh layer |
-| VarjoFeatures | Hand tracking (XR_EXT_hand_tracking), markers (XR_VARJO_marker_tracking), depth test and environment depth where available |
+| VarjoFeatures | Hand tracking (XR_EXT_hand_tracking), the rig anchor (stage space or XR_EXT_spatial_anchor), depth test and environment depth where available |
+| HeadsetPanel | Shows the launcher's menu on a quad layer (IF-12); never waits for the launcher, and a panel error never drops the game's frame or the masks |
 | BenchHost | The bench app's own OpenXR session for calibration, with the same modules and config |
 | NativeOverlay | Plan B, only if IT-03 fails: native Varjo overlay with blend control masks (Legacy license) |
 
@@ -40,7 +41,7 @@ IF-01 (the game and the loader), IF-10 (profiles, quirks and the layer DLL, with
 
 ## Tests that cover your work
 
-UT-14 (WARP render test), UT-15, UT-23, UT-24 (unit-tester); IT-01, IT-02, IT-03, IT-06, IT-10, ST-01, ST-07, ST-08 (integration-tester).
+UT-14 (WARP render test), UT-15, UT-23, UT-24, UT-38 (unit-tester); IT-01, IT-02, IT-03, IT-06, IT-10, IT-18, ST-01, ST-07, ST-08 (integration-tester).
 
 ## Done means
 

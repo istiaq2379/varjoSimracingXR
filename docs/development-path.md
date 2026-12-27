@@ -21,7 +21,7 @@
 1. Steering angle hard-coded: main.cpp calls rigCalibration.makeState(0.0f).
 2. Default hubAxis (0,0,1) doesn't match the -0.35 rad (~20°) tilt of rim/hub. hubCenter/hubAxis aren't editable and don't follow a moved rim -> derive from the rim primitive.
 3. 'v' collision: calibration toggles virtual environment AND gotKey() toggles Varjo view offset.
-4. rigPose lives in LOCAL space and isn't editable -> any recenter shifts the mask. Use a Varjo marker or spatial anchor.
+4. rigPose lives in LOCAL space and isn't editable -> any recenter shifts the mask. Use stage space or a spatial anchor.
 5. Pinch grab compares LOCAL-space hand positions with rig-local centers, ignores steering rotation.
 6. Dilation along per-face normals cracks box edges and cylinder cap rims in mask mode -> inflate extents/radii.
 7. Only the D3D11 renderer draws the rig.
@@ -29,7 +29,7 @@
 
 ## Development path
 - Phase 0 – Cleanup + baseline: .gitattributes, README, strip unused helloxr features; try Lab Tools masking in iRacing (marker on rig, marker on wheel hub, depth test for hands) and confirm no license notification.
-- Phase 1 – Correct bench: fix issues 2–6; steering via DirectInput (Logitech G Pro) x rotation range (telemetry/SimHub fallback); anchor rig with a Varjo marker; auto-calibrate wheel axis by spinning lock-to-lock and fitting a circle.
+- Phase 1 – Correct bench: fix issues 2–6; steering via DirectInput (Logitech G Pro) x rotation range (telemetry/SimHub fallback); anchor the rig to stage space or a spatial anchor; auto-calibrate wheel axis by spinning lock-to-lock and fitting a circle.
 - Phase 2 – Route spike: minimal API layer in iRacing cutting a hard-coded box; then LMU, ACE. Optionally a minimal native blend-control-mask overlay for comparison. Pick the route.
 - Phase 3 – Shared core + chosen route: static lib (RigConfig, RigScene, gestures, calibration) used by bench and runtime, same calibration file; installer; per-game enable list.
 - Phase 4 – Hands: hand-tight capsule masks from joints; fallback volume around the wheel.

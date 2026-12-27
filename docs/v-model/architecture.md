@@ -13,15 +13,16 @@ Each interface below gets its own integration test.
 | ID | Between | What crosses it | Tested by |
 | --- | --- | --- | --- |
 | IF-01 | Game and the integration layer (OpenXR loader, LayerDispatch) | xrCreateSession, xrCreateSwapchain and xrEndFrame calls; blend mode and layer flags | IT-02, IT-03 |
-| IF-02 | Detection and Varjo integration | Mask volumes go in; hand joints and marker poses come out | IT-01, IT-03, IT-06 |
+| IF-02 | Detection and Varjo integration | Mask volumes go in; hand joints come out | IT-01, IT-03, IT-06 |
 | IF-03 | Wheel (DirectInput) and detection | Steering axis value becomes the wheel angle | IT-04 |
-| IF-04 | Varjo marker or spatial anchor and detection | Marker pose becomes the rig pose; centre key event | IT-05 |
+| IF-04 | Stage space or spatial anchor and detection | The rig pose, held in that space; centre key event | IT-05 |
 | IF-05 | Button box (HID) and detection | Button press lights its mask | IT-12 |
 | IF-06 | Configuration and all four subsystems | JSON files checked against their schemas at load | IT-07, IT-13 |
 | IF-07 | pipeline.json and the Pipeline module | Which components run and how they connect | IT-13 |
 | IF-08 | Front end and configuration | Desktop editor and headset menu write JSON; the layer picks up changes. The launcher asks for a recenter by replacing `recenter.request` in the config folder; any change of its write time or size is one request. It switches the cabin, wheel and button box masks by replacing `mask-switches.cfg` in the same folder; `cabin`, `wheel` and `button_box` are each `on` or `off`, a missing file or key means on, and a file over 4096 bytes is refused | IT-14 |
 | IF-09 | Diagnostics and every subsystem | Log lines, counters and timestamps, memory and frame-time samples, Tracy zones, crash records, the run health summary. LayerDispatch runs each layer entry point inside CrashReporter's guard, and the bench installs CrashReporter at start | IT-09, IT-16 |
 | IF-10 | OpenXR integration and Varjo integration | The layer links the src/openxr library and asks GameProfiles once, in xrCreateApiLayerInstance, with the executable name: on or off, and the route. If the answer is off or the call fails, the layer steps aside; there are no per-frame calls. GameQuirks gives the game's swapchain format, sRGB, depth and view configuration. The installer registers the DLL and the manifest the src/varjo build generates, which is the single source of the layer name and its enable and disable variables; registration reads it and never repeats them | IT-02, IT-11, IT-15 |
+| IF-12 | Launcher and the layer, for the headset menu | The launcher draws the menu into a shared D3D11 texture; a versioned block of shared memory says whether it is open, its size and the number of the latest picture. The layer only copies and shows it, and never waits for the launcher | IT-18 |
 
 ### Configuration
 
@@ -30,7 +31,8 @@ Everything tunable lives in JSON files in %LOCALAPPDATA%\\SimRacingXR\\config, e
 | File | What it holds | Read by | Takes effect |
 | --- | --- | --- | --- |
 | rig.json | Mask primitives (wheel rim, hub, button box, footwell), sizes and margins | Detection | On save |
-| calibration.json | Anchor pose, hub centre and axis, rim radius, rotation range | Detection | On save |
+| calibration.json | Hub centre and axis, rim radius, rotation range | Detection | On save |
+| rig-anchor.json | The rig's centre in the room, set by the recenter key. Written by the layer, not edited by hand | The layer | Next session start; at once when the key is pressed |
 | pipeline.json | Which components run and how they connect: angle source, anchor source, mask sources, filters, render route | All four | Next session start |
 | input.json | Wheel device and axis, centre key and other bindings, button box mapping | Detection, front end | On save |
 | games.json | Each game on or off by executable name, its quirks, and a route that overrides the render route in pipeline.json for that game | OpenXR integration | Next game start |
@@ -41,7 +43,7 @@ pipeline.json is the switch that changes the architecture. At session start the 
 ```json
 {
   "angleSource": "directinput",
-  "anchor": { "source": "varjo_marker" },
+  "anchor": { "source": "stage_space" },
   "maskSources": ["wheel", "hands", "buttonbox"],
   "filters": { "hands": { "type": "one_euro" } },
   "render": { "route": "alpha_in_game_frame" }

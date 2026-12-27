@@ -42,7 +42,7 @@ For each game, record in `games.json` and in a short note: executable, OpenXR pa
 | You | varjo-xr4-integration-dev |
 | --- | --- |
 | Getting the layer into the game: registration, the installer, enable and disable variables | The layer's code: LayerDispatch (loader negotiation, dispatch, extensions), FrameHook's states and masking, MaskRenderer |
-| Which games run it, and how each differs (GameProfiles, GameQuirks, OpenComposite) | The Varjo extensions: hand tracking, markers, passthrough mesh, depth test |
+| Which games run it, and how each differs (GameProfiles, GameQuirks, OpenComposite) | The Varjo extensions: hand tracking, the rig anchor, passthrough mesh, depth test |
 | Layer order and coexistence with other layers and tools | The bench app's own session (BenchHost) and the Plan B overlay |
 | Proving it against OpenXR: validation and api_dump runs in every game | D3D11 resources and the swapchain images used for masking |
 

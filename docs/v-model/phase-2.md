@@ -18,10 +18,11 @@
 
 **Step 6: Anchoring and hand masks**
 
-- [ ] Anchoring against a Varjo marker, spatial anchor or stage space, with one-key recentring saved
+- [ ] Anchoring against stage space or a spatial anchor, with one-key recentring saved
+- [ ] First HeadsetMenu, opened with I in iRacing ([plan](../plan/m5-locked-to-the-rig-and-menu.md))
 - [ ] HandMask capsules from the hand joints, with the fallback wheel and hand volume
-- [ ] PoseFilter on marker and hand poses
-- [ ] Tests: UT-11 to UT-13, UT-21
+- [ ] PoseFilter on hand poses
+- [ ] Tests: UT-11 to UT-13, UT-21, UT-38, UT-39
 
 **Step 7: Bench vertical slice**
 
@@ -51,18 +52,21 @@
 | UT-09 | Calibration | Pinch a rim point with the wheel turned 90° | Rim is grabbed | Not run |
 | UT-10 | Calibration | Check the key map in input.json | No key bound to two actions | Not run |
 | UT-11 | Anchoring | Shift local space the way a recentre does | Rig world pose unchanged | Not run |
-| UT-12 | Anchoring | Press the centre key, save, reload | Same rig pose within 0.1 mm | Not run |
+| UT-12 | Anchoring | Press the centre key, save, reload | Same rig pose within 0.1 mm; a damaged file is refused | Not run |
 | UT-13 | HandMask | 26 valid joints, then all joints invalid | Capsules, then the fallback volume | Not run |
 | UT-18 | ConfigLoader | Load a file that breaks its schema | Refused; the error names the field | Not run |
 | UT-19 | Pipeline | pipeline.json with one known and one unknown component | Known one built; load fails naming the unknown one | Not run |
 | UT-20 | WheelCalibration | Fit 12 rim points with 1 mm noise | Centre within 1 mm, axis within 0.2° | Not run |
 | UT-21 | PoseFilter | Still pose with jitter, then a fast move | Jitter cut at rest; lag under 1 frame at speed | Not run |
+| UT-38 | HeadsetPanel | Open, update and close the menu, then stop the launcher, keep the texture busy, and have the runtime refuse the frame | Quad added only while open; the game's frame always goes down; masks unaffected | Not run |
+| UT-39 | HeadsetMenu | Read good and refused `headsetMenu` sections; press each key with the menu open and closed | Plain I accepted here only; keys other than the menu key do nothing while it is closed; each press does one thing | Not run |
 
 ### Integration tests
 
 | ID | Interface | Setup | Pass when | Status |
 | --- | --- | --- | --- | --- |
 | IT-04 | IF-03 | Bench, wheel turned lock to lock | Mask rim stays on the real rim | Not run |
-| IT-05 | IF-04 | Marker on the rig, centre key pressed, then recentre in Varjo Base | Mask doesn’t move | Not run |
+| IT-05 | IF-04 | Centre key pressed, then recentre in Varjo Base | Mask doesn’t move | Not run |
 | IT-06 | IF-02 | Hands on and off the wheel, on the bench and in iRacing | Capsules follow the hands; fallback volume when tracking drops | Not run |
 | IT-07 | IF-06 | Calibrate on the bench, then start iRacing | Same mask placement in the game | Not run |
+| IT-18 | IF-12 | In an iRacing test session, open the menu with I, switch a mask, recenter and move a mask, then close it; type in chat; check the ignition; close the launcher with the menu open | Each action shows in the headset; the engine keeps running; frame budget held; the game carries on when the launcher stops | Not run |

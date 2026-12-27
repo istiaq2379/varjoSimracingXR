@@ -6,7 +6,7 @@
 
 - [ ] Button box detection over HID, with its mask lit on a press
 - [ ] Legs and pedals mask geometry
-- [ ] ConfigEditor forms from the schemas, and HeadsetMenu on a quad layer with the same forms
+- [ ] ConfigEditor forms from the schemas, and the M5 HeadsetMenu grown to the same forms
 - [ ] Desktop and headset save paths; changes take effect as the Configuration table in [architecture.md](architecture.md) says
 - [ ] Tests: UT-22
 - [ ] Run IT-12 and IT-14
@@ -48,7 +48,7 @@
 | ST-02 | SR-02 | Touch marked points on the rim and compare with the mask edge | Error ≤ 10 mm | Not run |
 | ST-03 | SR-03 | Slow and fast lock-to-lock sweeps | Angle error ≤ 2°, no visible lag | Not run |
 | ST-04 | SR-04 | Lean, turn your head, recentre, take the headset off and on | Mask shift ≤ 5 mm | Not run |
-| ST-07 | SR-11 | Cover the cameras, hide the marker, stop hand tracking mid-race | Game image never black or frozen | Not run |
+| ST-07 | SR-11 | Cover the cameras, stop hand tracking mid-race | Game image never black or frozen | Not run |
 | ST-08 | SR-06 | Full session with every feature in use | No Varjo Base license notification | Not run |
 | ST-10 | SR-16 | Test build of the layer with a fault trigger: fault inside a hook in iRacing, then crash the bench, then repeat past the dump cap | One dump and record per crash; each dump symbolises against the release PDBs to the faulting function; after the hook fault the game keeps running with its frame passed through; the game's own crash handling is unchanged; dumps stay at the cap; nothing sent over the network | Not run |
 
@@ -69,3 +69,4 @@
 | AT-11 | Legs and pedals visible in the footwell | Not run |
 | AT-12 | Works in AC and RaceRoom | Not run |
 | AT-13 | A change in a JSON file took effect without a rebuild | Not run |
+| AT-15 | Pressing the menu key while driving opened SimRacingXR's menu in the headset, a change made there took effect, and the key closed it again | Not run |

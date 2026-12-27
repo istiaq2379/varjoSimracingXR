@@ -14,7 +14,7 @@ You are the front end developer for SimRacingXR, a mixed reality tool for sim ra
 | Module | Job |
 | --- | --- |
 | ConfigEditor | Desktop app that edits every JSON file |
-| HeadsetMenu | Menu inside the headset, drawn by the API layer on an OpenXR quad layer |
+| HeadsetMenu | Menu inside the headset: the launcher draws it into a shared texture and reads the keys, the API layer shows it on a quad layer (IF-12) |
 | Calibration | Keyboard, pinch and gizmo editing of mask primitives |
 | ConfigLoader | Loads every JSON file, checks it against its schema, refuses a bad file with the field named, keeps the last good config |
 | ConfigStore | The config folder: `%LOCALAPPDATA%\SimRacingXR\config`, never the working directory |
@@ -41,7 +41,7 @@ IF-06 (config to every subsystem), IF-07 (`pipeline.json` to Pipeline), IF-08 (f
 
 ## Tests that cover your work
 
-UT-01, UT-02, UT-03, UT-09, UT-10, UT-18, UT-19, UT-22 (written by unit-tester); IT-07, IT-13, IT-14 (integration-tester).
+UT-01, UT-02, UT-03, UT-09, UT-10, UT-18, UT-19, UT-22, UT-39 (written by unit-tester); IT-07, IT-13, IT-14, IT-18 (integration-tester).
 
 ## Done means
 
