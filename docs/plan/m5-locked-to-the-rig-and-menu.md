@@ -30,9 +30,9 @@ After one setup nothing has to be pressed.
 | A saved centre, but STAGE isn't located for 3 s | None until it is, or until the recenter key | Asks for a recenter |
 | A damaged file, or no STAGE at all | None until the recenter key | Asks for a recenter |
 | STAGE, and no saved centre yet | At the start position, as in M4 | Says that none is saved yet |
-| Masking can't work in this game | None | Says so, and doesn't ask for a recenter |
+| Masking is set to off, or can't work in this game | None | Says so, and doesn't ask for a recenter |
 
-The layer writes this to `layer-state.json` (IF-08).
+The layer writes this to `layer-state.json` (IF-08), with whether the headset menu can be shown.
 
 The OpenXR spec allows a system recentre to move LOCAL. STAGE changes only when its own origin or bounds are redefined, and that comes with an event too.
 
@@ -76,6 +76,7 @@ Rules for the layer:
 - The copy runs inside xrEndFrame on the game's immediate context, which isn't thread-safe. The layer compares the thread with the one that releases the eye images; if they differ, there is no panel in that session, and the log says so.
 - It adds the quad only when the runtime's layer limit has room for it.
 - If the runtime refuses the frame, the layer sends the frame again without the panel. If that goes through, or the runtime had already ended the refused frame, the panel is off for the session. Masking must not be blamed for a panel error.
+- When the layer can't show the panel in a session, it says so in `layer-state.json` (`menu` is `off`, with the reason). The launcher then doesn't open the menu or take its keys.
 - The panel also works in passthrough mode and with every mask off, so the menu can switch masks on.
 
 **Where it appears:** in front of the driver at the moment it opens, level and a little below eye height, and it stays there until it closes. Distance, height and size are settings.
@@ -93,7 +94,7 @@ Outside iRacing every key types as usual: the launcher registers them only while
 
 The menu also opens by itself, on the Recenter line, when the layer says a centre is needed: once per game process, and only while that game is in front. It closes when the centre is there or masking turns out to be off, unless the person closed and opened it meanwhile.
 
-**Moving masks** (decided on 27 December 2026: every mask must be movable on its own). One line chooses the mask: each mask fitted now, by its name in `rig.json`, and "All masks" last. The three position lines then move only that one. Every move is written to `rig.json`, so the layer shows it while the menu is open and the next game start loads it. The first choice is a single mask, so all of them move together only when that is chosen.
+**Moving masks** (decided on 27 December 2026: every mask must be movable on its own). One line chooses the mask: each mask fitted now, by its name in `rig.json`, and "All masks" last. The three position lines then move only that one. Every move is written to `rig.json`, so the layer shows it while the menu is open and the next game start loads it. While the menu is shown the layer looks at `rig.json` every 100 ms instead of every 250 ms, so a mask follows a held key. The first choice is a single mask, so all of them move together only when that is chosen.
 
 Mouse and wheel buttons are not in the first version. Wheel buttons come with M8c.
 

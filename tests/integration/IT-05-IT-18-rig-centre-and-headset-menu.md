@@ -172,7 +172,9 @@ You only need to send the logs; I check these. Numbers and paths are shown as `.
 | `Reference space change: STAGE (type 3), ...` | STAGE itself was moved |
 | `STAGE jumped in the game's space without a reference space change event: before ..., after ...` | Something moved without the headset saying so. The hole on your wheel tells which |
 | `Reference space change: LOCAL moved, new origin in the old one ...; the rig's centre was moved back by as much` | Only without STAGE: the layer corrected for it |
-| `Reference space change: LOCAL moved, and how far isn't known; the masks moved with it, so press the recenter key` | Only without STAGE: it could not correct |
+| `Rig centre lost: the game's space moved, and how far isn't known; no masks until the recenter key` | Only without STAGE: it could not correct, so there are no masks until you press it |
+| `Rig centre: STAGE moved, new origin in the old one ...; the centre was moved back by as much and is saved` | STAGE itself was moved, and the layer corrected for it |
+| `Rig centre: STAGE moved, and how far isn't known; the centre may be off, press the recenter key` | STAGE itself was moved, and the layer could not correct |
 | None of these | Write down whether the cockpit moved at all |
 
 **The rest:**
