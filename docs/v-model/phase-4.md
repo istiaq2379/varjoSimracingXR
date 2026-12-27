@@ -35,7 +35,7 @@ Builds on the recenter key made for use in the game (Ctrl+Alt+Home, heard by the
 
 **G4 gate**
 
-- [ ] ST-01 to ST-10, AT-01 to AT-11, AT-13 and AT-17 pass (AT-12 comes later, with AC and RaceRoom)
+- [ ] ST-01 to ST-10, AT-01 to AT-11, AT-13 and AT-17 pass (AT-12 comes with RaceRoom in M15, and later AC)
 - [ ] Every release blocker and open issue is resolved
 - [ ] The performance report is within budget, or a budget change is approved
 
@@ -83,7 +83,7 @@ Builds on the recenter key made for use in the game (Ctrl+Alt+Home, heard by the
 | AT-09 | SimHub and Crew Chief run as usual, no extra steps | Not run |
 | AT-10 | Installer and per-game switch work | Not run |
 | AT-11 | Legs and pedals visible in the footwell | Not run |
-| AT-12 | Later: works in AC and RaceRoom | Not run |
+| AT-12 | Works in RaceRoom with DXVK (M15); later in AC | Not run |
 | AT-13 | A change in a JSON file took effect without a rebuild | Not run |
 | AT-14 | Later: my own choice of keys and buttons triggers recenter, the mask switches and a screenshot while racing | Not run |
 | AT-16 | I loaded a picture of my wheel and of my button box, and each mask landed on the real one | Not run |

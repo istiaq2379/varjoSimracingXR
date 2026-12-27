@@ -25,7 +25,8 @@ Your job is that every game reaches SimRacingXR through the OpenXR loader, and t
 1. iRacing (native OpenXR).
 2. Le Mans Ultimate (native OpenXR since v1.4, D3D11).
 3. Assetto Corsa EVO and EA Sports WRC (native OpenXR, D3D12). Check first that WRC's anti-cheat lets the layer load; never work around an anti-cheat.
-4. Later: Assetto Corsa (through Content Manager and OpenComposite) and RaceRoom (reported as native OpenXR on Vulkan).
+4. RaceRoom with and without DXVK (native OpenXR, M15). Record the graphics binding first: its OpenXR session is probably D3D11 even with DXVK.
+5. Later: Assetto Corsa (through Content Manager and OpenComposite).
 
 What is known and still to verify per game is in the games table in [testing.md](../../docs/v-model/testing.md).
 

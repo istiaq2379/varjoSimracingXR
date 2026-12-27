@@ -13,7 +13,7 @@
 
 ## Architecture
 - Varjo runs only one OpenXR app at a time; OpenXR apps can't set compositor priority. SimRacingXR opens its own session, so it cannot run alongside iRacing / LMU / ACE. Today it is a calibration/test bench.
-- Main route: OpenXR API layer inside the game (iRacing, LMU since v1.4, ACE native OpenXR; AC / RaceRoom via OpenComposite). Hook xrEndFrame -> ALPHA_BLEND + SOURCE_ALPHA, write alpha 0 into the game image where the mask is; hand trackers in the game's session; game frame timing. Works on any XR-4, no Pro.
+- Main route: OpenXR API layer inside the game (iRacing, LMU since v1.4, ACE and RaceRoom native OpenXR; AC via OpenComposite). Hook xrEndFrame -> ALPHA_BLEND + SOURCE_ALPHA, write alpha 0 into the game image where the mask is; hand trackers in the game's session; game frame timing. Works on any XR-4, no Pro.
 - Second route (available on the Legacy headset): native Varjo SDK overlay with blend control masks, like Lab Tools. Separate process, works over OpenVR games too, no game swapchain handling. Limits: only one app can use blend control masks (not together with Lab Tools), only usable by Legacy/Pro owners, hand tracking may not be available outside OpenXR (to verify).
 - Baseline to compare against: Varjo Lab Tools masking (mesh masks anchored to world, Varjo marker, controller/tracker; video depth test for hands).
 
