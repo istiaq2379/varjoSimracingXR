@@ -57,6 +57,7 @@ FrameHookSettings bootstrapFrameHookSettings()
     settings.rigAnchorFile = &systemRigAnchorFile;
     settings.layerStateFile = &systemLayerStateFile;
     settings.stageWaitNs = 3000000000;
+    settings.maskOffWaitNs = 3000000000;
     settings.rigAnchorThread = true;
     settings.makePanelShareOs = [](panel::PanelError& error) { return panel::makeWindowsPanelShareOs(error); };
     settings.makePanelPicture = &panel::makeD3D11PanelPicture;

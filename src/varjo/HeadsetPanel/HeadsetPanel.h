@@ -127,7 +127,11 @@ public:
     // The game's space moved by a jump: place the open panel again. Any thread.
     void spaceJumped() noexcept { m_jumped.store(true, std::memory_order_release); }
 
-    // The runtime took the frame only without the panel: none for the rest of the session.
+    // No panel for the rest of the session; the cause is logged. Leaves the picture and its
+    // D3D11 objects alone until endSession, so it is safe on a thread that must not use them.
+    void turnOff(const char* cause) noexcept;
+
+    // The runtime took the frame only without the panel, or ended the one it refused: none for the rest of the session.
     void frameRefused(XrResult result) noexcept;
 
     const PanelStats& stats() const noexcept { return m_stats; }
@@ -177,7 +181,9 @@ private:
 
 // Sends the frame down. withPanel is what addToFrame gave; when it is &frame this is just
 // next(session, &frame). When the runtime refuses the frame with the panel, frame is sent
-// without it; if that goes through, the panel was the cause and frameRefused is called.
+// without it; if that goes through, the panel was the cause and frameRefused is called. When
+// the second try is out of call order, the runtime had ended the frame it refused: the panel
+// is dropped too, or every later frame could be lost, and the first error is returned.
 // Returns the result of the last frame sent, so the masks' own handling of a refused frame
 // goes on as it does without a panel. Errors a panel can't cause (session or instance lost,
 // session not running, call order, time) are returned without a second try. Not noexcept:

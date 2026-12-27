@@ -576,6 +576,10 @@ PFN_xrVoidFunction FrameHookLayer::maskHook(const char* name) const
     if (std::strcmp(name, "xrDestroySession") == 0 && m_nextDestroySession.load() != nullptr) {
         return reinterpret_cast<PFN_xrVoidFunction>(&hookDestroySession);
     }
+    // The same: the panel must know which thread draws (ReleaseWatch.h).
+    if (std::strcmp(name, "xrReleaseSwapchainImage") == 0 && m_nextReleaseSwapchainImage.load() != nullptr) {
+        return reinterpret_cast<PFN_xrVoidFunction>(&hookReleaseSwapchainImage);
+    }
     if (!mask) {
         return nullptr;
     }
@@ -590,9 +594,6 @@ PFN_xrVoidFunction FrameHookLayer::maskHook(const char* name) const
     }
     if (std::strcmp(name, "xrWaitSwapchainImage") == 0 && m_nextWaitSwapchainImage.load() != nullptr) {
         return reinterpret_cast<PFN_xrVoidFunction>(&hookWaitSwapchainImage);
-    }
-    if (std::strcmp(name, "xrReleaseSwapchainImage") == 0 && m_nextReleaseSwapchainImage.load() != nullptr) {
-        return reinterpret_cast<PFN_xrVoidFunction>(&hookReleaseSwapchainImage);
     }
     if (std::strcmp(name, "xrLocateViews") == 0 && m_nextLocateViews.load() != nullptr) {
         return reinterpret_cast<PFN_xrVoidFunction>(&hookLocateViews);
@@ -631,6 +632,14 @@ XrResult FrameHookLayer::createSession(XrInstance instance, const XrSessionCreat
             } catch (...) {
             }
         }
+        try {
+            std::lock_guard<std::mutex> lock(m_maskMutex);
+            if (m_mask->session == *session) {
+                reportCentre(false);  // also when masking fell back before there was a centre
+            }
+        } catch (...) {
+            noteCaughtException(EntryPoint::CreateSession);
+        }
     }
     try {
         startPanelSession(instance, *createInfo, *session);
@@ -660,7 +669,7 @@ void FrameHookLayer::startMaskSession(XrInstance instance, const XrSessionCreate
     if (device == nullptr) {
         char cause[160];
         if (otherBinding != 0) {
-            std::snprintf(cause, sizeof(cause), "the game's graphics API is not D3D11 (binding type %d); D3D12 and Vulkan masking come in M14 and M15",
+            std::snprintf(cause, sizeof(cause), "the game's graphics API is not D3D11 (binding type %d), the only one the layer can mask today",
                 otherBinding);
         } else {
             std::snprintf(cause, sizeof(cause), "no D3D11 device in the session's graphics binding");
@@ -807,6 +816,7 @@ void FrameHookLayer::maskFallback(const char* cause, bool onFramePath)
     }
     m.state = MaskState::FellBack;
     std::snprintf(m.cause, sizeof(m.cause), "%s", cause);
+    std::snprintf(m.offReason, sizeof(m.offReason), "Masking is off in this game: %s.", m.cause);
     const char* format = "Masking off for this session: %s; frames pass through unchanged";
     if (onFramePath) {
         m_log.write(format, m.cause);  // never waits on the frame path; the summary line repeats the cause
@@ -1050,7 +1060,12 @@ XrResult FrameHookLayer::releaseSwapchainImage(XrSwapchain swapchain, const XrSw
     // Draw while the game still owns the image: after the release the runtime may read it.
     bool tracked = false;
     try {
-        tracked = maskBeforeRelease(swapchain);
+        if (m_panelHooks.load(std::memory_order_acquire)) {
+            m_releases.note(swapchain);
+        }
+        if (m_mode.load(std::memory_order_acquire) == LayerMode::Mask) {
+            tracked = maskBeforeRelease(swapchain);
+        }
     } catch (...) {
         noteCaughtException(EntryPoint::ReleaseSwapchainImage);
     }
@@ -1475,6 +1490,7 @@ const XrFrameEndInfo* FrameHookLayer::prepareSubmit(XrSession session, const XrF
         if (active) {
             recordUnmaskedReasons(reasons != 0 ? reasons : static_cast<uint32_t>(UnmaskedReason::NotDrawn));
         }
+        noteFrameForLauncher(frameEndInfo->displayTime, false, reasons);
         return frameEndInfo;
     };
 
@@ -1561,6 +1577,7 @@ const XrFrameEndInfo* FrameHookLayer::prepareSubmit(XrSession session, const XrF
     m.submitInfo.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND;
     m.submitInfo.layers = m.submitLayers;
 
+    noteFrameForLauncher(frameEndInfo->displayTime, true, 0);
     ++m.maskedFrames;
     ++m.windowMasked;
     if (m.state != MaskState::On) {

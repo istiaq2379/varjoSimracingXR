@@ -665,7 +665,10 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
     // the masked frame's own result, and the retry below blames only the mask.
     const int64_t before = m_clock();
     XrResult result = withPanel == submit ? next(session, submit) : panel::submitWithPanel(next, session, *submit, withPanel, *m_panel);
-    if (submit != frameEndInfo && (result == XR_ERROR_VALIDATION_FAILURE || result == XR_ERROR_ENVIRONMENT_BLEND_MODE_UNSUPPORTED ||
+    // The runtime ended the frame it refused, and the panel took the blame: a third try could
+    // only fail the same way. Without the panel, the next frame shows whether it was the mask.
+    const bool panelBlamed = withPanel != submit && XR_FAILED(result) && !m_panel->stats().on;
+    if (submit != frameEndInfo && !panelBlamed && (result == XR_ERROR_VALIDATION_FAILURE || result == XR_ERROR_ENVIRONMENT_BLEND_MODE_UNSUPPORTED ||
                                    result == XR_ERROR_LAYER_INVALID)) {
         // Errors the masked submission itself can cause. Send the game's own frame (a
         // failed xrEndFrame ends no frame). Only if that succeeds was it the mask the
@@ -674,7 +677,13 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
         // Any other error from the masked frame goes back to the game as it is.
         const XrResult maskedResult = result;
         result = next(session, frameEndInfo);
-        if (XR_SUCCEEDED(result)) {
+        // Out of call order: this runtime ended the frame it refused. The game gets the first
+        // error, and later frames go down unmasked rather than all being lost.
+        const bool frameWasEnded = result == XR_ERROR_CALL_ORDER_INVALID;
+        if (frameWasEnded) {
+            result = maskedResult;
+        }
+        if (XR_SUCCEEDED(result) || frameWasEnded) {
             try {
                 // Once per session at most; the only blocking take of the mask lock on this path.
                 std::lock_guard<std::mutex> lock(m_maskMutex);

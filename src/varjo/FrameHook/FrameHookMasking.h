@@ -109,18 +109,28 @@ struct FrameHookLayer::MaskSession {
     XrSpace stage = XR_NULL_HANDLE;  // the layer's own
     detection::RigAnchor rig;
     bool centreLoaded = false;        // it came from rig-anchor.json
-    // Why there are no masks until a recenter: the saved centre or STAGE can't be used. Until rig is set.
+    // Why there are no masks until a recenter: the saved centre or STAGE can't be used, or
+    // the centre was lost. Until rig is set.
     const char* centreNeeded = nullptr;
     bool centreInGame = false;        // rig is held in the game's space, not in STAGE
     bool stageLost = false;           // STAGE exists, but wasn't located in the latest frame
     int64_t stageLostNs = 0;          // for how long, counted over frames with valid views
     XrTime latchedTime = 0;           // the display time of the latest latch
     LayerState reported;              // what the store last took for the launcher
+    char offReason[288] = {};         // for the launcher, once masking has fallen back
+    int64_t unmaskableNs = 0;         // for how long no frame could be masked, whatever the centre
+    const char* unmaskableReason = "";
+    XrTime endedTime = 0;             // the display time of the latest xrEndFrame
     bool saveCentre = false;          // a new one the store hasn't taken yet
     uint32_t recenterWaitLogged = 0;  // the request the log said is waiting for STAGE
     XrSpace centreSpace = XR_NULL_HANDLE;        // the game's space the next three are about
     bool gameSpaceKnown = false;                 // gameSpace has been looked up
     std::optional<GameSpace> gameSpace;          // empty: not a reference space the layer saw created
+    uint64_t spacesSeen = 0;                     // m_spaces' created count at that lookup
+    // A centre held in the game's space has to be carried over from the space before
+    // (carryFrom, empty: unknown). No masks until that is done.
+    bool carryPending = false;
+    std::optional<GameSpace> carryFrom;
     std::optional<detection::Pose> stageInGame;  // as last located
     uint64_t changesHandled = 0;                 // of m_spaces
     uint32_t spaceChanges = 0;                   // changes reached this session
@@ -222,11 +232,18 @@ struct FrameHookLayer::MaskSession {
         stageLostNs = 0;
         latchedTime = 0;
         reported = LayerState{};
+        offReason[0] = '\0';
+        unmaskableNs = 0;
+        unmaskableReason = "";
+        endedTime = 0;
         saveCentre = false;
         recenterWaitLogged = 0;
         centreSpace = XR_NULL_HANDLE;
         gameSpaceKnown = false;
         gameSpace.reset();
+        spacesSeen = 0;
+        carryPending = false;
+        carryFrom.reset();
         stageInGame.reset();
         changesHandled = 0;
         spaceChanges = 0;

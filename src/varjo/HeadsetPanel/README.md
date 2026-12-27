@@ -5,7 +5,8 @@ Owner: varjo-xr4-integration-dev. Milestone M5; SR-19, SR-11, SR-07, SR-08, IF-1
 FrameHook makes the calls, in `FrameHook/FrameHookSpaces.cpp` and in xrEndFrame (`FrameHookLayer.cpp`), in modes mask and passthrough. In mode off there is no panel.
 
 - **Lock.** One mutex is held through the downstream xrEndFrame. That hook only tries it; when it is busy (a session is starting or ending), the frame goes down without the panel.
-- **Refused frames.** The panel goes on top of whichever frame the layer submits, the masked one or the game's own. If the runtime refuses it, the same frame goes down without the panel, and only if that is refused too does the mask's own retry send the game's frame. So a refused panel doesn't turn masking off, and a refused mask doesn't turn the panel off.
+- **Thread.** The panel is only shown when the game calls xrEndFrame on the thread that releases the eye images (see below).
+- **Refused frames.** The panel goes on top of whichever frame the layer submits, the masked one or the game's own. If the runtime refuses it, the same frame goes down without the panel, and only if that is refused too does the mask's own retry send the game's frame. So a refused panel doesn't turn masking off, and a refused mask doesn't turn the panel off. One exception: a runtime that ends the frame it refuses answers the second try with `XR_ERROR_CALL_ORDER_INVALID`. The game then gets the first error, and the panel is off for the session, because the layer can't tell which of the two it was and every later frame could be lost.
 - **Setting.** `panelLookupIntervalNs` in `FrameHook/FrameHookSettings.cpp` (1 s): how often the layer looks for a launcher while there is none. It is a bootstrap value like the others there.
 
 ## The game's immediate context in xrEndFrame
@@ -16,7 +17,17 @@ FrameHook makes the calls, in `FrameHook/FrameHookSpaces.cpp` and in xrEndFrame 
 - For Vulkan, sections 12.24.2 and 12.25.3 (Concurrency) do list xrEndFrame, with xrBeginFrame, xrAcquireSwapchainImage and xrReleaseSwapchainImage, as calls in which the runtime may use the application's queue. D3D11 has no such list.
 - Section 10.4 (Frame Submission, xrEndFrame) only asks that access to the session by other xrBeginFrame and xrEndFrame calls is synchronized. It says nothing about the graphics context.
 
-D3D11 itself allows one thread at a time on an immediate context. So the copy is safe while no other thread uses the context, as when the game calls xrEndFrame on its render thread. A game that ends its frames on one thread while it renders on another could break that, and the layer can't see it. Check this in each game with the menu open (IT-18). The copy runs only in frames with a new picture, so nothing is drawn while the launcher isn't running.
+D3D11 itself allows one thread at a time on an immediate context. So the copy is safe while no other thread uses the context, as when the game calls xrEndFrame on its render thread. A game that ends its frames on one thread while it renders on another could break that.
+
+So the layer checks it. In modes mask and passthrough it notes which thread releases each swapchain image (`FrameHook/ReleaseWatch.h`), and compares that with the thread of xrEndFrame for the eye images in every frame. One line per session says what it found, and a second one follows if a later frame turns out to be on another thread:
+
+| Log line | Menu |
+| --- | --- |
+| `Headset menu thread check: same thread` | Shown |
+| `Headset menu thread check: other thread` | Off for the session |
+| `Headset menu thread check: unknown` | Shown. The layer saw no release of the eye images |
+
+The check takes the releasing thread as the one that draws. It can't see a game that also uses the immediate context on a third thread, so look at each game once with the menu open (IT-18). The copy runs only in frames with a new picture, so nothing is drawn while the launcher isn't running.
 
 | File | What | Used by |
 | --- | --- | --- |
@@ -43,7 +54,7 @@ The game's frame and the masks go on in every case. The log says why the panel i
 | `Headset menu hidden: ...` | The launcher was killed or crashed with the menu open, or its shared memory is refused (another version, a value out of range) | When a launcher publishes good values |
 | `Headset menu hidden until the launcher makes a new picture: ...` | The texture can't be used: gone, on another graphics adapter, or not the size or format announced | With the next texture |
 | `Headset menu left out: ...` | The game's frame already has as many layers as the runtime takes | When a frame has room |
-| `Headset menu off for this session: ...` | OpenXR or the graphics device failed, or the runtime refused the frame with the panel | With the game's next OpenXR session |
+| `Headset menu off for this session: ...` | OpenXR or the graphics device failed, the runtime refused the frame with the panel, or the game ends its frames on another thread than it draws on | With the game's next OpenXR session |
 
 No launcher at all is normal and isn't logged. Neither is a launcher that exits normally: it closes the menu first.
 

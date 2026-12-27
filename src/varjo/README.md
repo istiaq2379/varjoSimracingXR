@@ -123,7 +123,7 @@ In mode mask, `box_center_m`, `box_size_m` and `box_rotation_deg` follow `test-m
 
 Each of these turns masking off for the rest of the session: no D3D11 binding (D3D12 or Vulkan), `ALPHA_BLEND` not offered, no mask left to draw (every mask refused, see M4), the renderer failing to start (no D3D11.1, no `d3dcompiler_47.dll`, a D3D11 call failing), an eye swapchain the renderer can't draw into, a failed draw (device removed, say), a failed `xrReleaseSwapchainImage`, or the runtime refusing a masked frame. The cause is logged once and repeated in every mask summary line. The game always gets the downstream result.
 
-The runtime counts as refusing the mask only when the masked xrEndFrame fails with `XR_ERROR_VALIDATION_FAILURE`, `XR_ERROR_ENVIRONMENT_BLEND_MODE_UNSUPPORTED` or `XR_ERROR_LAYER_INVALID`. The layer then sends the game's own frame. Masking falls back only if that frame succeeds. If the game's frame fails too, the game gets that result and masking stays on. Any other error from the masked frame goes back to the game as it is, and masking stays on.
+The runtime counts as refusing the mask only when the masked xrEndFrame fails with `XR_ERROR_VALIDATION_FAILURE`, `XR_ERROR_ENVIRONMENT_BLEND_MODE_UNSUPPORTED` or `XR_ERROR_LAYER_INVALID`. The layer then sends the game's own frame. Masking falls back only if that frame succeeds, or if it fails with `XR_ERROR_CALL_ORDER_INVALID`: then the runtime had ended the frame it refused, so the game gets the first error and later frames go unmasked. If the game's frame fails in another way, the game gets that result and masking stays on. Any other error from the masked frame goes back to the game as it is, and masking stays on.
 
 Some frames simply can't be masked. These go down unchanged without ending masking, and the summary line names the reason (`unmasked because`; each reason's first time in a session is also logged):
 
@@ -226,19 +226,21 @@ SR-04, SR-11; UT-12, UT-15, IT-05. The recenter key sets the centre once. After 
 
 After a recenter it is `set`.
 
+When masking can't work, `centre` is `off`, because a recenter wouldn't help: once masking has turned itself off for the session, or when no frame could be masked for 3 s (`maskOffWaitNs`), for example because the game draws quad views. `reason` says which. It goes back to the real state with the first frame that can be masked again. Frames without valid head tracking don't count.
+
 **The files.** `%LOCALAPPDATA%\SimRacingXR\config\rig-anchor.json` holds the centre in STAGE. Only the layer writes it, after each recenter, on its own thread and in one step. A damaged file is refused with a log line and left as it is until the next recenter. `%LOCALAPPDATA%\SimRacingXR\layer-state.json` tells the launcher how it stands; it is written when it changes and at session end:
 
 ```
 {"version": 1, "session": "running", "centre": "needed", "reason": "The saved rig centre can't be read.", "process_id": 1234}
 ```
 
-`session` is `running` or `ended`; `reason` is empty unless `centre` is `needed`, and leaves out what to do: the launcher adds that, with the real key. A game that crashes leaves `running` behind, so check that `process_id` still runs. Only sessions with masking write it: not mode passthrough, nor a session where masking couldn't start.
+`version` is 1. `session` is `running` or `ended`. `centre` is `restored`, `set`, `needed`, `default` or `off`. `reason` is empty unless `centre` is `needed` or `off`, and leaves out what to do: the launcher adds that, with the real key. A game that crashes leaves `running` behind, so check that `process_id` still runs. Only mode mask writes it, not mode passthrough.
 
-**Without STAGE** the centre is held in the game's space. When the runtime reports a recentre and says how far the space moved (`XrEventDataReferenceSpaceChangePending`, `poseInPreviousSpace`; OpenXR 1.1, section 7.1), the centre is moved back by as much. When it doesn't say, the masks move along and the log asks for the recenter key. This centre isn't saved, because the game's space starts somewhere else each time.
+**Without STAGE** the centre is held in the game's space. When the runtime reports a recentre and says how far the space moved (`XrEventDataReferenceSpaceChangePending`, `poseInPreviousSpace`; OpenXR 1.1, section 7.1), the centre is moved back by as much. When the game goes on in another space of the same type, the centre is carried over with the two spaces' offsets. When the layer can't work out how far the space moved, there are no masks until the recenter key, and `centre` is `needed`. This centre isn't saved, because the game's space starts somewhere else each time.
 
 **Limits.**
 
-- If STAGE itself moves (a new room setup in Varjo Base), the masks move with it: press the recenter key once. The log shows it.
+- If STAGE itself moves (a new room setup in Varjo Base) and the runtime says how far, the centre is moved back by as much and saved. If it doesn't say, the masks may be off: the log says so, and the recenter key puts them right. A move while no game runs can't be seen.
 - While STAGE isn't located, a press of the recenter key waits. Once that has lasted 3 s, the press is taken in the game's space instead: the masks show, but this centre isn't saved and behaves as without STAGE (above), also when STAGE comes back. The next press with STAGE located is held in STAGE and saved again.
 - The 3 s count only frames with valid head tracking. During a total tracking loss nothing is masked and `layer-state.json` doesn't change.
 
@@ -250,6 +252,8 @@ Rig centre: held in STAGE, the saved one at -1.334, 0.200, 0.831 m yaw -125.0 de
 STAGE in the game's space: 0.134, -0.000, -2.232 m yaw -30.0 deg
 Reference space change: LOCAL (type 2), new origin in the old one -0.562, 0.100, -1.826 m yaw -80.0 deg | STAGE in the game's space: before ..., after ...
 STAGE jumped in the game's space without a reference space change event: before ..., after ...
+Rig centre: STAGE moved, new origin in the old one 0.400, 0.200, -1.000 m yaw 65.0 deg; the centre was moved back by as much and is saved
+Rig centre: STAGE moved, and how far isn't known; the centre may be off, press the recenter key
 ```
 
 ### Mask switches (the launcher's on/off switches)

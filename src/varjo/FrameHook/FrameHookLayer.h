@@ -62,7 +62,7 @@
 // because"). The mask lock is held through a draw, so xrLocateViews, xrEndFrame and the
 // summary only try it: a miss leaves that frame unmasked and counts a lock miss.
 // In modes passthrough (the default) and off none of these calls is hooked, except the
-// session calls in mode passthrough for the headset menu (below).
+// session calls and xrReleaseSwapchainImage in mode passthrough for the headset menu (below).
 //
 // Live box (M3): in mode mask the box's centre, size and rotation follow test-mask.cfg
 // while the game runs, so the launcher's sliders move the hole without a restart. A
@@ -147,6 +147,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -158,6 +159,7 @@
 #include "MaskSwitchWatcher.h"
 #include "MaskSwitches.h"
 #include "RecenterWatcher.h"
+#include "ReleaseWatch.h"
 #include "RigAnchorStore.h"
 #include "SpaceWatch.h"
 
@@ -188,7 +190,7 @@ public:
     XrResult destroyInstance(XrInstance instance);
 
     // The calls hooked in mode mask only (FrameHookMasking.cpp), but for the two session
-    // calls, which the headset menu needs in every mode.
+    // calls and xrReleaseSwapchainImage, which the headset menu needs in every mode.
     XrResult createSession(XrInstance instance, const XrSessionCreateInfo* createInfo, XrSession* session);
     XrResult destroySession(XrSession session);
     XrResult createSwapchain(XrSession session, const XrSwapchainCreateInfo* createInfo, XrSwapchain* swapchain);
@@ -343,16 +345,24 @@ private:
     XrSpace createOwnSpace(XrSession session, XrReferenceSpaceType type, XrResult& result);
     void destroyOwnSpace(XrSpace& space, bool sessionExists) noexcept;
     std::optional<detection::Pose> locate(XrSpace space, XrSpace base, XrTime time) const;
-    // The next seven: the caller holds the mask lock.
+    // Down to moveCentreWithStage and the two after it: the caller holds the mask lock.
     void startRigCentre(XrSession session, bool stageListed);
     void endRigCentre(bool sessionExists);
-    LayerState centreState() const;  // what the launcher should read now, STAGE's wait included
+    LayerState centreState() const;       // what the launcher should read now, the waits included
+    void reportCentre(bool onFramePath);  // to the launcher, when it differs from the last report
+    // A frame has ended: whether it could have been masked, for the launcher's "off".
+    void noteFrameForLauncher(XrTime displayTime, bool masked, uint32_t reasons);
+    void followGameSpace();             // the game may draw in another space than in the frame before
+    void loseCentre(const char* line);  // it can't be placed any more: no masks until a recenter
     void latchRigCentre();  // once per frame, before the first draw: where the masks are
     void moveCentreBack(const SpaceChange& change);
+    void moveCentreWithStage(const SpaceChange& change);
     void noteStage(const std::optional<detection::Pose>& stage, bool announced);
     bool writeStageNote(const StageNote& note, bool onFramePath);  // false: the log was busy
     void startPanelSession(XrInstance instance, const XrSessionCreateInfo& createInfo, XrSession session);
     void endPanelSession(bool sessionExists);
+    // Whether the panel may use the game's immediate context on this thread (ReleaseWatch.h).
+    bool panelThreadAllowed(const XrFrameEndInfo& frame);
     // xrEndFrame, holding m_panelMutex: frame itself, or a copy with the menu.
     const XrFrameEndInfo* addPanel(const XrFrameEndInfo& frame, XrSession session, int64_t nowNs);
 
@@ -475,7 +485,8 @@ private:
     std::atomic<PFN_xrDestroySpace> m_nextDestroySpace{nullptr};
     std::atomic<PFN_xrLocateSpace> m_nextLocateSpace{nullptr};
     std::atomic<PFN_xrGetSystemProperties> m_nextGetSystemProperties{nullptr};
-    SpaceWatch m_spaces;  // what the game's calls said; has its own lock
+    SpaceWatch m_spaces;      // what the game's calls said; has its own lock
+    ReleaseWatch m_releases;  // the same; written while m_panelHooks
 
     LayerLog m_log;
 
@@ -490,6 +501,10 @@ private:
     std::atomic<XrSession> m_panelSession{XR_NULL_HANDLE};  // written under the lock; the session with the menu
     XrSpace m_panelView = XR_NULL_HANDLE;                   // the layer's own VIEW space in it
     uint64_t m_panelChangesHandled = 0;                     // of m_spaces
+    enum class PanelThread { Unchecked, Same, Unknown, Other };
+    PanelThread m_panelThread = PanelThread::Unchecked;  // this session, as last checked
+    bool m_panelThreadLogged = false;
+    std::thread::id m_panelThreadId;  // the thread the last check allowed
     bool m_panelLogWaits = false;                           // off the frame path: its log lines may wait
     std::unique_ptr<panel::HeadsetPanel> m_panel;           // made with the first instance that has it, then kept
 };

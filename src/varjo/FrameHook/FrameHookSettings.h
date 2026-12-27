@@ -86,6 +86,9 @@ struct FrameHookSettings {
     // How long the runtime may leave a STAGE space unlocated before the launcher is told
     // that the centre is needed, and a recenter request is taken in the game's space instead.
     int64_t stageWaitNs = 0;
+    // How long no frame may be maskable (quad views, say) before the launcher is told that
+    // masking is off. 0: only when masking falls back for the session.
+    int64_t maskOffWaitNs = 0;
     // true: a thread writes each new centre. false: no thread; a test calls
     // FrameHookLayer::pollRigAnchor().
     bool rigAnchorThread = true;

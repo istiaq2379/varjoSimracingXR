@@ -57,11 +57,14 @@ struct LayerState {
         Restored,  // the saved centre is in use
         Set,       // the recenter key set it in this session
         Needed,    // the saved centre or STAGE can't be used now: no masks; reason says why
+        Off,       // no frame can be masked, so a recenter wouldn't help; reason says why
         Default,   // none was ever saved, but STAGE is there: the masks are where box_anchor says
     };
     bool running = false;  // false: the session has ended
     Centre centre = Centre::Default;
-    const char* reason = "";  // a literal: plain text for the driver, no quotes or backslashes; Needed only
+    // Plain text for the driver; Needed and Off only. It must live until the state is written:
+    // a literal, or a buffer that isn't changed before the poll() at the session's end.
+    const char* reason = "";
 };
 const char* toString(LayerState::Centre centre);
 

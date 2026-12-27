@@ -14,7 +14,11 @@
 //   The file is damaged, or there is no STAGE (then no centre can be kept, file or not): no
 //     masks until the recenter key. A guessed place would cut the wrong part of the picture.
 //   There is STAGE but no file (never set up): the masks sit where box_anchor says, as before M5.
-// The launcher reads which it was in layer-state.json (LayerState).
+// The launcher reads which it was in layer-state.json (LayerState), and also when masking
+// can't work at all, so that it doesn't ask for a recenter that wouldn't help.
+//
+// When STAGE itself moves and the runtime says how far, the centre moves back in it by as
+// much (moveCentreWithStage) and is saved again.
 //
 // Without STAGE, or when the recenter key is pressed after STAGE hasn't been located for
 // stageWaitNs, the centre is held in the game's space until the next recenter, and moves back by what the runtime
@@ -50,6 +54,7 @@ constexpr int64_t kMaxLostStepNs = 100000000;
 // For the driver (LayerState::reason). The launcher adds what to do, with the real key.
 constexpr const char* kFileUnusable = "The saved rig centre can't be read.";
 constexpr const char* kNoStage = "The headset doesn't offer a fixed room position, so the rig centre can't be kept between games.";
+constexpr const char* kCentreLost = "The game's view was moved and the headset didn't say how far, so the rig centre is lost.";
 constexpr const char* kStageNotLocated = "The headset doesn't know where the room is, so the rig centre can't be placed.";
 
 template <typename Pfn>
@@ -76,6 +81,15 @@ const char* spaceTypeName(XrReferenceSpaceType type)
     default:
         return nullptr;
     }
+}
+
+bool sameSpace(const GameSpace& a, const GameSpace& b)
+{
+    const detection::Pose& p = a.poseInReferenceSpace;
+    const detection::Pose& q = b.poseInReferenceSpace;
+    return a.type == b.type && p.position.x == q.position.x && p.position.y == q.position.y && p.position.z == q.position.z &&
+           p.orientation.x == q.orientation.x && p.orientation.y == q.orientation.y && p.orientation.z == q.orientation.z &&
+           p.orientation.w == q.orientation.w;
 }
 
 struct PoseText {
@@ -153,6 +167,10 @@ void FrameHookLayer::configureSpaces(PFN_xrGetInstanceProcAddr next, XrInstance 
         if (!mask && !panel) {
             return;
         }
+        if (!mask) {
+            // Passed on at once; only the thread is noted. Missing: the thread check says unknown.
+            m_nextReleaseSwapchainImage.store(resolveSpaces<PFN_xrReleaseSwapchainImage>(next, instance, "xrReleaseSwapchainImage"));
+        }
         m_nextPollEvent.store(resolveSpaces<PFN_xrPollEvent>(next, instance, "xrPollEvent"));
         m_nextCreateReferenceSpace.store(resolveSpaces<PFN_xrCreateReferenceSpace>(next, instance, "xrCreateReferenceSpace"));
         m_nextEnumerateReferenceSpaces.store(resolveSpaces<PFN_xrEnumerateReferenceSpaces>(next, instance, "xrEnumerateReferenceSpaces"));
@@ -168,7 +186,7 @@ void FrameHookLayer::configureSpaces(PFN_xrGetInstanceProcAddr next, XrInstance 
             m_panelXr.waitSwapchainImage = resolveSpaces<PFN_xrWaitSwapchainImage>(next, instance, "xrWaitSwapchainImage");
             m_panelXr.releaseSwapchainImage = resolveSpaces<PFN_xrReleaseSwapchainImage>(next, instance, "xrReleaseSwapchainImage");
             m_panelHooks.store(true, std::memory_order_release);
-            m_log.writeOutsideFrame("Headset menu on: xrCreateSession, xrDestroySession and xrPollEvent are hooked too; the launcher is looked for every %.1f s",
+            m_log.writeOutsideFrame("Headset menu on: the session calls, xrReleaseSwapchainImage and xrPollEvent are hooked too; the launcher is looked for every %.1f s",
                 static_cast<double>(m_settings.panelLookupIntervalNs) / 1.0e9);
         }
         if (mask) {
@@ -422,10 +440,6 @@ void FrameHookLayer::startRigCentre(XrSession session, bool stageListed)
     if (m.centreNeeded != nullptr) {
         m_log.writeOutsideFrame("No masks until the recenter key is pressed: %s", m.centreNeeded);
     }
-    m.reported = centreState();
-    if (m_rigAnchorStore) {
-        m_rigAnchorStore->report(m.reported);
-    }
 }
 
 LayerState FrameHookLayer::centreState() const
@@ -433,7 +447,13 @@ LayerState FrameHookLayer::centreState() const
     const MaskSession& m = *m_mask;
     LayerState state;
     state.running = true;
-    if (!m.rig.isSet()) {
+    if (m.state == MaskState::FellBack) {
+        state.centre = LayerState::Centre::Off;
+        state.reason = m.offReason;
+    } else if (m_settings.maskOffWaitNs > 0 && m.unmaskableNs >= m_settings.maskOffWaitNs) {
+        state.centre = LayerState::Centre::Off;
+        state.reason = m.unmaskableReason;
+    } else if (!m.rig.isSet()) {
         state.centre = m.centreNeeded != nullptr ? LayerState::Centre::Needed : LayerState::Centre::Default;
         state.reason = m.centreNeeded != nullptr ? m.centreNeeded : "";
     } else if (m.stageLost && !m.anchorReady && m.stageLostNs >= m_settings.stageWaitNs) {
@@ -443,6 +463,55 @@ LayerState FrameHookLayer::centreState() const
         state.centre = m.recenters > 0 ? LayerState::Centre::Set : LayerState::Centre::Restored;
     }
     return state;
+}
+
+void FrameHookLayer::reportCentre(bool onFramePath)
+{
+    MaskSession& m = *m_mask;
+    const LayerState state = centreState();
+    // Reasons are literals or m.offReason, so the pointers tell them apart.
+    if (!m_rigAnchorStore || (m.reported.running && state.centre == m.reported.centre && state.reason == m.reported.reason)) {
+        return;
+    }
+    if (!onFramePath) {
+        m_rigAnchorStore->report(state);
+    } else if (!m_rigAnchorStore->tryReport(state)) {
+        return;  // next frame
+    } else if (state.centre == LayerState::Centre::Needed || (state.centre == LayerState::Centre::Off && m.state != MaskState::FellBack)) {
+        m_log.write("No masks for now: %s", state.reason);  // a fallback has its own line
+    } else if (m.reported.centre == LayerState::Centre::Off) {
+        m_log.write("Frames can be masked again");
+    }
+    m.reported = state;
+}
+
+void FrameHookLayer::noteFrameForLauncher(XrTime displayTime, bool masked, uint32_t reasons)
+{
+    MaskSession& m = *m_mask;
+    // Got as far as the centre or the mesh: with those, this frame would have its masks.
+    constexpr uint32_t kMaskable = UnmaskedReason::RigNotLocated | UnmaskedReason::CentreNeeded | UnmaskedReason::NoMasks;
+    // Says nothing about the game: tracking is lost, or the layer was busy.
+    constexpr uint32_t kNoAnswer = UnmaskedReason::ViewsInvalid | UnmaskedReason::LockBusy;
+    if (masked || (reasons & kMaskable) != 0) {
+        m.unmaskableNs = 0;
+    } else if ((reasons & kNoAnswer) == 0) {
+        if (m.endedTime != 0) {  // the first frame has none to count from
+            m.unmaskableNs += std::clamp<int64_t>(displayTime - m.endedTime, 0, kMaxLostStepNs);
+        }
+        if (m.reported.centre != LayerState::Centre::Off) {  // then fixed, so mixed causes don't rewrite the file every frame
+            if ((reasons & (UnmaskedReason::ViewCount | UnmaskedReason::LocateNotStereo)) != 0) {
+                m.unmaskableReason = "Masking is off in this game: it draws more than one picture per eye (quad views or foveated rendering).";
+            } else if ((reasons & UnmaskedReason::NoProjectionLayer) != 0) {
+                m.unmaskableReason = "Masking is off for now: the game shows no 3D view.";
+            } else if ((reasons & UnmaskedReason::TooManyLayers) != 0) {
+                m.unmaskableReason = "Masking is off in this game: it shows too many layers at once.";
+            } else {
+                m.unmaskableReason = "Masking is off in this game: its eye pictures can't be masked.";
+            }
+        }
+    }
+    m.endedTime = displayTime;
+    reportCentre(true);
 }
 
 void FrameHookLayer::endRigCentre(bool sessionExists)
@@ -492,24 +561,93 @@ void FrameHookLayer::moveCentreBack(const SpaceChange& change)
             return;
         }
     }
-    m_log.write("Reference space change: %s moved, and how far isn't known; the masks moved with it, so press the recenter key", name);
+    loseCentre("Rig centre lost: the game's space moved, and how far isn't known; no masks until the recenter key");
+}
+
+// STAGE itself moved (a new room setup, say): the same rule for a centre held in it. The
+// layer's own STAGE has no offset, so the centre goes from A to inverse(P) * A.
+void FrameHookLayer::moveCentreWithStage(const SpaceChange& change)
+{
+    MaskSession& m = *m_mask;
+    if (!m.rig.isSet() || change.type != XR_REFERENCE_SPACE_TYPE_STAGE) {
+        return;
+    }
+    detection::Pose moved = change.poseInPreviousSpace;
+    if (change.poseValid && detection::normalized(moved.orientation, moved.orientation) &&
+        m.rig.set(detection::compose(detection::inverse(moved), *m.rig.anchor()))) {
+        m.saveCentre = true;
+        m_log.write("Rig centre: STAGE moved, new origin in the old one %s; the centre was moved back by as much and is saved", describe(moved).text);
+        return;
+    }
+    m_log.write("Rig centre: STAGE moved, and how far isn't known; the centre may be off, press the recenter key");
+}
+
+void FrameHookLayer::loseCentre(const char* line)
+{
+    MaskSession& m = *m_mask;
+    m.rig = detection::RigAnchor{};
+    m.saveCentre = false;
+    m.centreNeeded = kCentreLost;
+    m_log.write("%s", line);
+}
+
+// What the game draws in, looked up again when it uses another handle, or when it created a
+// space since: the runtime may give a new space the handle of one the game destroyed.
+void FrameHookLayer::followGameSpace()
+{
+    MaskSession& m = *m_mask;
+    const uint64_t created = m_spaces.createdCount();
+    bool moved = m.viewSpace != m.centreSpace;
+    std::optional<GameSpace> now;
+    bool known = false;
+    if (moved || !m.gameSpaceKnown || created != m.spacesSeen) {
+        known = m_spaces.tryDescribe(m.viewSpace, now);
+    }
+    if (known && !moved && m.gameSpaceKnown) {
+        moved = now && (!m.gameSpace || !sameSpace(*now, *m.gameSpace));  // the same handle, another space
+        if (!moved) {
+            now = m.gameSpace;  // SpaceWatch may have forgotten it since
+        }
+    }
+    if (moved) {
+        if (m.centreInGame && m.rig.isSet() && !m.carryPending) {
+            m.carryPending = true;
+            m.carryFrom = m.gameSpaceKnown ? m.gameSpace : std::nullopt;
+        }
+        m.centreSpace = m.viewSpace;
+        m.gameSpaceKnown = false;
+        m.gameSpace.reset();
+        m.stageInGame.reset();
+        m.rig.forgetHeldPose();  // a pose held in the old space is wrong here
+    }
+    if (known) {
+        m.gameSpaceKnown = true;
+        m.gameSpace = now;
+        m.spacesSeen = created;
+    }
+    if (!m.carryPending || !m.gameSpaceKnown) {
+        return;
+    }
+    // Two spaces of one type differ only by the game's offsets: a point in the reference
+    // space = O * the point in the game's space, for the old O and for the new.
+    m.carryPending = false;
+    if (m.carryFrom && m.gameSpace && m.carryFrom->type == m.gameSpace->type) {
+        detection::Pose from = m.carryFrom->poseInReferenceSpace;
+        detection::Pose to = m.gameSpace->poseInReferenceSpace;
+        if (detection::normalized(from.orientation, from.orientation) && detection::normalized(to.orientation, to.orientation) &&
+            m.rig.set(detection::compose(detection::inverse(to), detection::compose(from, *m.rig.anchor())))) {
+            m_log.write("Rig centre: the game draws in another space of the same type; the centre was carried over");
+            return;
+        }
+    }
+    loseCentre("Rig centre lost: the game draws in another space, and how the two lie isn't known; no masks until the recenter key");
 }
 
 void FrameHookLayer::latchRigCentre()
 {
     MaskSession& m = *m_mask;
     const bool inStage = m.stage != XR_NULL_HANDLE;
-    if (m.viewSpace != m.centreSpace) {
-        // The first frame, or the game draws in another space than before (its own recenter
-        // may do that): a pose held in the old one is wrong here.
-        m.centreSpace = m.viewSpace;
-        m.gameSpaceKnown = false;
-        m.stageInGame.reset();
-        m.rig.forgetHeldPose();
-    }
-    if (!m.gameSpaceKnown) {
-        m.gameSpaceKnown = m_spaces.tryDescribe(m.viewSpace, m.gameSpace);
-    }
+    followGameSpace();
 
     // Recentres this frame's display time has reached. xrLocateSpace respects them from
     // their change time on, so the held pose goes at the same frame.
@@ -523,6 +661,8 @@ void FrameHookLayer::latchRigCentre()
         }
         if (m.centreInGame) {
             moveCentreBack(due[i]);
+        } else {
+            moveCentreWithStage(due[i]);
         }
     }
 
@@ -532,7 +672,7 @@ void FrameHookLayer::latchRigCentre()
         if (stage) {
             m.stageLostNs = 0;
         } else if (m.stageLost) {
-            m.stageLostNs += std::clamp<int64_t>(m.viewsTime - m.latchedTime, 0, kMaxLostStepNs);
+            m.stageLostNs += std::clamp<int64_t>(m.viewsTime - std::max(m.latchedTime, m.endedTime), 0, kMaxLostStepNs);
         }
         m.stageLost = !stage.has_value();
         m.latchedTime = m.viewsTime;
@@ -551,6 +691,7 @@ void FrameHookLayer::latchRigCentre()
             m.recenterHandled = requests;
             ++m.recenters;
             m.centreInGame = inGame;
+            m.carryPending = false;  // the new one is in the space of now
             m.saveCentre = !inGame;  // an earlier one still waiting is replaced either way
             recentered = true;
         } else if (m.recenterWaitLogged != requests &&
@@ -560,7 +701,9 @@ void FrameHookLayer::latchRigCentre()
         }
     }
 
-    if (m.rig.isSet()) {
+    if (m.carryPending) {
+        m.anchorReady = false;  // the space couldn't be looked up in this frame
+    } else if (m.rig.isSet()) {
         const std::optional<detection::Pose> pose = m.rig.rigPoseInGame(m.centreInGame ? detection::identityPose() : stage);
         m.anchorReady = pose.has_value();
         if (pose) {
@@ -569,13 +712,6 @@ void FrameHookLayer::latchRigCentre()
         }
     } else {
         m.anchorReady = m.anchorSet && m.centreNeeded == nullptr;  // box_anchor's place
-    }
-    const LayerState state = centreState();
-    if (m_rigAnchorStore && (state.centre != m.reported.centre || state.reason != m.reported.reason) && m_rigAnchorStore->tryReport(state)) {
-        if (state.centre == LayerState::Centre::Needed) {
-            m_log.write("No masks for now: %s", state.reason);
-        }
-        m.reported = state;
     }
     if (recentered) {
         m_log.write("Masks recentered on the driver: position %s in the game's space%s", describe(m.anchor).text, !m.centreInGame ? ", held in STAGE"
@@ -664,6 +800,9 @@ void FrameHookLayer::startPanelSession(XrInstance instance, const XrSessionCreat
     if (properties != nullptr && XR_SUCCEEDED(properties(instance, createInfo.systemId, &system))) {
         desc.maxLayerCount = system.graphicsProperties.maxLayerCount;
     }
+    m_panelThread = PanelThread::Unchecked;
+    m_panelThreadLogged = false;
+    m_panelThreadId = std::thread::id{};
     m_panelChangesHandled = m_spaces.changeCount();  // earlier ones are not this session's
     m_panelLogWaits = true;
     const bool on = m_panel->startSession(desc);
@@ -693,11 +832,57 @@ void FrameHookLayer::endPanelSession(bool sessionExists)
         static_cast<unsigned long long>(stats.waitingFrames));
 }
 
+bool FrameHookLayer::panelThreadAllowed(const XrFrameEndInfo& frame)
+{
+    if (m_panelThread == PanelThread::Other) {
+        return false;
+    }
+    const std::thread::id here = std::this_thread::get_id();
+    const XrCompositionLayerProjection* projection = nullptr;
+    for (uint32_t i = 0; frame.layers != nullptr && i < frame.layerCount && projection == nullptr; ++i) {
+        if (frame.layers[i] != nullptr && frame.layers[i]->type == XR_TYPE_COMPOSITION_LAYER_PROJECTION) {
+            projection = reinterpret_cast<const XrCompositionLayerProjection*>(frame.layers[i]);
+        }
+    }
+    if (projection == nullptr || projection->views == nullptr || projection->viewCount == 0) {
+        return here == m_panelThreadId;  // no eye images to go by: as in the last frame that had them
+    }
+    PanelThread found = PanelThread::Same;
+    for (uint32_t v = 0; v < projection->viewCount && found != PanelThread::Other; ++v) {
+        std::optional<std::thread::id> released;
+        if (!m_releases.tryFind(projection->views[v].subImage.swapchain, released)) {
+            return false;  // busy: this frame goes without the panel
+        }
+        if (!released) {
+            found = PanelThread::Unknown;
+        } else if (*released != here) {
+            found = PanelThread::Other;
+        }
+    }
+    if (found == PanelThread::Other) {
+        m_panel->turnOff("the game ends its frames on another thread than it draws on");
+        m_panelThreadLogged = false;  // logged even when an earlier frame was fine
+    }
+    m_panelThread = found;
+    m_panelThreadId = here;
+    return found != PanelThread::Other;
+}
+
 const XrFrameEndInfo* FrameHookLayer::addPanel(const XrFrameEndInfo& frame, XrSession session, int64_t nowNs)
 {
     SpaceChange due[SpaceWatch::kChanges];
     if (m_spaces.takeDue(m_panelChangesHandled, session, frame.displayTime, due) > 0) {
         m_panel->spaceJumped();
+    }
+    const bool allowed = panelThreadAllowed(frame);
+    if (!m_panelThreadLogged && m_panelThread != PanelThread::Unchecked) {
+        const char* line = m_panelThread == PanelThread::Same    ? "Headset menu thread check: same thread"
+                           : m_panelThread == PanelThread::Other ? "Headset menu thread check: other thread"
+                                                                 : "Headset menu thread check: unknown";
+        m_panelThreadLogged = m_log.write("%s", line);  // IT-18 reads it
+    }
+    if (!allowed) {
+        return &frame;
     }
     const XrSpace space = panel::panelSpaceOf(frame);
     std::optional<detection::Pose> head;

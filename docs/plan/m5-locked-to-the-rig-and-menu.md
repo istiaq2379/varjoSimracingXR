@@ -16,19 +16,37 @@ Base: the plan and the parts that stand alone start from main. The hook-up needs
 1. At session start the layer creates its own STAGE reference space, when the runtime lists STAGE.
 2. On a recenter request the anchor becomes the level head pose (position, and yaw only), as in `m3-recenter`, stored as a pose **in stage space**.
 3. Each frame the layer locates STAGE in the space the game draws in. Rig pose in the game's space = stage in game space x anchor in stage space. A recentre changes the first factor by the opposite of what it does to the game's space, so the masks stay where they are.
-4. The anchor is saved after each recenter, off the frame path, and read at session start. It has its own file, `rig-anchor.json`, written only by the layer. `calibration.json` stays with the bench, so neither has to keep the other's sections when it saves.
-5. A recenter needs STAGE located in the same frame as the head pose. If it isn't, the request waits for the next frame that has both. When the runtime reports a recentre, the layer drops the held pose at the change time (`forgetHeldPose`).
+4. The anchor is saved after each recenter while it is held in STAGE, off the frame path, and read at session start. It has its own file, `rig-anchor.json`, written only by the layer. `calibration.json` stays with the bench, so neither has to keep the other's sections when it saves.
+5. A recenter needs STAGE located in the same frame as the head pose. If it isn't, the request waits for the next frame that has both. After 3 s without STAGE the request is taken in the game's space instead, and that centre isn't saved; the next recenter with STAGE goes back to STAGE. When the runtime reports a recentre, the layer drops the held pose at the change time (`forgetHeldPose`).
+6. When the runtime reports that STAGE itself moved, and how far, the anchor moves back by as much at the change time and is saved again. If it doesn't say how far, the anchor stays and the log says it may be off.
 
-The OpenXR spec allows a system recentre to move LOCAL. STAGE changes only when its own origin or bounds are redefined.
+### What a game start does
+
+After one setup nothing has to be pressed.
+
+| What there is | Masks | The launcher |
+| --- | --- | --- |
+| A saved centre and STAGE | At the saved centre, as soon as STAGE is located, and nowhere else before | Says it is restored |
+| A saved centre, but STAGE isn't located for 3 s | None until it is, or until the recenter key | Asks for a recenter |
+| A damaged file, or no STAGE at all | None until the recenter key | Asks for a recenter |
+| STAGE, and no saved centre yet | At the start position, as in M4 | Says that none is saved yet |
+| Masking can't work in this game | None | Says so, and doesn't ask for a recenter |
+
+The layer writes this to `layer-state.json` (IF-08).
+
+The OpenXR spec allows a system recentre to move LOCAL. STAGE changes only when its own origin or bounds are redefined, and that comes with an event too.
 
 ### Not proven yet
 
 Varjo's documentation doesn't say whether the XR-4 runtime offers STAGE, or what a Varjo recentre does to it. The first rig run settles it (IT-05): the layer logs the reference spaces it finds, and the pose of STAGE in the game's space before and after a recentre.
 
-If STAGE is missing or moves with the recentre:
+If STAGE is missing:
 
-- The anchor is held in the game's space. The runtime's reference space change event carries the offset when `poseValid` is true, and the layer can apply it.
-- A saved centre can't be used, since LOCAL starts at the headset's position when the game starts (Varjo Base 4.13 and later). The log says so and the person presses the key once per session.
+- The anchor is held in the game's space. The runtime's reference space change event carries the offset when `poseValid` is true, and the layer applies it. When the offset isn't known, or the game goes on in a space the layer can't relate to the one before, there are no masks until the recenter key.
+- A centre can't be kept, since LOCAL starts at the headset's position when the game starts (Varjo Base 4.13 and later). There are no masks until the person presses the key, once per session, and the launcher asks for it.
+
+If STAGE moves with a Varjo recentre, the event for STAGE decides: with an offset the layer corrects the centre by itself. Without an event the masks move along, and the log shows the jump.
+
 - Persisted spatial anchors (Varjo Base 4.16 and later) are the next thing to try.
 
 ### Steps
@@ -55,10 +73,10 @@ No interface code and no keyboard code runs inside the game. If the launcher clo
 Rules for the layer:
 
 - It never waits. The shared texture is taken with a zero timeout; if it is busy, the last picture stays for a frame.
-- The copy runs on the game's render thread, because D3D11's immediate context isn't thread-safe.
+- The copy runs inside xrEndFrame on the game's immediate context, which isn't thread-safe. The layer compares the thread with the one that releases the eye images; if they differ, there is no panel in that session, and the log says so.
 - It adds the quad only when the runtime's layer limit has room for it.
-- If the runtime refuses the frame, the layer sends the frame again without the panel and leaves the panel off for the session. Masking must not be blamed for a panel error.
-- The panel also works while masking is off, so the menu can be used to turn it on.
+- If the runtime refuses the frame, the layer sends the frame again without the panel. If that goes through, or the runtime had already ended the refused frame, the panel is off for the session. Masking must not be blamed for a panel error.
+- The panel also works in passthrough mode and with every mask off, so the menu can switch masks on.
 
 **Where it appears:** in front of the driver at the moment it opens, level and a little below eye height, and it stays there until it closes. Distance, height and size are settings.
 
@@ -72,6 +90,8 @@ Rules for the layer:
 | Enter | Press the button on that line | Only while the menu is open |
 
 Outside iRacing every key types as usual: the launcher registers them only while iRacing's window is in front, and gives them back when it isn't. The key is `headsetMenu.hotkey` in `launcher.json`, like the recenter key. A key without Ctrl, Alt or Win is refused today, so this section alone allows one.
+
+The menu also opens by itself, on the Recenter line, when the layer says a centre is needed: once per game process, and only while that game is in front. It closes when the centre is there or masking turns out to be off, unless the person closed and opened it meanwhile.
 
 Mouse and wheel buttons are not in the first version. Wheel buttons come with M8c.
 

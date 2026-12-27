@@ -171,6 +171,16 @@ void HeadsetPanel::drop(const char* cause) noexcept
     endSession(true);
 }
 
+void HeadsetPanel::turnOff(const char* cause) noexcept
+{
+    if (!m_stats.on) {
+        return;
+    }
+    log("Headset menu off for this session: %s", cause);
+    hide();
+    m_stats.on = false;
+}
+
 void HeadsetPanel::frameRefused(XrResult result) noexcept
 {
     PanelError cause;
@@ -332,9 +342,12 @@ XrResult submitWithPanel(PFN_xrEndFrame next, XrSession session, const XrFrameEn
     if (!canBeThePanel(first)) {
         return first;
     }
-    const XrResult second = next(session, &frame);  // a failed xrEndFrame ends no frame
-    if (XR_SUCCEEDED(second)) {
+    const XrResult second = next(session, &frame);  // a failed xrEndFrame should end no frame
+    if (XR_SUCCEEDED(second) || second == XR_ERROR_CALL_ORDER_INVALID) {
         panel.frameRefused(first);
+    }
+    if (second == XR_ERROR_CALL_ORDER_INVALID) {
+        return first;  // this runtime did end it
     }
     return second;
 }

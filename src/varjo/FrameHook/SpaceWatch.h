@@ -51,10 +51,12 @@ public:
         for (Created& c : m_created) {
             if (c.space == space) {  // a handle value the runtime uses again
                 c.info = info;
+                m_createdCount.fetch_add(1, std::memory_order_release);
                 return;
             }
         }
         m_created[m_nextCreated++ % kSpaces] = Created{space, info};
+        m_createdCount.fetch_add(1, std::memory_order_release);
     }
 
     void noteChange(const SpaceChange& change)
@@ -67,6 +69,9 @@ public:
 
     // Changes announced so far. A new reader starts here.
     uint64_t changeCount() const noexcept { return m_changeCount.load(std::memory_order_acquire); }
+
+    // Spaces created so far. When it went up, a handle may mean another space than before.
+    uint64_t createdCount() const noexcept { return m_createdCount.load(std::memory_order_acquire); }
 
     // False: busy, ask again. True with info empty: the game never created this space as a
     // reference space.
@@ -125,5 +130,6 @@ private:
     std::atomic<uint64_t> m_changeCount{0};
     Created m_created[kSpaces];
     uint32_t m_nextCreated = 0;
+    std::atomic<uint64_t> m_createdCount{0};
 };
 }  // namespace srxr

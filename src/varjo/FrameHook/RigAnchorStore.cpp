@@ -160,17 +160,37 @@ const char* toString(LayerState::Centre centre)
         return "set";
     case LayerState::Centre::Needed:
         return "needed";
+    case LayerState::Centre::Off:
+        return "off";
     case LayerState::Centre::Default:
         break;
     }
     return "default";
 }
 
+namespace
+{
+// For a JSON string: a cause may quote a driver's text.
+std::string escaped(const char* text)
+{
+    std::string out;
+    for (; *text != '\0'; ++text) {
+        if (*text == '"' || *text == '\\') {
+            out += '\\';
+            out += *text;
+        } else {
+            out += static_cast<unsigned char>(*text) < 0x20 ? ' ' : *text;
+        }
+    }
+    return out;
+}
+}  // namespace
+
 std::string layerStateText(const LayerState& state, uint32_t processId)
 {
-    const bool needed = state.centre == LayerState::Centre::Needed;
+    const bool explain = state.centre == LayerState::Centre::Needed || state.centre == LayerState::Centre::Off;
     return std::string("{\"version\": 1, \"session\": \"") + (state.running ? "running" : "ended") + "\", \"centre\": \"" + toString(state.centre) +
-           "\", \"reason\": \"" + (needed ? state.reason : "") + "\", \"process_id\": " + std::to_string(processId) + "}\n";
+           "\", \"reason\": \"" + (explain ? escaped(state.reason) : "") + "\", \"process_id\": " + std::to_string(processId) + "}\n";
 }
 
 LayerStateFile systemLayerStateFile()
