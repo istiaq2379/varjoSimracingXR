@@ -1,5 +1,7 @@
 # HeadsetMenu: the headset menu without Windows or Dear ImGui, src/frontend's
-# srxr_menu_logic (MenuHotkey.h, MenuModel.h; SR-14, SR-19). UT-39.
+# srxr_menu_logic (LayerState.h, MenuHotkey.h, MenuModel.h, MenuPublisher.h, MenuSession.h;
+# SR-14, SR-19). UT-39. LayerStateTest reads what the layer writes, so the layer's
+# RigAnchorStore.cpp (plain C++17) is compiled in, as Recenter.cmake does.
 #
 # srxr_menu_logic is added by src/frontend, which LauncherLogic.cmake adds, so that file
 # must be included first. The tests read the shipped config/launcher.json and
@@ -9,9 +11,15 @@ if(NOT TARGET srxr_menu_logic)
 endif()
 
 add_executable(ut_frontend_headsetmenu
+    "${CMAKE_CURRENT_LIST_DIR}/LayerStateTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/MenuHotkeyTest.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/MenuModelTest.cpp")
-target_link_libraries(ut_frontend_headsetmenu PRIVATE srxr_menu_logic GTest::gtest_main)
+    "${CMAKE_CURRENT_LIST_DIR}/MenuModelTest.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/MenuPublisherTest.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/MenuSessionTest.cpp"
+    "${SRXR_REPO_ROOT}/src/varjo/FrameHook/ConfigFile.cpp"
+    "${SRXR_REPO_ROOT}/src/varjo/FrameHook/RigAnchorStore.cpp")
+target_include_directories(ut_frontend_headsetmenu PRIVATE "${SRXR_REPO_ROOT}/src/varjo/FrameHook")
+target_link_libraries(ut_frontend_headsetmenu PRIVATE srxr_menu_logic srxr_detection GTest::gtest_main)
 target_compile_definitions(ut_frontend_headsetmenu PRIVATE SRXR_UT39_REPO_ROOT="${SRXR_REPO_ROOT}")
 srxr_unit_test_warnings(ut_frontend_headsetmenu)
 

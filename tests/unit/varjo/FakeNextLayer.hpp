@@ -13,11 +13,15 @@
 // D3D11 runtime would answer them. Swapchain images are XrSwapchainImageD3D11KHR-shaped
 // (FakeSwapchainImageD3D11 below, so no D3D headers are needed) with made-up texture
 // pointers; nothing is ever dereferenced.
+//
+// M5 (UT-15): the reference spaces the layer makes for itself (STAGE, and VIEW for the
+// headset menu), where they are, the runtime's events, and the system's layer limit.
 
 #include <openxr/openxr.h>
 #include <openxr/openxr_loader_negotiation.h>
 
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -43,6 +47,10 @@ constexpr uint64_t kFakeSwapchainBase = 0x6000;
 constexpr uint64_t kFakeSessionHandle = 0x5001;
 constexpr uint32_t kMaxFakeSwapchains = 16;
 constexpr uint32_t kMaxRecordedEndCalls = 16;
+// The fake runtime hands out space handles 0x7101, 0x7102, ... in create order.
+constexpr uint64_t kFakeSpaceBase = 0x7100;
+constexpr uint32_t kMaxFakeSpaces = 32;
+constexpr uint32_t kMaxFakeEvents = 16;
 
 // XrGraphicsBindingD3D11KHR and XrSwapchainImageD3D11KHR, mirrored (same members in the
 // same order) so the tests build without d3d11.h.
@@ -67,8 +75,20 @@ struct EndCallRecord {
     uint32_t layerCount = 0;
     bool hasProjection = false;
     XrCompositionLayerFlags projectionFlags = 0;
+    uint32_t quadCount = 0;
     XrResult result = XR_SUCCESS;
 };
+
+// One reference space the runtime made.
+struct FakeSpace {
+    XrSpace space = XR_NULL_HANDLE;
+    XrReferenceSpaceType type = XR_REFERENCE_SPACE_TYPE_MAX_ENUM;
+    XrPosef poseInReferenceSpace{};
+    bool destroyed = false;
+};
+
+constexpr XrSpaceLocationFlags kFakeLocated = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT | XR_SPACE_LOCATION_POSITION_VALID_BIT |
+                                              XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT | XR_SPACE_LOCATION_POSITION_TRACKED_BIT;
 
 struct FakeNext {
     // What comes back. Set by the test before the call.
@@ -115,6 +135,30 @@ struct FakeNext {
     bool throwInEnd = false;
     bool throwInDestroy = false;
     bool failAllocationAfterCreate = false;  // the layer's first allocation after a successful create fails
+
+    // Reference spaces (M5). VIEW and LOCAL are always listed.
+    bool offerStage = true;                          // STAGE is listed
+    XrResult enumerateSpacesResult = XR_SUCCESS;
+    XrResult createStageResult = XR_SUCCESS;         // xrCreateReferenceSpace for STAGE
+    XrResult createViewResult = XR_SUCCESS;          // and for VIEW
+    XrResult locateSpaceResult = XR_SUCCESS;
+    XrSpaceLocationFlags stageFlags = kFakeLocated;  // 0: STAGE is not located
+    XrPosef stagePose = {{0, 0, 0, 1}, {0, 0, 0}};   // STAGE in whatever space it is asked in
+    XrSpaceLocationFlags headFlags = kFakeLocated;   // the same for VIEW
+    XrPosef headPose = {{0, 0, 0, 1}, {0, 0, 0}};
+    // What the game's next xrPollEvent calls get, in order (queueFakeEvent).
+    XrEventDataBuffer events[kMaxFakeEvents] = {};
+    uint32_t eventCount = 0;
+    uint32_t maxLayerCount = 16;                     // xrGetSystemProperties
+    XrResult systemPropertiesResult = XR_SUCCESS;
+    // Non-success: what xrEndFrame returns for a frame with a quad layer (a runtime refusing the menu).
+    XrResult refuseQuadResult = XR_SUCCESS;
+    bool throwOnQuad = false;                        // xrEndFrame throws for such a frame
+    // A refused frame has ended all the same: until the next xrWaitFrame, another xrEndFrame
+    // gives XR_ERROR_CALL_ORDER_INVALID.
+    bool refusalEndsFrame = false;
+    bool frameEnded = false;
+    XrSpace forcedSpace = XR_NULL_HANDLE;            // the next space gets this handle, as when a runtime reuses one
 
     // What reached the fake.
     int createCalls = 0;
@@ -205,10 +249,41 @@ struct FakeNext {
 
     int beginFrameCalls = 0;
     int pollEventCalls = 0;
+    uint32_t eventsGiven = 0;
+
+    uint32_t createdSpaceCount = 0;
+    FakeSpace createdSpaces[kMaxFakeSpaces] = {};
+    int destroySpaceCalls = 0;
+    int badSpaceDestroys = 0;      // a handle the fake never made, or destroyed already
+    int spacesDestroyedLate = 0;   // after xrDestroySession of their session
+    int locateStageCalls = 0;
+    XrSpace locateStageBase = XR_NULL_HANDLE;
+    XrTime locateStageTime = 0;
+    int locateViewSpaceCalls = 0;
+    XrSpace locateViewSpaceBase = XR_NULL_HANDLE;
+    XrTime locateViewSpaceTime = 0;
+    int badSpaceLocates = 0;       // a space the fake never made, or destroyed already
+
+    // The quad layer (the headset menu) of the last xrEndFrame, copied.
+    uint32_t endQuadCount = 0;
+    XrCompositionLayerQuad endQuadCopy{};
+    bool endQuadLast = false;      // it was the frame's last layer
 };
 
 FakeNext& fakeNext();
 void resetFakeNext();
+
+// Puts an event (any XrEventData... struct) in line for the game's next xrPollEvent.
+template <typename Event>
+void queueFakeEvent(const Event& event)
+{
+    static_assert(sizeof(Event) <= sizeof(XrEventDataBuffer));
+    FakeNext& f = fakeNext();
+    if (f.eventCount < kMaxFakeEvents) std::memcpy(&f.events[f.eventCount++], &event, sizeof(Event));
+}
+// Spaces of this type made so far, and how many of those are not destroyed.
+uint32_t fakeSpacesMade(XrReferenceSpaceType type);
+uint32_t fakeSpacesAlive(XrReferenceSpaceType type);
 
 // FNV-1a over bytes, for comparing what the fake received with what a test sent.
 uint64_t fnv1a(const void* data, size_t bytes);
@@ -235,6 +310,8 @@ PFN_xrGetInstanceProcAddr fakeChainGetInstanceProcAddr(int chain);
 // Knows xrGetInstanceProcAddr, xrWaitFrame, xrEndFrame, xrDestroyInstance, xrCreateSession,
 // xrBeginFrame, xrPollEvent, and (M3) xrDestroySession, xrCreateSwapchain, xrDestroySwapchain,
 // xrEnumerateSwapchainImages, xrAcquireSwapchainImage, xrWaitSwapchainImage,
-// xrReleaseSwapchainImage, xrLocateViews and xrEnumerateEnvironmentBlendModes.
+// xrReleaseSwapchainImage, xrLocateViews and xrEnumerateEnvironmentBlendModes, and (M5)
+// xrEnumerateReferenceSpaces, xrCreateReferenceSpace, xrDestroySpace, xrLocateSpace,
+// xrGetSystemProperties and xrEnumerateSwapchainFormats.
 PFN_xrVoidFunction fakeFunction(const char* name);
 }  // namespace srxr_test

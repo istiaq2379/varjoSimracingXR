@@ -584,3 +584,64 @@ TEST(MenuKeysToRegister, UT39_EqualityComparesBoth)
     EXPECT_TRUE(keys(true, false) != keys(false, false));
     EXPECT_TRUE(keys(true, false) != keys(true, true));
 }
+
+// ---- loadGameProcesses: whose windows take the menu key ------------------------------------------
+
+namespace
+{
+class GameProcesses : public ::testing::Test
+{
+protected:
+    const fs::path m_own = fs::path("data") / "SimRacingXR" / "config" / "launcher.json";
+    const fs::path m_bundled = fs::path("exe") / "config" / "launcher.json";
+    std::map<fs::path, std::string> m_files;
+    fs::path m_unreadable;
+
+    GameProcessesLoad load()
+    {
+        return loadGameProcesses("data", "exe", [this](const fs::path& f) { return m_files.count(f) > 0; },
+            [this](const fs::path& f) -> std::optional<std::string> {
+                if (f == m_unreadable || m_files.count(f) == 0) return std::nullopt;
+                return m_files.at(f);
+            });
+    }
+    static std::string gameWith(const std::string& more)
+    {
+        return "{\"version\": 1, \"games\": [{\"id\": \"g\", \"name\": \"G\", \"exeCandidates\": [\"C:/a/start.exe\", \"D:/b/other.exe\"]" + more + "}]}";
+    }
+};
+}  // namespace
+
+TEST_F(GameProcesses, UT39_TheShippedListNamesTheSimsWindow)
+{
+    m_files[m_bundled] = shippedConfig();
+    const GameProcessesLoad load = this->load();
+    EXPECT_TRUE(load.error.empty()) << load.error;
+    EXPECT_EQ(1, std::count(load.processes.begin(), load.processes.end(), "iRacingSim64DX11.exe"));
+}
+
+TEST_F(GameProcesses, UT39_ThePersonsListWinsAndTheExesStandInForAMissingLayerProcess)
+{
+    m_files[m_bundled] = shippedConfig();
+    m_files[m_own] = gameWith(", \"layerProcess\": \"Sim.exe\"");
+    EXPECT_EQ((std::vector<std::string>{"Sim.exe"}), load().processes);
+    m_files[m_own] = gameWith("");
+    EXPECT_EQ((std::vector<std::string>{"start.exe", "other.exe"}), load().processes);
+}
+
+TEST_F(GameProcesses, UT39_ABrokenOrUnreadableListIsRefusedNotSkipped)
+{
+    m_files[m_bundled] = shippedConfig();
+    m_files[m_own] = "{\"version\": 1, \"games\": [";
+    GameProcessesLoad broken = load();
+    EXPECT_TRUE(broken.processes.empty());
+    EXPECT_TRUE(contains(broken.error, "launcher.json")) << broken.error;
+    m_unreadable = m_own;
+    broken = load();
+    EXPECT_TRUE(broken.processes.empty());
+    EXPECT_FALSE(broken.error.empty());
+    m_files.clear();
+    broken = load();
+    EXPECT_TRUE(broken.processes.empty());
+    EXPECT_FALSE(broken.error.empty()) << "no list at all";
+}

@@ -12,6 +12,7 @@ find_package(Threads REQUIRED)
 add_executable(ut_varjo_headsetpanel
     "${CMAKE_CURRENT_LIST_DIR}/PanelShareTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/HeadsetPanelTest.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/HeadsetPanelFakes.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/HeadsetPanelTestSupport.cpp")
 target_link_libraries(ut_varjo_headsetpanel PRIVATE srxr_headsetpanel Threads::Threads GTest::gtest_main)
 srxr_unit_test_warnings(ut_varjo_headsetpanel)
@@ -21,6 +22,7 @@ if(WIN32)
     add_executable(ut_varjo_headsetpanel_win
         "${CMAKE_CURRENT_LIST_DIR}/PanelShareWinTest.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/PanelPictureWarpTest.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/HeadsetPanelFakes.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/HeadsetPanelTestSupport.cpp")
     target_link_libraries(ut_varjo_headsetpanel_win PRIVATE srxr_headsetpanel d3d11 dxgi advapi32 GTest::gtest_main)
     srxr_unit_test_warnings(ut_varjo_headsetpanel_win)

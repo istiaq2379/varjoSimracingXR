@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -142,7 +143,10 @@ protected:
         auto os = std::make_unique<FakeShareOs>(world, kGame);
         gameOs = os.get();
         panel = std::make_unique<HeadsetPanel>(options, std::move(os), std::make_unique<FakePicture>(script),
-            [this](const char* line) { log.emplace_back(line); });
+            [this](const char* line) {
+                ++lineCount;
+                if (storeLines) log.emplace_back(line);
+            });
     }
 
     bool startSession(uint32_t maxLayerCount = 16)
@@ -209,6 +213,8 @@ protected:
     PanelContent content;
     PictureScript script;
     std::vector<std::string> log;
+    int lineCount = 0;
+    bool storeLines = true;  // false: only count, so that the sink itself doesn't allocate
     std::unique_ptr<HeadsetPanel> panel;  // after what its fakes and its log use
     FakeShareOs* gameOs = nullptr;
     GameFrame game;
@@ -927,6 +933,27 @@ TEST_F(HeadsetPanelFrames, UT38_FrameRefusedWithoutThePanelTooIsNotThePanelsFaul
     EXPECT_TRUE(panel->stats().on);
 }
 
+TEST_F(HeadsetPanelFrames, UT38_ARefusalThatEndedTheFrameGivesTheFirstErrorAndNoPanelAnyMore)
+{
+    ASSERT_TRUE(startSession());
+    openMenu();
+    const XrFrameEndInfo* submit = frame(game, kHead);
+    ASSERT_NE(&game.info, submit);
+    g_runtime.withPanel = XR_ERROR_LAYER_INVALID;
+    g_runtime.withoutPanel = XR_ERROR_CALL_ORDER_INVALID;
+    EXPECT_EQ(XR_ERROR_LAYER_INVALID, submitWithPanel(runtimeEndFrame, kSession, game.info, submit, *panel));
+    EXPECT_EQ((std::vector<uint32_t>{3, 2}), g_runtime.layerCounts);
+    EXPECT_FALSE(panel->stats().on);
+    EXPECT_EQ(1, linesWith("Headset menu off for this session: "));
+    g_runtime.withoutPanel = XR_SUCCESS;
+    for (int i = 0; i < 5; ++i) {
+        submit = frame(game, kHead);
+        EXPECT_EQ(&game.info, submit);
+        EXPECT_EQ(XR_SUCCESS, submitWithPanel(runtimeEndFrame, kSession, game.info, submit, *panel));
+    }
+    EXPECT_EQ(7u, g_runtime.frames.size()) << "one per frame from then on";
+}
+
 TEST_F(HeadsetPanelFrames, UT38_RefusedFrameWithoutAPanelIsSentOnce)
 {
     ASSERT_TRUE(startSession());
@@ -1028,6 +1055,8 @@ TEST_F(HeadsetPanelFrames, UT38_FramesDontAllocate)
     ASSERT_FALSE(shows());
     PanelError error;
     uint32_t shown = 0;
+    storeLines = false;
+    lineCount = 0;
     startCountingAllocations();
     for (uint32_t i = 0; i < 400; ++i) {
         content.open = i % 40 >= 10;  // opens, updates and closes
@@ -1042,4 +1071,126 @@ TEST_F(HeadsetPanelFrames, UT38_FramesDontAllocate)
     const uint64_t allocations = stopCountingAllocations();
     EXPECT_GT(shown, 200u);
     EXPECT_EQ(0u, allocations);
+    EXPECT_EQ(19, lineCount) << "ten openings, the last still open: each line was logged while counting";
+}
+
+// ---- One line when the menu is shown, one when it closes (IT-18) -------------------------------------
+
+namespace
+{
+std::string shownLine(int n) { return "Headset menu shown (opening " + std::to_string(n) + " of this session)"; }
+std::string closedLine(int n) { return "Headset menu closed (opening " + std::to_string(n) + " of this session)"; }
+}  // namespace
+
+TEST_F(HeadsetPanelFrames, UT38_EachOpeningLogsOneShownAndOneClosedLine)
+{
+    ASSERT_TRUE(startSession());
+    std::vector<std::string> want;
+    for (int n = 1; n <= 3; ++n) {
+        openMenu();
+        for (int i = 0; i < 5; ++i) {
+            ASSERT_TRUE(shows());
+            newPicture();
+        }
+        want.push_back(shownLine(n));
+        EXPECT_EQ(want, log);
+        closeMenu();
+        for (int i = 0; i < 5; ++i) ASSERT_FALSE(shows());
+        want.push_back(closedLine(n));
+        EXPECT_EQ(want, log);
+    }
+}
+
+TEST_F(HeadsetPanelFrames, UT38_ShownIsLoggedWithTheFirstFrameThatHasThePanel)
+{
+    ASSERT_TRUE(startSession());
+    openMenu();
+    for (int i = 0; i < 3; ++i) EXPECT_FALSE(shows(game, std::nullopt));
+    EXPECT_EQ(0, linesWith("Headset menu shown"));
+    ASSERT_TRUE(shows());
+    EXPECT_EQ(1, linesWith("Headset menu shown"));
+    closeMenu();
+    EXPECT_FALSE(shows());
+
+    // Opened and closed again before a frame could show it: not an opening anyone saw.
+    openMenu();
+    EXPECT_FALSE(shows(game, std::nullopt));
+    closeMenu();
+    EXPECT_FALSE(shows());
+    openMenu();
+    ASSERT_TRUE(shows());
+    EXPECT_EQ((std::vector<std::string>{shownLine(1), closedLine(1), shownLine(2)}), log);
+}
+
+TEST_F(HeadsetPanelFrames, UT38_AFrameWithoutRoomIsNotAClosedMenu)
+{
+    ASSERT_TRUE(startSession());
+    openMenu();
+    ASSERT_TRUE(shows());
+    GameFrame full(16);
+    EXPECT_FALSE(shows(full));
+    ASSERT_TRUE(shows());
+    EXPECT_EQ(1, linesWith("Headset menu shown"));
+    EXPECT_EQ(0, linesWith("Headset menu closed"));
+    closeMenu();
+    EXPECT_FALSE(shows());
+    EXPECT_EQ(1, linesWith(closedLine(1).c_str()));
+}
+
+TEST_F(HeadsetPanelFrames, UT38_ClosedIsLoggedWhateverClosedTheMenu)
+{
+    struct Case {
+        const char* name;
+        std::function<void()> end;
+    };
+    const Case cases[] = {
+        {"the launcher crashed", [this] { world.kill(kLauncher); EXPECT_FALSE(shows()); }},
+        {"the launcher stopped", [this] { writer.stop(); EXPECT_FALSE(shows()); }},
+        {"the runtime refused the panel",
+            [this] {
+                g_runtime.withPanel = XR_ERROR_LAYER_INVALID;
+                const XrFrameEndInfo* submit = frame(game, kHead);
+                ASSERT_NE(&game.info, submit);
+                EXPECT_EQ(XR_SUCCESS, submitWithPanel(runtimeEndFrame, kSession, game.info, submit, *panel));
+            }},
+        {"the session ended", [this] { panel->endSession(true); }},
+        {"the instance is gone", [this] { panel->endSession(false); }},
+    };
+    for (const Case& c : cases) {
+        SCOPED_TRACE(c.name);
+        g_runtime = Runtime{};
+        panel->endSession(true);
+        world.running = {kLauncher, kGame};
+        PanelError error;
+        ASSERT_TRUE(writer.start(error)) << error.text;
+        ASSERT_TRUE(startSession());
+        openMenu();
+        ASSERT_TRUE(shows());
+        log.clear();
+        c.end();
+        for (int i = 0; i < 5; ++i) EXPECT_FALSE(shows());
+        panel->endSession(true);
+        EXPECT_EQ(1, linesWith(closedLine(1).c_str())) << "once, and the number starts again with each session";
+        EXPECT_EQ(1, linesWith("Headset menu closed"));
+    }
+}
+
+TEST_F(HeadsetPanelFrames, UT38_ASessionLogsItsFirst100Openings)
+{
+    for (int session = 0; session < 2; ++session) {
+        SCOPED_TRACE(session);
+        log.clear();
+        ASSERT_TRUE(startSession());
+        for (int i = 0; i < 130; ++i) {
+            openMenu();
+            ASSERT_TRUE(shows());
+            closeMenu();
+            ASSERT_FALSE(shows());
+        }
+        panel->endSession(true);
+        EXPECT_EQ(100, linesWith("Headset menu shown"));
+        EXPECT_EQ(100, linesWith("Headset menu closed"));
+        EXPECT_EQ(1, linesWith(shownLine(100).c_str()));
+        EXPECT_EQ(1, linesWith(closedLine(100).c_str()));
+    }
 }

@@ -344,3 +344,75 @@ TEST_F(ReadTextFileUpTo, UT31_AnEmptyFileIsTextAndAMissingOneIsNot)
     write(file, "");
     EXPECT_EQ(std::optional<std::string>(""), readTextFileUpTo(file, 8));
 }
+
+// ---- UT-39: MaskSwitchStore::set, the headset menu's Left and Right on a mask line --------------
+
+TEST_F(MaskSwitchStoreFile, UT39_SetWritesOnlyWhenTheFileHoldsTheOtherState)
+{
+    write(m_file, switchesText(kWheelOff));
+    MaskSwitchStore store = makeStore();
+    std::string error;
+    bool changed = true;
+    ASSERT_TRUE(store.set(MaskGroup::Wheel, false, changed, error)) << error;
+    EXPECT_FALSE(changed);
+    EXPECT_EQ(0, m_replaces);
+    ASSERT_TRUE(store.set(MaskGroup::Cabin, false, changed, error)) << error;
+    EXPECT_TRUE(changed);
+    EXPECT_EQ(1, m_replaces);
+    EXPECT_TRUE(store.switches() == kCabinAndWheelOff);
+    EXPECT_TRUE(makeStore().refresh());
+    MaskSwitchStore next = makeStore();
+    ASSERT_TRUE(next.refresh());
+    EXPECT_TRUE(next.switches() == kCabinAndWheelOff);
+    expectOnlyTheFile();
+}
+
+TEST_F(MaskSwitchStoreFile, UT39_SetStartsFromWhatTheFileHoldsNow)
+{
+    write(m_file, switchesText(kEveryMaskOn));
+    MaskSwitchStore store = makeStore();
+    ASSERT_TRUE(store.refresh());
+    write(m_file, switchesText(kWheelOff));  // by hand
+    std::string error;
+    bool changed = false;
+    ASSERT_TRUE(store.set(MaskGroup::Cabin, false, changed, error)) << error;
+    EXPECT_TRUE(store.switches() == kCabinAndWheelOff) << "the other change isn't lost";
+    write(m_file, switchesText(kEveryMaskOn));
+    ASSERT_TRUE(store.set(MaskGroup::Cabin, false, changed, error)) << error;
+    EXPECT_TRUE(changed) << "the file held the other state again";
+    EXPECT_TRUE(store.switches() == kCabinOff);
+}
+
+TEST_F(MaskSwitchStoreFile, UT39_SetWithoutAFile)
+{
+    MaskSwitchStore store = makeStore();
+    std::string error;
+    bool changed = true;
+    ASSERT_TRUE(store.set(MaskGroup::Wheel, true, changed, error)) << error;
+    EXPECT_FALSE(changed);
+    EXPECT_FALSE(fs::exists(m_file)) << "every mask is on without one";
+    ASSERT_TRUE(store.set(MaskGroup::Wheel, false, changed, error)) << error;
+    EXPECT_TRUE(changed);
+    EXPECT_TRUE(fs::exists(m_file));
+    EXPECT_TRUE(store.known());
+}
+
+TEST_F(MaskSwitchStoreFile, UT39_SetThatFailsSwitchesNothing)
+{
+    write(m_file, switchesText(kEveryMaskOn));
+    MaskSwitchStore store = makeStore();
+    ASSERT_TRUE(store.refresh());
+    for (const bool read : {true, false}) {
+        SCOPED_TRACE(read ? "can't be read" : "can't be replaced");
+        m_failRead = read;
+        m_failReplace = !read;
+        std::string error;
+        bool changed = true;
+        EXPECT_FALSE(store.set(MaskGroup::Cabin, false, changed, error));
+        EXPECT_FALSE(changed);
+        EXPECT_FALSE(error.empty());
+        EXPECT_TRUE(store.switches() == kEveryMaskOn);
+        EXPECT_EQ(switchesText(kEveryMaskOn), contents(m_file));
+        expectOnlyTheFile();
+    }
+}

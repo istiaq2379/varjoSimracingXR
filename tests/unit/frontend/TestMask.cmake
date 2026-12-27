@@ -1,7 +1,8 @@
 # TestMask: the launcher's Test mask (M3) panel without its UI, src/frontend's
 # srxr_test_mask_logic (TestMaskFile.h, TestMaskPanelConfig.h; milestone M3; SR-14).
 # Proposed UT-36. Since M4 also the Masks (rig.json) panel: RigMaskPanelConfig.h and
-# RigMaskEditor.h in the same library (RigMaskPanelTest.cpp).
+# RigMaskEditor.h in the same library (RigMaskPanelTest.cpp); since M5 RigMaskStore.h and
+# moving all masks from the headset menu (RigMaskStoreTest.cpp, UT-39).
 #
 # srxr_test_mask_logic is added by src/frontend, which LauncherLogic.cmake adds, so that
 # file must be included first. The round-trip cases read the launcher's text with the
@@ -16,6 +17,7 @@ if(NOT TARGET ut_frontend_testmask)
     add_executable(ut_frontend_testmask
         "${CMAKE_CURRENT_LIST_DIR}/TestMaskFileTest.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/RigMaskPanelTest.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/RigMaskStoreTest.cpp"
         "${SRXR_REPO_ROOT}/src/varjo/FrameHook/ConfigFile.cpp"
         "${SRXR_REPO_ROOT}/src/varjo/FrameHook/MaskSettings.cpp")
     target_include_directories(ut_frontend_testmask PRIVATE "${SRXR_REPO_ROOT}/src/varjo/FrameHook")

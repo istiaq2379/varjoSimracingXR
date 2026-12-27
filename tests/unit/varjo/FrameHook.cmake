@@ -3,7 +3,9 @@
 # UT-14 (Windows only, WARP), and the proposed UT-25 to UT-28 and UT-35 (the live box
 # watcher and math from 0e7fb01 included; FakeMaskFile in FrameHookTestSupport), and
 # M4's masks from rig.json (RigMasksTest.cpp, FakeRigFile; links srxr_config through
-# srxr_framehook).
+# srxr_framehook), and M5's rig centre and headset menu in the hooks
+# (FrameHookSpacesTest.cpp, HeadsetPanelFakes) with UT-12's rig-anchor.json
+# (RigAnchorStoreTest.cpp).
 #
 # The code under test is src/varjo's own srxr_framehook static library, the same code
 # the layer DLL links; the DLL itself isn't built here. No OpenXR loader or runtime:
@@ -14,6 +16,8 @@ add_subdirectory("${SRXR_REPO_ROOT}/src/varjo" "${CMAKE_CURRENT_BINARY_DIR}/src-
 
 add_executable(ut_varjo_framehook
     "${CMAKE_CURRENT_LIST_DIR}/FrameHookLayerTest.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/FrameHookSpacesTest.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/RigAnchorStoreTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/RigMasksTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/FrameTimerTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/LayerLogTest.cpp"
@@ -24,6 +28,7 @@ add_executable(ut_varjo_framehook
     "${CMAKE_CURRENT_LIST_DIR}/RecenterWatcherTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/FakeNextLayer.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/FakeMaskRenderer.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/HeadsetPanelFakes.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/FrameHookTestSupport.cpp")
 target_link_libraries(ut_varjo_framehook PRIVATE srxr_framehook GTest::gtest_main)
 srxr_unit_test_warnings(ut_varjo_framehook)

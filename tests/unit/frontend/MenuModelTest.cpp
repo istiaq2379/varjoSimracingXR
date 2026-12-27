@@ -98,9 +98,9 @@ const std::vector<LineCase> kLines = {
     {MenuLine::WheelMask, "Wheel mask", LineKind::Switch, mask::MaskGroup::Wheel, "", "", ""},
     {MenuLine::ButtonBoxMask, "Button box mask", LineKind::Switch, mask::MaskGroup::ButtonBox, "", "", ""},
     {MenuLine::Recenter, "Recenter", LineKind::Button, std::nullopt, "nothing", "nothing", "recenter"},
-    {MenuLine::PositionX, "Mask position X", LineKind::Step, std::nullopt, "X -step", "X +step", "nothing"},
-    {MenuLine::PositionY, "Mask position Y", LineKind::Step, std::nullopt, "Y -step", "Y +step", "nothing"},
-    {MenuLine::PositionZ, "Mask position Z", LineKind::Step, std::nullopt, "Z -step", "Z +step", "nothing"},
+    {MenuLine::PositionX, "Masks left / right", LineKind::Step, std::nullopt, "X -step", "X +step", "nothing"},
+    {MenuLine::PositionY, "Masks down / up", LineKind::Step, std::nullopt, "Y -step", "Y +step", "nothing"},
+    {MenuLine::PositionZ, "Masks forward / back", LineKind::Step, std::nullopt, "Z -step", "Z +step", "nothing"},
     {MenuLine::Close, "Close", LineKind::Button, std::nullopt, "nothing", "nothing", "close"},
 };
 

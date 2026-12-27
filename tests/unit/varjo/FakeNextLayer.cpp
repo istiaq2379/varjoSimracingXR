@@ -20,6 +20,7 @@ XRAPI_ATTR XrResult XRAPI_CALL fakeWaitFrame(XrSession session, const XrFrameWai
 {
     FakeNext& f = g_fake;
     ++f.waitCalls;
+    f.frameEnded = false;
     f.waitSession = session;
     f.waitHadInfo = info != nullptr;
     if (info != nullptr) f.waitInfoCopy = *info;
@@ -43,6 +44,8 @@ XRAPI_ATTR XrResult XRAPI_CALL fakeEndFrame(XrSession session, const XrFrameEndI
     f.endHadInfo = info != nullptr;
     f.endLayersSeen = 0;
     f.endHadProjection = false;
+    f.endQuadCount = 0;
+    f.endQuadLast = false;
     EndCallRecord record;
     record.info = info;
     if (info != nullptr) {
@@ -54,6 +57,11 @@ XRAPI_ATTR XrResult XRAPI_CALL fakeEndFrame(XrSession session, const XrFrameEndI
             if (i < kMaxRecordedLayers) {
                 f.endLayers[i] = layer;
                 f.endLayersSeen = i + 1;
+            }
+            if (layer != nullptr && layer->type == XR_TYPE_COMPOSITION_LAYER_QUAD) {
+                f.endQuadCopy = *reinterpret_cast<const XrCompositionLayerQuad*>(layer);
+                f.endQuadLast = i + 1 == info->layerCount;
+                record.quadCount = ++f.endQuadCount;
             }
             if (!f.endHadProjection && layer != nullptr && layer->type == XR_TYPE_COMPOSITION_LAYER_PROJECTION) {
                 const auto* projection = reinterpret_cast<const XrCompositionLayerProjection*>(layer);
@@ -69,11 +77,14 @@ XRAPI_ATTR XrResult XRAPI_CALL fakeEndFrame(XrSession session, const XrFrameEndI
         }
     }
     advanceFakeClock(f.endDownstreamNs);
-    if (f.throwInEnd) throw std::runtime_error("fake xrEndFrame threw");
+    if (f.throwInEnd || (f.throwOnQuad && f.endQuadCount > 0)) throw std::runtime_error("fake xrEndFrame threw");
     XrResult result = f.endResult;
     if (info != nullptr && info->environmentBlendMode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND && XR_FAILED(f.refuseAlphaBlendResult)) {
         result = f.refuseAlphaBlendResult;
     }
+    if (f.endQuadCount > 0 && XR_FAILED(f.refuseQuadResult)) result = f.refuseQuadResult;
+    if (f.refusalEndsFrame && f.frameEnded) result = XR_ERROR_CALL_ORDER_INVALID;
+    f.frameEnded = true;
     record.result = result;
     if (f.endCalls >= 1 && static_cast<uint32_t>(f.endCalls) <= kMaxRecordedEndCalls) f.endHistory[f.endCalls - 1] = record;
     return result;
@@ -234,16 +245,135 @@ XRAPI_ATTR XrResult XRAPI_CALL fakeBeginFrame(XrSession, const XrFrameBeginInfo*
     return XR_SUCCESS;
 }
 
-XRAPI_ATTR XrResult XRAPI_CALL fakePollEvent(XrInstance, XrEventDataBuffer*)
+XRAPI_ATTR XrResult XRAPI_CALL fakePollEvent(XrInstance, XrEventDataBuffer* event)
 {
-    ++g_fake.pollEventCalls;
-    return XR_EVENT_UNAVAILABLE;
+    FakeNext& f = g_fake;
+    ++f.pollEventCalls;
+    if (event == nullptr || f.eventsGiven >= f.eventCount) return XR_EVENT_UNAVAILABLE;
+    *event = f.events[f.eventsGiven++];
+    return XR_SUCCESS;
+}
+
+FakeSpace* findSpace(XrSpace space)
+{
+    for (uint32_t i = 0; i < g_fake.createdSpaceCount && i < kMaxFakeSpaces; ++i) {
+        if (g_fake.createdSpaces[i].space == space && !g_fake.createdSpaces[i].destroyed) return &g_fake.createdSpaces[i];
+    }
+    return nullptr;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL fakeEnumerateReferenceSpaces(XrSession, uint32_t capacity, uint32_t* count, XrReferenceSpaceType* spaces)
+{
+    const FakeNext& f = g_fake;
+    if (XR_FAILED(f.enumerateSpacesResult)) return f.enumerateSpacesResult;
+    if (count == nullptr) return XR_ERROR_VALIDATION_FAILURE;
+    const XrReferenceSpaceType offered[] = {XR_REFERENCE_SPACE_TYPE_VIEW, XR_REFERENCE_SPACE_TYPE_LOCAL, XR_REFERENCE_SPACE_TYPE_STAGE};
+    const uint32_t n = f.offerStage ? 3u : 2u;
+    *count = n;
+    if (capacity == 0) return XR_SUCCESS;
+    if (capacity < n || spaces == nullptr) return XR_ERROR_SIZE_INSUFFICIENT;
+    for (uint32_t i = 0; i < n; ++i) spaces[i] = offered[i];
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL fakeCreateReferenceSpace(XrSession, const XrReferenceSpaceCreateInfo* info, XrSpace* space)
+{
+    FakeNext& f = g_fake;
+    if (info == nullptr || space == nullptr || info->type != XR_TYPE_REFERENCE_SPACE_CREATE_INFO) return XR_ERROR_VALIDATION_FAILURE;
+    if (info->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_STAGE) {
+        if (XR_FAILED(f.createStageResult)) return f.createStageResult;
+        if (!f.offerStage) return XR_ERROR_REFERENCE_SPACE_UNSUPPORTED;
+    }
+    if (info->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_VIEW && XR_FAILED(f.createViewResult)) return f.createViewResult;
+    if (f.createdSpaceCount >= kMaxFakeSpaces) return XR_ERROR_LIMIT_REACHED;
+    FakeSpace& s = f.createdSpaces[f.createdSpaceCount++];
+    s.space = f.forcedSpace != XR_NULL_HANDLE ? f.forcedSpace : fakeHandle<XrSpace>(kFakeSpaceBase + f.createdSpaceCount);
+    f.forcedSpace = XR_NULL_HANDLE;
+    s.type = info->referenceSpaceType;
+    s.poseInReferenceSpace = info->poseInReferenceSpace;
+    *space = s.space;
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL fakeDestroySpace(XrSpace space)
+{
+    FakeNext& f = g_fake;
+    ++f.destroySpaceCalls;
+    FakeSpace* s = findSpace(space);
+    if (s == nullptr) {
+        ++f.badSpaceDestroys;
+        return XR_ERROR_HANDLE_INVALID;
+    }
+    s->destroyed = true;
+    if (f.destroySessionCalls > 0) ++f.spacesDestroyedLate;
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL fakeLocateSpace(XrSpace space, XrSpace base, XrTime time, XrSpaceLocation* location)
+{
+    FakeNext& f = g_fake;
+    const FakeSpace* s = findSpace(space);
+    if (s == nullptr || location == nullptr) {
+        ++f.badSpaceLocates;
+        return XR_ERROR_HANDLE_INVALID;
+    }
+    const bool stage = s->type == XR_REFERENCE_SPACE_TYPE_STAGE;
+    if (stage) {
+        ++f.locateStageCalls;
+        f.locateStageBase = base;
+        f.locateStageTime = time;
+    } else {
+        ++f.locateViewSpaceCalls;
+        f.locateViewSpaceBase = base;
+        f.locateViewSpaceTime = time;
+    }
+    if (XR_FAILED(f.locateSpaceResult)) return f.locateSpaceResult;
+    location->locationFlags = stage ? f.stageFlags : f.headFlags;
+    // Without the valid bits a runtime leaves the pose undefined: a wrong one, so using it shows.
+    const bool valid = (location->locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) != 0;
+    location->pose = valid ? (stage ? f.stagePose : f.headPose) : XrPosef{{0, 0, 0, 1}, {99.0f, 99.0f, 99.0f}};
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL fakeGetSystemProperties(XrInstance, XrSystemId systemId, XrSystemProperties* properties)
+{
+    if (XR_FAILED(g_fake.systemPropertiesResult)) return g_fake.systemPropertiesResult;
+    if (properties == nullptr) return XR_ERROR_VALIDATION_FAILURE;
+    properties->systemId = systemId;
+    properties->graphicsProperties.maxLayerCount = g_fake.maxLayerCount;
+    return XR_SUCCESS;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL fakeEnumerateSwapchainFormats(XrSession, uint32_t capacity, uint32_t* count, int64_t* formats)
+{
+    if (count == nullptr) return XR_ERROR_VALIDATION_FAILURE;
+    *count = 1;
+    if (capacity == 0) return XR_SUCCESS;
+    if (formats == nullptr) return XR_ERROR_SIZE_INSUFFICIENT;
+    formats[0] = 29;  // DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
+    return XR_SUCCESS;
 }
 }  // namespace
 
 FakeNext& fakeNext() { return g_fake; }
 
 void resetFakeNext() { g_fake = FakeNext{}; }
+
+uint32_t fakeSpacesMade(XrReferenceSpaceType type)
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < g_fake.createdSpaceCount; ++i) n += g_fake.createdSpaces[i].type == type ? 1 : 0;
+    return n;
+}
+
+uint32_t fakeSpacesAlive(XrReferenceSpaceType type)
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < g_fake.createdSpaceCount; ++i) {
+        n += g_fake.createdSpaces[i].type == type && !g_fake.createdSpaces[i].destroyed ? 1 : 0;
+    }
+    return n;
+}
 
 void* fakeTexture(uint32_t swapchainOrdinal, uint32_t imageIndex)
 {
@@ -299,6 +429,12 @@ PFN_xrVoidFunction fakeFunction(const char* name)
     if (std::strcmp(name, "xrLocateViews") == 0) return reinterpret_cast<PFN_xrVoidFunction>(&fakeLocateViews);
     if (std::strcmp(name, "xrEnumerateEnvironmentBlendModes") == 0)
         return reinterpret_cast<PFN_xrVoidFunction>(&fakeEnumerateEnvironmentBlendModes);
+    if (std::strcmp(name, "xrEnumerateReferenceSpaces") == 0) return reinterpret_cast<PFN_xrVoidFunction>(&fakeEnumerateReferenceSpaces);
+    if (std::strcmp(name, "xrCreateReferenceSpace") == 0) return reinterpret_cast<PFN_xrVoidFunction>(&fakeCreateReferenceSpace);
+    if (std::strcmp(name, "xrDestroySpace") == 0) return reinterpret_cast<PFN_xrVoidFunction>(&fakeDestroySpace);
+    if (std::strcmp(name, "xrLocateSpace") == 0) return reinterpret_cast<PFN_xrVoidFunction>(&fakeLocateSpace);
+    if (std::strcmp(name, "xrGetSystemProperties") == 0) return reinterpret_cast<PFN_xrVoidFunction>(&fakeGetSystemProperties);
+    if (std::strcmp(name, "xrEnumerateSwapchainFormats") == 0) return reinterpret_cast<PFN_xrVoidFunction>(&fakeEnumerateSwapchainFormats);
     return nullptr;
 }
 
