@@ -80,7 +80,7 @@ SimRacingXR's own recenter. Its key is separate from the game's recenter key and
 | --- | --- |
 | **Recenter now** | Sends one recenter request, as the hotkey does. |
 | Hotkey | The active combination, `Ctrl+Alt+Home` by default. In red instead: why there is none. |
-| Centre | What the layer in the game says: restored, set, none saved yet, or what to do when it is needed (then also at the top of the window). See [HeadsetMenu](../HeadsetMenu/README.md). |
+| Centre | What the layer in the game says: restored, set, none saved yet, what to do when it is needed, or why this game has no masks (the last two also at the top of the window). See [HeadsetMenu](../HeadsetMenu/README.md). |
 | Last request at | Local time of the last request that was sent, and where it went. The launcher can't see whether it was applied. In red below it: the layer's request file could not be written, or the bench did not get its key, each on its own line. |
 
 **What it does today.** The launcher must stay open (minimised is fine).

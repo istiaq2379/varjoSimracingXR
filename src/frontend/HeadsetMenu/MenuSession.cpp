@@ -194,6 +194,7 @@ MenuView MenuSession::view() const
         if (row.selected) {
             view.message = !message_.text.empty()  ? message_
                            : centreNeeded(layer_) ? MenuMessage{centreText(layer_, recenterKey_), true}
+                           : maskingOff(layer_)   ? MenuMessage{centreText(layer_, recenterKey_), false}
                                                   : MenuMessage{hint(rows[i].line, known), !known};
         }
     }

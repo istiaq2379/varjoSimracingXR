@@ -18,7 +18,8 @@ struct CentreWord {
     Centre centre;
 };
 constexpr CentreWord kCentreWords[] = {
-    {"restored", Centre::Restored}, {"set", Centre::Set}, {"needed", Centre::Needed}, {"default", Centre::Default}};
+    {"restored", Centre::Restored}, {"set", Centre::Set}, {"needed", Centre::Needed},
+    {"default", Centre::Default},   {"off", Centre::Off}};
 
 // The member when it has this type, else nullptr.
 const json::Value* member(const json::Value& object, const char* name, json::Type type)
@@ -76,6 +77,11 @@ bool centreNeeded(const std::optional<LayerState>& state)
     return state && state->running && state->centre == Centre::Needed;
 }
 
+bool maskingOff(const std::optional<LayerState>& state)
+{
+    return state && state->running && state->centre == Centre::Off;
+}
+
 std::string centreText(const std::optional<LayerState>& state, const std::string& recenterKey)
 {
     if (!state) {
@@ -84,15 +90,17 @@ std::string centreText(const std::optional<LayerState>& state, const std::string
     if (!state->running) {
         return "Centre: the game's OpenXR session has ended.";
     }
+    const std::string reason = state->reason.empty() ? "" : " " + state->reason;
     const std::string sit =
         "Sit in your driving position and " + (recenterKey.empty() ? std::string("choose Recenter") : "press " + recenterKey) + ".";
     switch (state->centre) {
     case Centre::Restored: return "Centre: restored from the last time.";
     case Centre::Set: return "Centre: set.";
     case Centre::Default: return "Centre: none saved yet. " + sit;
+    case Centre::Off: return "No masks in this game." + reason;
     case Centre::Needed: break;
     }
-    return sit + (state->reason.empty() ? "" : " " + state->reason);
+    return sit + reason;
 }
 
 LayerStateReader::LayerStateReader(std::filesystem::path file, ReadTextFn readText, IsRunningFn isRunning)

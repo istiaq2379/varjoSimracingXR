@@ -35,7 +35,7 @@ const char* label(MenuLine line)
     case MenuLine::ButtonBoxMask: return "Button box mask";
     case MenuLine::Recenter: return "Recenter";
     case MenuLine::PositionX: return "Masks left / right";
-    case MenuLine::PositionY: return "Masks up / down";
+    case MenuLine::PositionY: return "Masks down / up";
     case MenuLine::PositionZ: return "Masks forward / back";
     case MenuLine::Close: break;
     }

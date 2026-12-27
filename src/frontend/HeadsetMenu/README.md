@@ -13,18 +13,21 @@ SimRacingXR_Launcher draws the menu and registers its keys; the layer only shows
 | Left, Right | Nothing | A mask: off, on. A position line: Left moves one step left, down or forward; Right moves one step right, up or back |
 | Enter | Nothing | Recenter or Close: presses it. A mask: flips it |
 
-Lines: Cabin mask, Wheel mask, Button box mask, Recenter, Masks left / right, Masks up / down, Masks forward / back (all rig masks together), Close.
+Lines: Cabin mask, Wheel mask, Button box mask, Recenter, Masks left / right, Masks down / up, Masks forward / back (all rig masks together), Close.
 
 - The menu key is registered only while a game from `launcher.json` is in front (`games[].layerProcess`; without one, the exe srxr starts), and the other keys only while the menu is open as well. They are given back when another window comes to the front, the menu closes or the launcher ends.
+- The launcher makes the menu's texture when it starts and announces it with the menu closed, so the layer prepares for it before the first opening. The first picture and the opening are published together. If the texture can't be made at the start, the window says so and the first opening tries again.
 - Holding Left or Right repeats; the other keys act once per press.
 - When the game loses focus the menu stays open without its keys, and says so. When the game ends, it closes.
 - A key that another program has is reported in the launcher's window, and in the menu when it is open.
 
 ## When the centre is needed
 
-The layer says in `%LOCALAPPDATA%\SimRacingXR\layer-state.json` whether it could restore the rig's centre; the launcher looks twice a second. While it says `needed`, the menu and the top of the launcher's window say "Sit in your driving position and press Ctrl+Alt+Home" (the recenter key), with the layer's reason.
+The layer says in `%LOCALAPPDATA%\SimRacingXR\layer-state.json` whether it could restore the rig's centre; the launcher looks twice a second. While it says `needed`, the menu and the top of the launcher's window say "Sit in your driving position and press Ctrl+Alt+Home" (the recenter key), with the layer's reason. `needed` means that the saved centre can't be used, or that the headset offers no place fixed in the room; there are no masks until the key is pressed.
 
-The menu also opens by itself then, on the Recenter line, once per game process and only when that game is in front. It closes when the centre is there, unless you closed and opened it with the key meanwhile. A file that is missing, damaged or of another version, or whose game no longer runs, is ignored.
+The menu also opens by itself then, on the Recenter line, once per game process and only when that game is in front. It closes when the centre is there or masking is off, unless you closed and opened it with the key meanwhile. A file that is missing, damaged or of another version, or whose game no longer runs, is ignored.
+
+`off` means that masking is off or can't work in this game, so a recenter wouldn't help and the launcher doesn't ask for one. The top of the window, its Recenter section and an open menu then say "No masks in this game." with the layer's reason. In the menu, the result of a key press shows first, until you choose another line.
 
 ## What the lines do
 
@@ -32,7 +35,7 @@ The menu also opens by itself then, on the Recenter line, once per game process 
 | --- | --- |
 | Cabin, Wheel, Button box mask | Sets that switch in `mask-switches.cfg`, as the launcher's hotkeys do. Nothing is written when it is already so |
 | Recenter | The same request as the recenter hotkey |
-| Masks left / right (X), up / down (Y), forward / back (Z) | Moves every mask of the active rig in `rig.json`, with those of all its wheels and button boxes, so another wheel keeps the alignment. If one mask would pass the limits of `rig.schema.json`, nothing moves |
+| Masks left / right (X), down / up (Y), forward / back (Z) | Moves every mask of the active rig in `rig.json`, with those of all its wheels and button boxes, so another wheel keeps the alignment. If one mask would pass the limits of `rig.schema.json`, nothing moves |
 
 The position shown is that of the rig's first mask, from the rig's centre. It names the direction instead of a sign, such as `47.0 cm forward`; in `rig.json` that is Z = -0.47, because +Z points back towards the driver (+X right, +Y up). The lines follow the files, also when they change in the window, with a hotkey or by hand (looked at once a second while the menu is open).
 

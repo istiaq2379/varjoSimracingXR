@@ -100,8 +100,9 @@ public:
 
     // What the layer says about the rig's centre, and the recenter hotkey (empty: none). While
     // the centre is needed the menu says so. It then opens by itself, on Recenter, once per
-    // game process, when that game is in front; and closes when the centre is there, unless
-    // it was opened with the key.
+    // game process, when that game is in front; and closes when the centre is there or
+    // masking is off, unless it was opened with the key. While masking is off the menu says
+    // that, with the reason, and never asks for a recenter.
     void layerState(const std::optional<LayerState>& state, const std::string& recenterKey);
 
     KeysToRegister wantedKeys() const;

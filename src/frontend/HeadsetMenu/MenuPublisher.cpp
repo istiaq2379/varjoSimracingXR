@@ -31,7 +31,13 @@ bool MenuPublisher::start(std::string& error)
         error = why.text;
         return false;
     }
-    return publish(false, error);
+    const bool textureReady = ensureTexture(error);
+    std::string publishError;
+    if (!publish(false, publishError)) {  // without a texture too, so the layer knows the launcher
+        error = publishError;
+        return false;
+    }
+    return textureReady;
 }
 
 bool MenuPublisher::ensureTexture(std::string& error)

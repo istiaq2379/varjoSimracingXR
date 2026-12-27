@@ -244,6 +244,8 @@ void LauncherApp::draw()
         if (headlineFont_) {
             ImGui::PopFont();
         }
+    } else if (menu::maskingOff(layerState_.state())) {
+        wrappedColored(kAmber, menu::centreText(layerState_.state(), activeRecenterKey()));
     }
     drawStatus(s);
     drawRegistration(s);

@@ -38,8 +38,9 @@ public:
     // Both must outlive the publisher.
     MenuPublisher(panel::PanelShareWriter& writer, MenuPicture& picture, const MenuSettings& settings);
 
-    // Creates the shared memory and says the menu is closed, so a game that starts later
-    // finds it. False with the cause; show tries again.
+    // Creates the shared memory and the texture, and says the menu is closed. The layer can
+    // then prepare for the texture before the first opening, not in the middle of a drive. No
+    // picture is announced yet. False with the cause; show tries again what failed.
     bool start(std::string& error);
 
     // Shows the menu with this view. Draws only when the view differs from the one shown;
