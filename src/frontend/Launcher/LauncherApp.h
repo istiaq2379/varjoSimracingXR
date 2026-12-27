@@ -199,6 +199,7 @@ private:
     // What the layer says about the rig's centre (layer-state.json, M5).
     menu::LayerStateReader layerState_;
     std::int64_t layerStateMs_ = 0;  // the next look at the file
+    void readLayerState();
     std::string activeRecenterKey() const;  // empty: none
 
     // Masks (rig.json, M4): limits from rig.schema.json, ranges from launcher.json's

@@ -266,29 +266,49 @@ DWORD renameOver(const std::filesystem::path& from, const std::filesystem::path&
     return code;
 }
 
+// Waits until the file's content is on the disk. ERROR_SUCCESS or the error.
+DWORD flushToDisk(const std::filesystem::path& path)
+{
+    const HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return GetLastError();
+    }
+    const DWORD code = FlushFileBuffers(file) != 0 ? ERROR_SUCCESS : GetLastError();
+    CloseHandle(file);
+    return code;
+}
+
 }  // namespace
 
 bool replaceFile(const std::filesystem::path& from, const std::filesystem::path& to, std::string& error)
 {
-    // MoveFileExW is refused with access denied while anyone has `to` open, even the layer,
-    // which shares everything when it reads a file it watches. The POSIX rename isn't, so
-    // it goes first. MoveFileExW is for drives without it. A program that has either file
-    // open without delete sharing (a virus scanner, say) still stops both, with a sharing
-    // violation or access denied: those are tried again, any other error is reported at
-    // once.
+    // The content goes to the disk before the name does. The other way round, a power cut
+    // could leave a file with this name and nothing usable in it.
+    // MoveFileExW is refused with access denied while anyone has `to` open, even with
+    // everything shared, as the layer reads rig.json and mask-switches.cfg. The POSIX rename
+    // isn't, so it goes first. MoveFileExW is for drives without it. A program that has
+    // either file open without delete sharing (a virus scanner, or the layer for the moment
+    // it reads test-mask.cfg) still stops both, with a sharing violation or access denied:
+    // those are tried again, any other error is reported at once.
     // Fixed retry mechanics, not a setting: 3 tries, 10 ms apart, at most 20 ms of
     // waiting on the UI thread.
     constexpr int kTries = 3;
     constexpr DWORD kRetryDelayMs = 10;
     DWORD code = ERROR_SUCCESS;
+    bool flushed = false;
     for (int attempt = 1; attempt <= kTries; ++attempt) {
-        if (renameOver(from, to) == ERROR_SUCCESS) {
-            return true;
+        if (!flushed) {
+            code = flushToDisk(from);
+            flushed = code == ERROR_SUCCESS;
         }
-        if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0) {
-            return true;
+        if (flushed) {
+            if (renameOver(from, to) == ERROR_SUCCESS ||
+                MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0) {
+                return true;
+            }
+            code = GetLastError();
         }
-        code = GetLastError();
         if ((code != ERROR_SHARING_VIOLATION && code != ERROR_ACCESS_DENIED) || attempt == kTries) {
             break;
         }

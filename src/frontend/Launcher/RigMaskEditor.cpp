@@ -341,16 +341,6 @@ MoveResult moveRigMask(RigConfig& config, const std::string& key, int axis, doub
     return MoveResult::Gone;
 }
 
-const MaskConfig* layoutMask(const RigConfig& config)
-{
-    const RigProfile* rig = config.activeRigProfile();
-    if (rig == nullptr) {
-        return nullptr;
-    }
-    const std::vector<MaskConfig*> masks = allMasks(const_cast<RigProfile&>(*rig));
-    return masks.empty() ? nullptr : masks.front();
-}
-
 // ---- Clamping ------------------------------------------------------------------------------
 
 namespace {

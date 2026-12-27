@@ -54,12 +54,6 @@ bool RigMaskStore::refresh()
     return true;
 }
 
-std::optional<std::array<double, 3>> RigMaskStore::position() const
-{
-    const config::MaskConfig* mask = editable() ? layoutMask(editor_.config()) : nullptr;
-    return mask != nullptr ? std::optional(mask->positionM) : std::nullopt;
-}
-
 void RigMaskStore::edited()
 {
     editPending_ = true;

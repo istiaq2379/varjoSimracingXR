@@ -15,12 +15,9 @@
 
 #include "RigMaskEditor.h"
 
-#include <array>
 #include <cstdint>
 #include <filesystem>
-#include <optional>
 #include <string>
-#include <vector>
 
 namespace srxr::frontend::rigmask {
 
@@ -56,10 +53,6 @@ public:
     const std::filesystem::path& file() const { return file_; }
     RigMaskEditor& editor() { return editor_; }
     const RigMaskEditor& editor() const { return editor_; }
-
-    // position_m of layoutMask, with what isn't written yet; nullopt when not editable or
-    // the rig has no masks.
-    std::optional<std::array<double, 3>> position() const;
 
     // ---- Changing ----
 

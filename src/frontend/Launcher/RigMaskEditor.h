@@ -129,11 +129,6 @@ enum class MoveResult {
 MoveResult moveRigMask(config::RigConfig& config, const std::string& key, int axis, double metres, const RigLimits& limits,
                        std::string& error);
 
-// The mask whose position stands for the layout: the active rig's first own mask, else the
-// first of its wheels, else of its button boxes. It doesn't depend on what is fitted, so
-// changing the wheel doesn't change it. nullptr when the rig has no masks.
-const config::MaskConfig* layoutMask(const config::RigConfig& config);
-
 // ---- Clamping to the schema ----------------------------------------------------------------
 
 // Clamps every value of every rig to the schema's limits (position_m, rotation_deg, the

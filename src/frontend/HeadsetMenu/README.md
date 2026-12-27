@@ -27,7 +27,9 @@ The layer says in `%LOCALAPPDATA%\SimRacingXR\layer-state.json` whether it could
 
 The menu also opens by itself then, on the Recenter line, once per game process and only when that game is in front. It closes when the centre is there or masking is off, unless you closed and opened it with the key meanwhile. A file that is missing, damaged or of another version, or whose game no longer runs, is ignored.
 
-`off` means that masking is off or can't work in this game, so a recenter wouldn't help and the launcher doesn't ask for one. The top of the window, its Recenter section and an open menu then say "No masks in this game." with the layer's reason. In the menu, the result of a key press shows first, until you choose another line.
+`off` means that masking is off or can't work in this game, so a recenter wouldn't help and the launcher doesn't ask for one. The top of the window, its Recenter section and an open menu then say "No masks in this game." with the layer's reason. In the menu, the result of a key press shows first, until you choose another line. If masking comes back and the centre is `needed`, a menu that `off` had closed opens by itself again.
+
+The file also says whether this game can show the menu: `"menu": "off"`, with a `menu_reason`. The menu then closes and doesn't open, its key does nothing, and the arrows and Enter stay with the game. The launcher's window shows the reason, or "The menu can't be shown in this game." when there is none. A file without `menu` means on.
 
 ## What the lines do
 
@@ -48,7 +50,7 @@ The lines follow the files, also when they change in the window, with a hotkey o
 
 A move and the window's Masks (rig.json) panel share one copy of the file, so neither overwrites the other. While a key repeats the file is written at most once per `rigMaskPanel.writeIntervalMs`, and the last position always. If someone else changed the file meanwhile, the menu reads it again and asks for the key press again; with an unwritten edit in the window, nothing is written until you choose Reload or Overwrite there.
 
-**How fast a move shows.** The layer looks at `rig.json` every `live_reload_ms` (250 ms by default). With `writeIntervalMs` at 100 ms, a press shows after at most about 0.4 s, plus a frame; 0.6 s in the rare case that the layer reads the file just while it is replaced. While a key is held the mask moves in jumps, about four a second. For smoother moves set `live_reload_ms = 100` in `test-mask.cfg` and restart the game.
+**How fast a move shows.** While the menu is shown, the layer looks at `rig.json` every 100 ms. With `writeIntervalMs` at 100 ms, a press shows after at most about 0.2 s, plus a frame; 0.3 s in the rare case that the layer reads the file just while it is replaced. While a key is held the mask moves up to ten times a second. With `live_reload_ms = 0` in `test-mask.cfg` a move shows only after the game is started again.
 
 While `mask-switches.cfg` can't be read, the menu doesn't know the masks' state, and the mask lines do nothing.
 

@@ -1,5 +1,5 @@
-// LayerState: what the layer in the game says about the rig's centre, read from
-// layer-state.json (M5; SR-04, SR-19, IF-08). Only the layer writes that file. Owner:
+// LayerState: what the layer in the game says about the rig's centre and the headset menu,
+// read from layer-state.json (M5; SR-04, SR-19, IF-08). Only the layer writes that file. Owner:
 // frontend-dev.
 //
 // Portable C++17. The person must see when there is no centre to use, since there are no
@@ -31,6 +31,8 @@ struct LayerState {
     bool running = false;  // "session": the game's OpenXR session runs; false: it has ended
     Centre centre = Centre::Default;
     std::string reason;  // why the centre is needed or masking is off; may be empty
+    bool menuOn = true;  // "menu": false when this game can't show the headset menu
+    std::string menuReason;  // "menu_reason": why not; may be empty
     std::uint32_t processId = 0;
 };
 bool operator==(const LayerState& a, const LayerState& b);
@@ -39,18 +41,23 @@ bool operator==(const LayerState& a, const LayerState& b);
 std::filesystem::path layerStatePath(const std::filesystem::path& dataRoot);
 
 // nullopt for text that can't be used: not JSON, another version, or a field that is
-// missing or has a value not listed above ("reason" may be missing). Other fields are
-// ignored.
+// missing or has a value not listed above. "reason", "menu" (then on) and "menu_reason" may
+// be missing. Other fields are ignored.
 std::optional<LayerState> parseLayerState(std::string_view text);
 
 // Whether the recenter key must be pressed now.
 bool centreNeeded(const std::optional<LayerState>& state);
 // Whether the running game has no masks whatever the person presses.
 bool maskingOff(const std::optional<LayerState>& state);
+// Whether the running game can't show the headset menu.
+bool menuOff(const std::optional<LayerState>& state);
 
 // One or two sentences for the person. recenterKey: e.g. "Ctrl+Alt+Home"; empty when
 // there is no recenter hotkey.
 std::string centreText(const std::optional<LayerState>& state, const std::string& recenterKey);
+// The layer's reason, which is a full sentence, else "The menu can't be shown in this
+// game."; empty unless menuOff.
+std::string menuOffText(const std::optional<LayerState>& state);
 
 class LayerStateReader {
 public:

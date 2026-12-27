@@ -152,23 +152,31 @@ void MenuSession::frontChanged(std::string_view process, std::uint32_t pid)
     if (wantedKeys().menuKey) {
         gamePid_ = pid;
     }
-    followCentre();
+    followLayer();
 }
 
 void MenuSession::layerState(const std::optional<LayerState>& state, const std::string& recenterKey)
 {
     layer_ = state;
     recenterKey_ = recenterKey;
-    followCentre();
+    followLayer();
 }
 
-void MenuSession::followCentre()
+bool MenuSession::menuOffHere() const
+{
+    return menuOff(layer_) && layer_->processId == gamePid_;
+}
+
+void MenuSession::followLayer()
 {
     if (!layer_ || !layer_->running) {
         return;
     }
-    if (layer_->centre != Centre::Needed) {
-        if (openedByItself_) {
+    if (menuOffHere() || layer_->centre != Centre::Needed) {
+        if (openedByItself_ && (menuOffHere() || maskingOff(layer_))) {
+            openedFor_ = 0;  // the person never closed it, so it may open again
+        }
+        if (openedByItself_ || menuOffHere()) {
             close();
         }
         return;
@@ -255,11 +263,15 @@ void MenuSession::move(Axis axis, double metres)
     if (now.all) {
         message_ = actions_.moveAllMasks(axis, metres);
         const RigMasks after = actions_.rigMasks();
-        if (after && !message_.failed) {
+        // A move that can't be written yet has still moved them.
+        const std::size_t k = static_cast<std::size_t>(axis);
+        const bool moved = after && after->readCount == list->readCount && !after->masks.empty() && !list->masks.empty() &&
+                           after->masks.front().positionM[k] != list->masks.front().positionM[k];
+        if (after && (moved || !message_.failed)) {
             if (after->readCount != shiftRead_) {
                 restartShift();
             }
-            shift_[static_cast<std::size_t>(axis)] += metres;
+            shift_[k] += metres;
         }
     } else if (now.mask == nullptr) {
         message_ = {"No mask is fitted now.", true};
@@ -288,7 +300,7 @@ std::string MenuSession::lostText(const RigMaskList& list) const
 void MenuSession::press(MenuKey key)
 {
     const KeysToRegister keys = wantedKeys();
-    if (key == MenuKey::ToggleMenu ? !keys.menuKey : !keys.navigationKeys) {
+    if (key == MenuKey::ToggleMenu ? !keys.menuKey || menuOffHere() : !keys.navigationKeys) {
         return;
     }
     if (key == MenuKey::ToggleMenu) {

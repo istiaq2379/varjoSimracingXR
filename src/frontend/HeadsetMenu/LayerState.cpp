@@ -32,7 +32,8 @@ const json::Value* member(const json::Value& object, const char* name, json::Typ
 
 bool operator==(const LayerState& a, const LayerState& b)
 {
-    return a.running == b.running && a.centre == b.centre && a.reason == b.reason && a.processId == b.processId;
+    return a.running == b.running && a.centre == b.centre && a.reason == b.reason && a.menuOn == b.menuOn &&
+           a.menuReason == b.menuReason && a.processId == b.processId;
 }
 
 std::filesystem::path layerStatePath(const std::filesystem::path& dataRoot)
@@ -63,6 +64,15 @@ std::optional<LayerState> parseLayerState(std::string_view text)
     if (const json::Value* reason = member(parsed.value, "reason", json::Type::String)) {
         state.reason = reason->text;
     }
+    if (const json::Value* menu = parsed.value.find("menu")) {
+        if (menu->type != json::Type::String || (menu->text != "on" && menu->text != "off")) {
+            return std::nullopt;
+        }
+        state.menuOn = menu->text == "on";
+    }
+    if (const json::Value* reason = member(parsed.value, "menu_reason", json::Type::String)) {
+        state.menuReason = reason->text;
+    }
     for (const CentreWord& word : kCentreWords) {
         if (centre->text == word.text) {
             state.centre = word.centre;
@@ -80,6 +90,19 @@ bool centreNeeded(const std::optional<LayerState>& state)
 bool maskingOff(const std::optional<LayerState>& state)
 {
     return state && state->running && state->centre == Centre::Off;
+}
+
+bool menuOff(const std::optional<LayerState>& state)
+{
+    return state && state->running && !state->menuOn;
+}
+
+std::string menuOffText(const std::optional<LayerState>& state)
+{
+    if (!menuOff(state)) {
+        return "";
+    }
+    return state->menuReason.empty() ? "The menu can't be shown in this game." : state->menuReason;
 }
 
 std::string centreText(const std::optional<LayerState>& state, const std::string& recenterKey)

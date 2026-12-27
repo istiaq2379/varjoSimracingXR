@@ -3,13 +3,67 @@
 
 #include "ConfigStore.h"
 
-#include <fstream>
 #include <system_error>
 #include <utility>
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <fstream>
+#endif
 
 namespace srxr::config {
 
 namespace fs = std::filesystem;
+
+namespace {
+
+// The first text.size() bytes; text is cut to what there is. nullptr, or what went wrong.
+const char* readBytes(const fs::path& path, std::string& text)
+{
+    constexpr const char* kCantOpen = "can't open the file (in use or no permission?)";
+    constexpr const char* kCantRead = "reading the file failed";
+#if defined(_WIN32)
+    // std::ifstream doesn't share deleting, so the launcher couldn't replace a file while the
+    // layer reads it.
+    const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return kCantOpen;
+    }
+    std::size_t got = 0;
+    DWORD chunk = 0;
+    bool ok = true;
+    do {
+        ok = ReadFile(file, text.data() + got, static_cast<DWORD>(text.size() - got), &chunk, nullptr) != 0;
+        got += chunk;
+    } while (ok && chunk != 0 && got < text.size());
+    CloseHandle(file);
+    if (!ok) {
+        return kCantRead;
+    }
+    text.resize(got);
+#else
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        return kCantOpen;
+    }
+    in.read(text.data(), static_cast<std::streamsize>(text.size()));
+    if (in.bad()) {
+        return kCantRead;
+    }
+    text.resize(static_cast<std::size_t>(in.gcount()));
+#endif
+    return nullptr;
+}
+
+}  // namespace
 
 FileRead readFileFromDisk(const fs::path& path)
 {
@@ -28,19 +82,12 @@ FileRead readFileFromDisk(const fs::path& path)
         read.error = "is not a file";
         return read;
     }
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        read.error = "can't open the file (in use or no permission?)";
-        return read;
-    }
     // One byte more than the reader takes, so a larger file is reported as too large.
     std::string text(json::kMaxDocumentBytes + 1, '\0');
-    in.read(text.data(), static_cast<std::streamsize>(text.size()));
-    if (in.bad()) {
-        read.error = "reading the file failed";
+    if (const char* why = readBytes(path, text)) {
+        read.error = why;
         return read;
     }
-    text.resize(static_cast<std::size_t>(in.gcount()));
     if (text.size() > json::kMaxDocumentBytes) {
         read.error = "the file is larger than 1 MiB";
         return read;

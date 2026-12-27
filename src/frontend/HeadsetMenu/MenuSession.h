@@ -136,7 +136,10 @@ public:
     // the centre is needed the menu says so. It then opens by itself, on Recenter, once per
     // game process, when that game is in front; and closes when the centre is there or
     // masking is off, unless it was opened with the key. While masking is off the menu says
-    // that, with the reason, and never asks for a recenter.
+    // that, with the reason, and never asks for a recenter. If masking comes back and the
+    // centre is needed, a menu that masking off had closed opens by itself again.
+    // While the layer says that this game can't show the menu it is closed, and the menu key
+    // does nothing.
     void layerState(const std::optional<LayerState>& state, const std::string& recenterKey);
 
     KeysToRegister wantedKeys() const;
@@ -182,7 +185,8 @@ private:
     std::array<double, 3> shift_{};  // of all masks together
     std::uint32_t shiftRead_ = 0;    // the readCount shift_ counts from
 
-    void followCentre();
+    void followLayer();
+    bool menuOffHere() const;  // the game that was in front last can't show the menu
     std::optional<LayerState> layer_;
     std::string recenterKey_;
     std::uint32_t openedFor_ = 0;   // the game process the menu has opened by itself for

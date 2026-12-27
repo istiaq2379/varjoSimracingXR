@@ -51,7 +51,8 @@ struct FileRead {
 using FileReader = std::function<FileRead(const std::filesystem::path& path)>;
 
 // Reads the whole file from disk; Missing when it doesn't exist, Failed (with the
-// reason) when it can't be read or is larger than json::kMaxDocumentBytes.
+// reason) when it can't be read or is larger than json::kMaxDocumentBytes. On Windows the
+// file can be replaced or deleted while it is read.
 FileRead readFileFromDisk(const std::filesystem::path& path);
 
 // Checks a schema-valid document for what the schema can't express. Returns false

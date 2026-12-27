@@ -35,7 +35,8 @@ std::optional<std::string> readTextFileUpTo(const std::filesystem::path& file, s
 // ---- Writing -----------------------------------------------------------------------
 
 // Replaces `to` with `from` in one step, `to` existing or not. The launcher uses
-// WinUtil.h's replaceFile, which also works while the layer has the file open; the default
+// WinUtil.h's replaceFile, which also works while the layer has the file open and first
+// waits until `from` is on the disk; the default
 // below, std::filesystem::rename, does the same on POSIX and is what most tests use.
 using ReplaceFileFn = std::function<bool(const std::filesystem::path& from, const std::filesystem::path& to, std::string& error)>;
 bool replaceFileStd(const std::filesystem::path& from, const std::filesystem::path& to, std::string& error);

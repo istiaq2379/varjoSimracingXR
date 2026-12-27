@@ -247,6 +247,9 @@ void LauncherApp::draw()
     } else if (menu::maskingOff(layerState_.state())) {
         wrappedColored(kAmber, menu::centreText(layerState_.state(), activeRecenterKey()));
     }
+    if (menu_ && menu::menuOff(layerState_.state())) {
+        wrappedColored(kAmber, menu::menuOffText(layerState_.state()));
+    }
     drawStatus(s);
     drawRegistration(s);
     drawBench(s);
@@ -559,6 +562,7 @@ bool LauncherApp::onHotkey(int id)
     if (menu::HeadsetMenuWin::isMenuHotkey(id)) {
         if (menu_) {
             if (!menu_->isOpen()) {
+                readLayerState();    // whether this game can show the menu
                 refreshMenuFiles();  // the first picture shows what the files hold
             }
             menu_->onHotkey(id);
@@ -1245,15 +1249,20 @@ std::string LauncherApp::activeRecenterKey() const
     return recenterHotkeyActive_ ? recenter::toString(recenterConfig_.hotkey) : std::string();
 }
 
+void LauncherApp::readLayerState()
+{
+    layerState_.poll();
+    if (menu_) {
+        menu_->layerState(layerState_.state(), activeRecenterKey());
+    }
+}
+
 void LauncherApp::tick(bool windowDrawn)
 {
     if (steadyMs() >= layerStateMs_) {
         constexpr std::int64_t kLayerStatePeriodMs = 500;
         layerStateMs_ = steadyMs() + kLayerStatePeriodMs;
-        layerState_.poll();
-        if (menu_) {
-            menu_->layerState(layerState_.state(), activeRecenterKey());
-        }
+        readLayerState();
     }
     if (!windowDrawn) {
         rigDragging_ = false;
@@ -1391,8 +1400,13 @@ void LauncherApp::drawHeadsetMenu()
         wrappedColored(kRed, "No headset menu: " + menuOff_);
     } else {
         ImGui::Text("Key: %s (%s)   Menu: %s", recenter::toString(*menuConfig_.hotkey).c_str(),
-                    menu_->keyRegistered() ? "a game is in front, so it works now" : "works while a game is in front",
+                    menu::menuOff(layerState_.state()) ? "doesn't work in this game"
+                    : menu_->keyRegistered()           ? "a game is in front, so it works now"
+                                                       : "works while a game is in front",
                     menu_->isOpen() ? "open" : "closed");
+        if (menu::menuOff(layerState_.state())) {
+            wrappedColored(kAmber, menu::menuOffText(layerState_.state()));
+        }
         ImGui::TextColored(kGrey, "Graphics adapter: %s; the game must use the same one.", menu_->adapter().c_str());
         for (const std::string& warning : menu_->warnings()) {
             wrappedColored(kRed, warning);
