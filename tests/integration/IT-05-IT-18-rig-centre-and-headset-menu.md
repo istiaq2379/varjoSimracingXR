@@ -73,14 +73,14 @@
 Stay stationary in the pits, **engine running**, in neutral.
 
 10. **Ignition.** Press `I`. A panel opens in front of you, a little below eye height. **The engine must keep running.** Press `I` again: the panel closes and the engine still runs. Do this three times. If the engine stops, write it down and go on.
-11. **Choose lines.** Open the menu. Up and Down move through Cabin mask, Wheel mask, Button box mask, Recenter, Masks left / right, Masks up / down, Masks forward / back and Close. Turn your head: the panel stays where it opened. Screenshot: `03-menu.png`.
+11. **Choose lines.** Open the menu. Up and Down move through Cabin mask, Wheel mask, Button box mask, Recenter, Masks left / right, Masks down / up, Masks forward / back and Close. Turn your head: the panel stays where it opened. Screenshot: `03-menu.png`.
 12. **Masks off, one at a time.** The ring on the wheel is inside the big box, so turn the box off first.
     - Cabin mask, Enter: the big box goes; the ring and the button box patch stay.
     - Wheel mask, Left: the ring goes.
     - Button box mask, Enter: all masks are gone, the game is whole, and the menu is still there.
     - Turn all three back on: Right for one, Enter for the others. Each comes back.
 13. **Recenter from the menu.** Go to Recenter, sit normally, look straight ahead, Enter. The masks move in front of you and the menu says `Recenter sent at ...`.
-14. **Move the masks.** On Masks left / right, press Right five times: all masks move 5 cm to the right, 1 cm a press. Press Left five times: back. On Masks up / down, press Right three times: 3 cm up, so `35.0 cm down` becomes `32.0 cm down`. **Leave it like that.** Hold Left or Right for a moment on Masks forward / back to see it repeat, then put it back at the number it had.
+14. **Move the masks.** On Masks left / right, press Right five times: all masks move 5 cm to the right, 1 cm a press. Press Left five times: back. On Masks down / up, press Right three times: 3 cm up, so `35.0 cm down` becomes `32.0 cm down`. **Leave it like that.** Hold Left or Right for a moment on Masks forward / back to see it repeat, then put it back at the number it had.
 15. **Do the keys also reach iRacing while the menu is open?** Write down anything in iRacing that reacted to the arrows or Enter.
 16. **Menu closed: the keys belong to the game again.** Close it with the Close line. Open iRacing's text chat, type `test`, move with Left and Right, and send with Enter: all must work. Then try the letter `i` in chat: it should open the menu instead of typing. That is a known limit; write down what happens.
 17. **Outside iRacing.** Alt+Tab to Notepad with the sim still running, and type `iii`. It must type normally and open no menu. Do the same in a search box of the iRacing UI.
@@ -93,7 +93,7 @@ Stay stationary and look at one spot. `Ctrl+Shift+3` switches the button box mas
     - Block 1: menu closed.
     - Block 2: menu open, hands off the keys.
     - Block 3: menu open, pressing Up and Down all the time.
-19. **Leave for the restart:** Button box mask **off**, Masks up / down still 3 cm up, menu closed. Note the three position numbers. Screenshots of the masks (`04-end.png`) and the menu (`05-end-menu.png`), then close the menu.
+19. **Leave for the restart:** Button box mask **off**, Masks down / up still 3 cm up, menu closed. Note the three position numbers. Screenshots of the masks (`04-end.png`) and the menu (`05-end-menu.png`), then close the menu.
 20. **Quit** the session normally and close the iRacing UI. Then:
 
     ```powershell
