@@ -33,6 +33,7 @@
 #include <windows.h>
 
 #include <cstdlib>
+#include <cstring>
 #endif
 
 #include "FakeNextLayer.hpp"
@@ -489,6 +490,26 @@ public:
 private:
     std::wstring m_old;
 };
+
+// One try at renaming `from` over `to`, the way the launcher does it (WinUtil's
+// replaceFile): works while `to` is open only if whoever has it open shares deleting.
+DWORD renameOver(const std::filesystem::path& from, const std::filesystem::path& to)
+{
+    const std::wstring target = to.wstring();
+    const size_t nameBytes = target.size() * sizeof(wchar_t);
+    std::vector<unsigned char> buffer(sizeof(FILE_RENAME_INFO) + nameBytes);
+    auto* info = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
+    info->Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS;
+    info->FileNameLength = static_cast<DWORD>(nameBytes);
+    std::memcpy(info->FileName, target.c_str(), nameBytes);
+    const HANDLE file = CreateFileW(from.c_str(), DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return GetLastError();
+    const DWORD code =
+        SetFileInformationByHandle(file, FileRenameInfoEx, info, static_cast<DWORD>(buffer.size())) != 0 ? ERROR_SUCCESS : GetLastError();
+    CloseHandle(file);
+    return code;
+}
 }  // namespace
 
 TEST(MaskSwitchesSystemFile, UT15_ReadsTheLaunchersFile)
@@ -562,8 +583,9 @@ TEST(MaskSwitchesSystemFile, UT15_TheLauncherCanReplaceTheFileWhileItIsBeingRead
     const MaskSwitchesFile file = srxr::systemMaskSwitchesFile();
 
     // Reads far more often than the layer's, against the launcher's way of writing: a new file
-    // renamed over the old one, tried 3 times 10 ms apart (WinUtil's replaceFile), since
-    // Windows refuses it while the file is open.
+    // renamed over the old one. One try each, where the launcher has 3: more tries would hide
+    // a read that doesn't share deleting, which refuses many of these. A few may still fail,
+    // since a virus scanner can have a file open.
     std::atomic<bool> done{false};
     std::atomic<int> reads{0};
     std::thread reader([&]() {
@@ -576,22 +598,18 @@ TEST(MaskSwitchesSystemFile, UT15_TheLauncherCanReplaceTheFileWhileItIsBeingRead
     });
     const bool started = eventually([&]() { return reads.load() > 0; });
     int failed = 0;
-    std::string firstError;
+    DWORD firstError = ERROR_SUCCESS;
     const std::filesystem::path next = path.parent_path() / "mask-switches.cfg.tmp";
     for (int i = 0; i < 100; ++i) {
         srxr_test::writeTextFile(next, i % 2 == 0 ? "wheel = off\n" : "cabin = off\n");
-        std::error_code error;
-        for (int attempt = 1; attempt <= 3; ++attempt) {
-            std::filesystem::rename(next, path, error);
-            if (!error || attempt == 3) break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
-        if (error && failed++ == 0) firstError = error.message();
+        const DWORD error = renameOver(next, path);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));  // in step with the reader, so they meet often
+        if (error != ERROR_SUCCESS && failed++ == 0) firstError = error;
     }
     done.store(true);
     reader.join();
     EXPECT_TRUE(started);
-    EXPECT_EQ(0, failed) << "first error: " << firstError;
+    EXPECT_LE(failed, 5) << "of 100, first error: " << firstError;
 }
 
 TEST(MaskSwitchesSystemFile, UT15_WithoutLocalAppDataTheFileIsMissing)
