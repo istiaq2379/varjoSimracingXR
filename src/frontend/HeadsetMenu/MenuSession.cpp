@@ -149,7 +149,7 @@ MenuSession::MenuSession(const recenter::Hotkey& menuHotkey, double positionStep
 void MenuSession::frontChanged(std::string_view process, std::uint32_t pid)
 {
     front_ = process;
-    if (wantedKeys().menuKey) {
+    if (gameInFront()) {
         gamePid_ = pid;
     }
     followLayer();
@@ -181,7 +181,7 @@ void MenuSession::followLayer()
         }
         return;
     }
-    const bool inFront = wantedKeys().menuKey && gamePid_ == layer_->processId;
+    const bool inFront = gameInFront() && gamePid_ == layer_->processId;
     if (!inFront || openedFor_ == layer_->processId) {
         return;
     }
@@ -200,8 +200,16 @@ void MenuSession::gameEnded()
     close();
 }
 
+bool MenuSession::gameInFront() const
+{
+    return keysToRegister(front_, games_, false).menuKey;
+}
+
 KeysToRegister MenuSession::wantedKeys() const
 {
+    if (gameInFront() && menuOffHere()) {
+        return {};  // the menu can't be shown there: every key stays with the game
+    }
     return keysToRegister(front_, games_, model_.isOpen());
 }
 
@@ -300,7 +308,7 @@ std::string MenuSession::lostText(const RigMaskList& list) const
 void MenuSession::press(MenuKey key)
 {
     const KeysToRegister keys = wantedKeys();
-    if (key == MenuKey::ToggleMenu ? !keys.menuKey || menuOffHere() : !keys.navigationKeys) {
+    if (key == MenuKey::ToggleMenu ? !keys.menuKey : !keys.navigationKeys) {
         return;
     }
     if (key == MenuKey::ToggleMenu) {

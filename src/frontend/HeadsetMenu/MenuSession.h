@@ -138,8 +138,8 @@ public:
     // masking is off, unless it was opened with the key. While masking is off the menu says
     // that, with the reason, and never asks for a recenter. If masking comes back and the
     // centre is needed, a menu that masking off had closed opens by itself again.
-    // While the layer says that this game can't show the menu it is closed, and the menu key
-    // does nothing.
+    // While the layer says that this game can't show the menu it is closed, and
+    // every key, the menu key too, stays with the game.
     void layerState(const std::optional<LayerState>& state, const std::string& recenterKey);
 
     KeysToRegister wantedKeys() const;
@@ -186,6 +186,7 @@ private:
     std::uint32_t shiftRead_ = 0;    // the readCount shift_ counts from
 
     void followLayer();
+    bool gameInFront() const;
     bool menuOffHere() const;  // the game that was in front last can't show the menu
     std::optional<LayerState> layer_;
     std::string recenterKey_;

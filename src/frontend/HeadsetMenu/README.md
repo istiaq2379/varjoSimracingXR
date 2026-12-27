@@ -29,7 +29,7 @@ The menu also opens by itself then, on the Recenter line, once per game process 
 
 `off` means that masking is off or can't work in this game, so a recenter wouldn't help and the launcher doesn't ask for one. The top of the window, its Recenter section and an open menu then say "No masks in this game." with the layer's reason. In the menu, the result of a key press shows first, until you choose another line. If masking comes back and the centre is `needed`, a menu that `off` had closed opens by itself again.
 
-The file also says whether this game can show the menu: `"menu": "off"`, with a `menu_reason`. The menu then closes and doesn't open, its key does nothing, and the arrows and Enter stay with the game. The launcher's window shows the reason, or "The menu can't be shown in this game." when there is none. A file without `menu` means on.
+The file also says whether this game can show the menu: `"menu": "off"`, with a `menu_reason`. The menu then closes and doesn't open, and all keys, the menu key too, stay with the game. The launcher's window shows the reason, or "The menu can't be shown in this game." when there is none. A file without `menu` means on.
 
 ## What the lines do
 
