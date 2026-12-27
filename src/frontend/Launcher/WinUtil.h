@@ -51,10 +51,10 @@ std::optional<std::int64_t> fileWriteUnixS(const std::filesystem::path& file);
 // HKLM\...\Session Manager\Environment), as installer/dev/LayerRegistration.ps1 warns.
 std::vector<std::string> globalEnvironmentWarnings(const LayerVariables& variables);
 
-// Replaces `to` with `from` in one step (MoveFileExW with MOVEFILE_REPLACE_EXISTING and
-// MOVEFILE_WRITE_THROUGH), `to` existing or not; both on the same volume. A sharing
-// violation or access denied (the layer reading the file) is tried again, 3 tries
-// 10 ms apart. The ReplaceFileFn (FileAccess.h) for the files the layer watches.
+// Replaces `to` with `from` in one step, `to` existing or not; both on the same volume.
+// Works while the layer reads `to` (a rename with POSIX semantics; MoveFileExW where the
+// drive doesn't have it). A sharing violation or access denied (a program that doesn't
+// share deleting) is tried again, 3 tries 10 ms apart. The ReplaceFileFn (FileAccess.h) for the files the layer watches.
 bool replaceFile(const std::filesystem::path& from, const std::filesystem::path& to, std::string& error);
 
 // Waits (Sleep). For a few milliseconds at most on the UI thread.

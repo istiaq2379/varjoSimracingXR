@@ -5,10 +5,12 @@
 #include <shellapi.h>
 #include <tlhelp32.h>
 
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace srxr::frontend::win {
 
@@ -238,18 +240,51 @@ std::vector<std::string> globalEnvironmentWarnings(const LayerVariables& v)
     return out;
 }
 
+namespace {
+
+// Renames `from` over `to` with POSIX semantics (Windows 10 1709 or later, NTFS), which
+// works while others have `to` open, as long as they share deleting. ERROR_SUCCESS or the
+// error.
+DWORD renameOver(const std::filesystem::path& from, const std::filesystem::path& to)
+{
+    const std::wstring target = std::filesystem::absolute(to).wstring();
+    const std::size_t nameBytes = target.size() * sizeof(wchar_t);
+    std::vector<std::byte> buffer(sizeof(FILE_RENAME_INFO) + nameBytes);  // zeros; the struct has room for the ending null
+    auto* info = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
+    info->Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS;
+    info->FileNameLength = static_cast<DWORD>(nameBytes);
+    std::memcpy(info->FileName, target.c_str(), nameBytes);
+
+    const HANDLE file = CreateFileW(from.c_str(), DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return GetLastError();
+    }
+    const DWORD code =
+        SetFileInformationByHandle(file, FileRenameInfoEx, info, static_cast<DWORD>(buffer.size())) != 0 ? ERROR_SUCCESS : GetLastError();
+    CloseHandle(file);
+    return code;
+}
+
+}  // namespace
+
 bool replaceFile(const std::filesystem::path& from, const std::filesystem::path& to, std::string& error)
 {
-    // Another process may have the file open for a moment without delete sharing, as the
-    // layer has when it reads a file it watches, and a replace during that time fails
-    // with a sharing violation or access denied. Those are tried again; any other error
-    // is reported at once.
+    // MoveFileExW is refused with access denied while anyone has `to` open, even the layer,
+    // which shares everything when it reads a file it watches. The POSIX rename isn't, so
+    // it goes first. MoveFileExW is for drives without it. A program that has either file
+    // open without delete sharing (a virus scanner, say) still stops both, with a sharing
+    // violation or access denied: those are tried again, any other error is reported at
+    // once.
     // Fixed retry mechanics, not a setting: 3 tries, 10 ms apart, at most 20 ms of
     // waiting on the UI thread.
     constexpr int kTries = 3;
     constexpr DWORD kRetryDelayMs = 10;
     DWORD code = ERROR_SUCCESS;
     for (int attempt = 1; attempt <= kTries; ++attempt) {
+        if (renameOver(from, to) == ERROR_SUCCESS) {
+            return true;
+        }
         if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0) {
             return true;
         }
