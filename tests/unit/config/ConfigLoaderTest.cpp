@@ -26,8 +26,12 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "ConfigLoader.h"
@@ -223,6 +227,49 @@ TEST_F(ConfigLoaderRig, UT02_CommentsAndAByteOrderMarkAreAllowed)
     const cfg::LoadResult r = m_loader.load(cfg::kRigFileName);
     EXPECT_TRUE(r.accepted) << r.error;
     EXPECT_DOUBLE_EQ(0.7, firstBoxWidth(r.config));
+}
+
+TEST(ConfigLoaderDisk, UT02_ReadFileFromDiskSaysWhatItFound)
+{
+    using Status = cfg::FileRead::Status;
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path() / ("srxr-ut02-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    ASSERT_TRUE(std::filesystem::create_directories(dir));
+    const std::filesystem::path file = dir / std::filesystem::u8path("r\xC3\xADg.json");
+    const auto put = [&](const std::string& text) { std::ofstream(file, std::ios::binary | std::ios::trunc) << text; };
+
+    cfg::FileRead read = cfg::readFileFromDisk(file);
+    EXPECT_EQ(Status::Missing, read.status);
+    read = cfg::readFileFromDisk(dir / "no folder" / "rig.json");
+    EXPECT_EQ(Status::Missing, read.status);
+
+    put("");
+    read = cfg::readFileFromDisk(file);
+    EXPECT_EQ(Status::Ok, read.status) << read.error;
+    EXPECT_EQ("", read.text);
+
+    const std::string odd("line\r\nand \0 and \x1A and \xFF\n", 25);  // as it is, nothing translated
+    put(odd);
+    read = cfg::readFileFromDisk(file);
+    EXPECT_EQ(Status::Ok, read.status) << read.error;
+    EXPECT_EQ(odd, read.text);
+
+    put(std::string(json::kMaxDocumentBytes, 'x'));
+    read = cfg::readFileFromDisk(file);
+    EXPECT_EQ(Status::Ok, read.status) << read.error;
+    EXPECT_EQ(json::kMaxDocumentBytes, read.text.size());
+    for (const std::size_t more : {std::size_t{1}, json::kMaxDocumentBytes}) {
+        put(std::string(json::kMaxDocumentBytes + more, 'x'));
+        read = cfg::readFileFromDisk(file);
+        EXPECT_EQ(Status::Failed, read.status);
+        EXPECT_NE(std::string::npos, read.error.find("larger than 1 MiB")) << read.error;
+    }
+
+    read = cfg::readFileFromDisk(dir);
+    EXPECT_EQ(Status::Failed, read.status);
+    EXPECT_FALSE(read.error.empty());
+    std::error_code ignored;
+    std::filesystem::remove_all(dir, ignored);
 }
 
 TEST(ConfigLoader, UT02_UnregisteredNameIsRefused)

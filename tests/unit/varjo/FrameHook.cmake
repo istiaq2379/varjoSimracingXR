@@ -5,7 +5,7 @@
 # M4's masks from rig.json (RigMasksTest.cpp, FakeRigFile; links srxr_config through
 # srxr_framehook), and M5's rig centre and headset menu in the hooks
 # (FrameHookSpacesTest.cpp, HeadsetPanelFakes) with UT-12's rig-anchor.json
-# (RigAnchorStoreTest.cpp).
+# (RigAnchorStoreTest.cpp) and mask meshes uploaded in steps (MeshUploadTest.cpp).
 #
 # The code under test is src/varjo's own srxr_framehook static library, the same code
 # the layer DLL links; the DLL itself isn't built here. No OpenXR loader or runtime:
@@ -19,6 +19,7 @@ add_executable(ut_varjo_framehook
     "${CMAKE_CURRENT_LIST_DIR}/FrameHookSpacesTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/RigAnchorStoreTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/RigMasksTest.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/MeshUploadTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/FrameTimerTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/LayerLogTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/MaskSettingsTest.cpp"

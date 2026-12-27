@@ -273,9 +273,17 @@ protected:
         EXPECT_EQ(centre, field(text, "centre")) << text;
         const std::string reason = field(text, "reason");
         EXPECT_EQ(centre == "needed" || centre == "off", !reason.empty()) << text;
-        // Exactly the one line of the README, ended like any text file.
-        EXPECT_EQ("{\"version\": 1, \"session\": \"running\", \"centre\": \"" + centre + "\", \"reason\": \"" + reason +
-                      "\", \"process_id\": " + std::to_string(processId()) + "}\n",
+        expectText(text, "running", centre, reason);
+    }
+    // Exactly the one line of the README, ended like any text file.
+    static void expectText(const std::string& text, const std::string& session, const std::string& centre, const std::string& reason)
+    {
+        const std::string menu = field(text, "menu");
+        const std::string menuReason = field(text, "menu_reason");
+        EXPECT_TRUE(menu == "on" || menu == "off") << text;
+        EXPECT_EQ(menu == "off", !menuReason.empty()) << text;
+        EXPECT_EQ("{\"version\": 1, \"session\": \"" + session + "\", \"centre\": \"" + centre + "\", \"reason\": \"" + reason +
+                      "\", \"menu\": \"" + menu + "\", \"menu_reason\": \"" + menuReason + "\", \"process_id\": " + std::to_string(processId()) + "}\n",
             text);
     }
 
@@ -649,7 +657,8 @@ TEST_F(FrameHookCentre, UT15_GoodFileIsRestoredAndNeverDrawnElsewhere)
     EXPECT_EQ(1, m_files->anchorWrites);
     endGame(g);
     const std::vector<std::string> lines = srxr_test::readLines(goodLog());
-    EXPECT_EQ(1u, srxr_test::linesContaining(lines, "Reference spaces the runtime offers: VIEW, LOCAL, STAGE").size());
+    expectFramePathLineOnce(srxr_test::linesContaining(lines, "Reference spaces the runtime offers: VIEW, LOCAL, STAGE").size(),
+        layer->log().droppedLines(), "the reference spaces");
 }
 
 TEST_F(FrameHookCentre, UT15_DamagedOrOversizedFileMeansNoMasksUntilAPress)
@@ -1289,6 +1298,45 @@ TEST_F(FrameHookMaskOff, UT15_FourViewsAreOffOnlyAfterTheWaitAndTwoBringTheMasks
     endGame(g);
 }
 
+TEST_F(FrameHookMaskOff, UT15_FramesWithoutA3dViewLeaveTheCentreAsItWas)
+{
+    const auto loadingFrames = [&](Layer& layer, MaskGame& g, int count) {
+        g.noProjection = true;
+        for (int i = 0; i < count; ++i) {
+            ASSERT_NO_FATAL_FAILURE(frame(g));
+            EXPECT_EQ(&g.endInfo, fakeNext().endInfoPtr);
+            layer.pollRigAnchor();
+        }
+        g.noProjection = false;
+    };
+    saveCentreAt(kSeated.place);
+    MaskGame g;
+    auto layer = start(g, offSettings());
+    ASSERT_FALSE(HasFatalFailure());
+    ASSERT_NO_FATAL_FAILURE(loadingFrames(*layer, g, 20 * kLongerThanTheWait));  // from the first frame on
+    EXPECT_TRUE(seen(*layer, Reason::NoProjectionLayer));
+    expectCentre(*layer, "restored");
+    ASSERT_NO_FATAL_FAILURE(frame(g));
+    ASSERT_NO_FATAL_FAILURE(framesAt(g, 2, kSeated.place));
+    expectCentre(*layer, "restored");
+    ASSERT_NO_FATAL_FAILURE(loadingFrames(*layer, g, 20 * kLongerThanTheWait));  // and in between
+    expectCentre(*layer, "restored");
+    EXPECT_EQ(1u, m_files->states.size());
+
+    // Four views still are off, also with such frames in between, and stay so through them.
+    quadViews(g, true);
+    for (int i = 0; i < 2 * kLongerThanTheWait; ++i) {
+        ASSERT_NO_FATAL_FAILURE(gamesOwnFrames(g, 1));
+        ASSERT_NO_FATAL_FAILURE(loadingFrames(*layer, g, 1));
+    }
+    expectCentre(*layer, "off");
+    EXPECT_NE(std::string::npos, field(lastState(*layer), "reason").find("quad views")) << lastState(*layer);
+    ASSERT_NO_FATAL_FAILURE(loadingFrames(*layer, g, 20 * kLongerThanTheWait));
+    expectCentre(*layer, "off");
+    EXPECT_EQ(2u, m_files->states.size());
+    endGame(g);
+}
+
 TEST_F(FrameHookMaskOff, UT15_EveryMaskSwitchedOffIsNotOff)
 {
     saveCentreAt(kSeated.place);
@@ -1369,8 +1417,7 @@ TEST_F(FrameHookCentre, UT15_StateIsWrittenOnlyWhenItChangesAndAtSessionEnd)
     ASSERT_EQ(2u, m_files->states.size());
     endGame(g);
     ASSERT_EQ(3u, m_files->states.size());
-    EXPECT_EQ("{\"version\": 1, \"session\": \"ended\", \"centre\": \"set\", \"reason\": \"\", \"process_id\": " + std::to_string(processId()) + "}\n",
-        m_files->states.back());
+    expectText(m_files->states.back(), "ended", "set", "");
 }
 
 TEST_F(FrameHookCentre, UT15_FailingStateWriteCostsOnlyTheMessage)
@@ -1390,26 +1437,71 @@ TEST_F(FrameHookCentre, UT15_FailingStateWriteCostsOnlyTheMessage)
     endGame(g);
     ASSERT_FALSE(m_files->states.empty());
     EXPECT_EQ("ended", field(m_files->states.back(), "session"));
-    EXPECT_GE(srxr_test::linesContaining(srxr_test::readLines(goodLog()), "UT-15 the disk is full").size(), 1u);
+    if (srxr_test::linesContaining(srxr_test::readLines(goodLog()), "UT-15 the disk is full").empty()) {
+        EXPECT_GT(layer->log().droppedLines(), 0u) << "no line, and no dropped line counted";
+    }
 }
 
-TEST_F(FrameHookCentre, UT15_PassThroughWritesNeitherFile)
+TEST_F(FrameHookCentre, UT15_PassThroughSaysMaskingIsOffAndNeverWritesTheCentre)
 {
     srxr::FrameHookSettings settings = centreSettings();
     settings.loadMaskSettings = [] { return maskLoad(srxr::LayerMode::PassThrough); };
     MaskGame g;
     auto layer = start(g, settings);
     ASSERT_FALSE(HasFatalFailure());
+    expectCentre(*layer, "off");
+    EXPECT_EQ("Masking is set to off.", field(lastState(*layer), "reason"));
     request(*layer);
     for (int i = 0; i < 5; ++i) {
         ASSERT_NO_FATAL_FAILURE(frame(g));
         expectGamesFrameWentDown(g);
+        layer->pollRigAnchor();
     }
-    layer->pollRigAnchor();
+    EXPECT_EQ(1u, m_files->states.size());
     endGame(g);
-    EXPECT_TRUE(m_files->states.empty());
+    ASSERT_EQ(2u, m_files->states.size());
+    expectText(m_files->states.back(), "ended", "off", "Masking is set to off.");
     EXPECT_EQ(0, m_files->anchorWrites);
     EXPECT_EQ(0u, fakeSpacesMade(XR_REFERENCE_SPACE_TYPE_STAGE));
+}
+
+TEST_F(FrameHookCentre, UT15_PassThroughInstanceDestroyedWithItsSessionSaysEnded)
+{
+    srxr::FrameHookSettings settings = centreSettings();
+    settings.loadMaskSettings = [] { return maskLoad(srxr::LayerMode::PassThrough); };
+    MaskGame g;
+    auto layer = start(g, settings);
+    ASSERT_FALSE(HasFatalFailure());
+    ASSERT_NO_FATAL_FAILURE(frame(g));
+    expectCentre(*layer, "off");
+    ASSERT_EQ(XR_SUCCESS, g.destroyInstance(g.instance));
+    ASSERT_EQ(2u, m_files->states.size());
+    expectText(m_files->states.back(), "ended", "off", "Masking is set to off.");
+    EXPECT_EQ(0, m_files->anchorWrites);
+}
+
+TEST_F(FrameHookCentre, UT15_ModeMaskWithoutARendererSaysWhyThereAreNoMasks)
+{
+    saveCentreAt(kSeated.place);
+    srxr::FrameHookSettings settings = centreSettings();
+    settings.makeMaskRenderer = nullptr;
+    MaskGame g;
+    auto layer = start(g, settings);
+    ASSERT_FALSE(HasFatalFailure());
+    expectCentre(*layer, "off");
+    const std::string reason = field(lastState(*layer), "reason");
+    EXPECT_EQ(0u, reason.find("Masking can't start in this game: ")) << reason;
+    EXPECT_EQ('.', reason.back()) << reason;
+    for (int i = 0; i < 5; ++i) {
+        ASSERT_NO_FATAL_FAILURE(frame(g));
+        expectGamesFrameWentDown(g);
+        layer->pollRigAnchor();
+    }
+    EXPECT_EQ(1u, m_files->states.size());
+    endGame(g);
+    ASSERT_EQ(2u, m_files->states.size());
+    expectText(m_files->states.back(), "ended", "off", reason);
+    EXPECT_EQ(0, m_files->anchorWrites);
 }
 
 TEST_F(FrameHookCentre, UT15_WriterThreadSavesAndWithoutOneTheCentreIsWrittenAtTheEnd)
@@ -1792,6 +1884,119 @@ TEST_F(FrameHookMenu, UT15_FramesWithTheCentreAndTheMenuDontAllocate)
     endGame(g);
 }
 
+// ---- rig.json is looked at more often while the menu is shown ----------------------------------------
+
+class FrameHookMenuCheck : public FrameHookMenu
+{
+protected:
+    srxr::FrameHookSettings checkSettings(uint32_t liveReloadMs, uint32_t menuMs = 100)
+    {
+        srxr::FrameHookSettings s = menuSettings();
+        s.loadMaskSettings = [liveReloadMs] {
+            srxr::MaskSettingsLoad load = maskLoad(srxr::LayerMode::Mask);
+            load.settings.liveReloadMs = liveReloadMs;
+            return load;
+        };
+        s.menuRigCheckMs = menuMs;
+        return s;
+    }
+};
+
+TEST_F(FrameHookMenuCheck, UT15_RigJsonIsCheckedMoreOftenOnlyWhileTheMenuIsShown)
+{
+    MaskGame g;
+    auto layer = maskedGame(g, checkSettings(250));
+    ASSERT_FALSE(HasFatalFailure());
+    EXPECT_EQ(250u, layer->maskStatus().rigCheckMs);
+    publish(false);
+    ASSERT_NO_FATAL_FAILURE(frame(g));
+    EXPECT_EQ(250u, layer->maskStatus().rigCheckMs) << "announced, closed";
+    for (int i = 0; i < 2; ++i) {
+        publish(true);
+        ASSERT_NO_FATAL_FAILURE(frame(g));
+        expectSent(g, true, true);
+        EXPECT_EQ(100u, layer->maskStatus().rigCheckMs);
+        ASSERT_NO_FATAL_FAILURE(frame(g));
+        EXPECT_EQ(100u, layer->maskStatus().rigCheckMs);
+        publish(false);
+        ASSERT_NO_FATAL_FAILURE(frame(g));
+        expectSent(g, true, false);
+        EXPECT_EQ(250u, layer->maskStatus().rigCheckMs);
+    }
+    publish(true);
+    ASSERT_NO_FATAL_FAILURE(frame(g));
+    EXPECT_EQ(100u, layer->maskStatus().rigCheckMs);
+    m_world.kill(kLauncher);
+    ASSERT_NO_FATAL_FAILURE(frame(g));
+    EXPECT_EQ(250u, layer->maskStatus().rigCheckMs) << "the launcher crashed";
+    endGame(g);
+}
+
+TEST_F(FrameHookMenuCheck, UT15_ASessionThatEndsWithTheMenuShownGoesBackToTheSlowCheck)
+{
+    MaskGame g;
+    auto layer = maskedGame(g, checkSettings(250));
+    ASSERT_FALSE(HasFatalFailure());
+    publish(true);
+    ASSERT_NO_FATAL_FAILURE(frame(g));
+    ASSERT_EQ(100u, layer->maskStatus().rigCheckMs);
+    for (XrSwapchain& s : g.swapchains) {
+        EXPECT_EQ(XR_SUCCESS, g.destroySwapchain(s));
+        s = XR_NULL_HANDLE;
+    }
+    ASSERT_EQ(XR_SUCCESS, g.destroySession(g.session));
+    g.session = XR_NULL_HANDLE;
+    EXPECT_EQ(250u, layer->maskStatus().rigCheckMs);
+    endGame(g);
+}
+
+TEST_F(FrameHookMenuCheck, UT15_TheMenuNeverMakesTheCheckSlowerOrTurnsItOn)
+{
+    struct Case {
+        uint32_t live, menu, closed, shown;
+    };
+    const Case cases[] = {{50, 100, 50, 50}, {0, 100, 0, 0}, {250, 0, 250, 250}, {100, 100, 100, 100}};
+    for (const Case& c : cases) {
+        SCOPED_TRACE(testing::Message() << "live_reload_ms " << c.live << ", menuRigCheckMs " << c.menu);
+        srxr_test::resetFakeNext();
+        srxr_test::resetFakeRenderer();
+        MaskGame g;
+        auto layer = maskedGame(g, checkSettings(c.live, c.menu));
+        ASSERT_FALSE(HasFatalFailure());
+        EXPECT_EQ(c.closed, layer->maskStatus().rigCheckMs);
+        publish(true);
+        ASSERT_NO_FATAL_FAILURE(frame(g));
+        expectSent(g, true, true);
+        EXPECT_EQ(c.shown, layer->maskStatus().rigCheckMs);
+        publish(false);
+        endGame(g);
+        srxr::setActiveLayerForTesting(nullptr);
+    }
+}
+
+TEST_F(FrameHookMenuCheck, UT15_OpeningTheMenuShortensTheWaitUnderWay)
+{
+    srxr::FrameHookSettings settings = checkSettings(60000, 20);
+    settings.maskWatcherThread = true;
+    settings.pinModule = []() noexcept { return true; };
+    MaskGame g;
+    auto layer = maskedGame(g, settings);
+    ASSERT_FALSE(HasFatalFailure());
+    std::string moved = hardRig();
+    const std::string was = "[0.0, -0.35, -0.5]";
+    moved.replace(moved.find(was), was.size(), "[0.1, -0.35, -0.5]");
+    m_rig->write(moved, ++m_stamp);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    EXPECT_EQ(0u, layer->maskStatus().rigReloads) << "the next check is a minute away";
+    publish(true);
+    ASSERT_NO_FATAL_FAILURE(frame(g));
+    expectSent(g, true, true);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (layer->maskStatus().rigReloads == 0 && std::chrono::steady_clock::now() < deadline) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    EXPECT_EQ(1u, layer->maskStatus().rigReloads);
+    endGame(g);
+}
+
 // ---- The thread the menu's picture may be copied on ---------------------------------------------------
 
 namespace
@@ -1912,6 +2117,217 @@ TEST_P(FrameHookMenuThread, UT15_NoReleaseSeenStillShowsTheMenu)
     expectLine(*layer, kUnknownThread, true);
     expectLine(*layer, kSameThread, false);
     expectLine(*layer, kOtherThread, false);
+}
+
+// ---- What the launcher is told about the menu ----------------------------------------------------------
+
+class FrameHookMenuTold : public FrameHookMenuThread
+{
+protected:
+    std::string centre() const { return masks() ? "restored" : "off"; }
+    void expectMenu(const std::string& text, const std::string& session, const std::string& menu, const std::string& reasonStart = "", const std::string& reasonPart = "")
+    {
+        expectText(text, session, centre(), masks() ? "" : "Masking is set to off.");
+        const std::string reason = field(text, "menu_reason");
+        EXPECT_EQ(menu, field(text, "menu")) << text;
+        EXPECT_EQ(0u, reason.find(reasonStart)) << reason;
+        EXPECT_NE(std::string::npos, reason.find(reasonPart)) << reason;
+        if (menu == "off") EXPECT_EQ('.', reason.empty() ? ' ' : reason.back()) << "a full sentence: " << reason;
+    }
+    void moreFrames(Layer& layer, MaskGame& g, int count, bool menu)
+    {
+        for (int i = 0; i < count; ++i) {
+            ASSERT_NO_FATAL_FAILURE(sentFrames(g, 1, masks(), menu));
+            layer.pollRigAnchor();
+        }
+    }
+    void endSession(MaskGame& g)
+    {
+        for (XrSwapchain& s : g.swapchains) {
+            EXPECT_EQ(XR_SUCCESS, g.destroySwapchain(s));
+            s = XR_NULL_HANDLE;
+        }
+        ASSERT_EQ(XR_SUCCESS, g.destroySession(g.session));
+        g.session = XR_NULL_HANDLE;
+    }
+    // The menu goes off while the session runs: one write, kept to the end, and the next session has it again.
+    void offLaterThenOnAgain(const std::function<void(MaskGame&)>& goOff, const std::function<void(MaskGame&)>& undo, const std::string& reasonPart)
+    {
+        MaskGame g;
+        auto layer = threadGame(g);
+        ASSERT_FALSE(HasFatalFailure());
+        layer->pollRigAnchor();
+        ASSERT_EQ(1u, m_files->states.size());
+        expectMenu(m_files->states.back(), "running", "on");
+        ASSERT_NO_FATAL_FAILURE(sentFrames(g, 1, false, false));
+        publish(true);
+        ASSERT_NO_FATAL_FAILURE(moreFrames(*layer, g, 3, true));
+        EXPECT_EQ(1u, m_files->states.size());
+
+        const char* const kStart = "The headset menu is off in this game: ";
+        goOff(g);
+        publish(true);
+        ASSERT_NO_FATAL_FAILURE(moreFrames(*layer, g, 2, false));
+        ASSERT_EQ(2u, m_files->states.size());
+        expectMenu(m_files->states.back(), "running", "off", kStart, reasonPart);
+        ASSERT_NO_FATAL_FAILURE(moreFrames(*layer, g, 20, false));
+        EXPECT_EQ(2u, m_files->states.size()) << "said once";
+        ASSERT_NO_FATAL_FAILURE(endSession(g));
+        ASSERT_EQ(3u, m_files->states.size());
+        expectMenu(m_files->states.back(), "ended", "off", kStart, reasonPart);
+
+        undo(g);
+        fakeNext().createSwapchainCalls = 0;  // the same handles again
+        ASSERT_NO_FATAL_FAILURE(startSession(g));
+        layer->pollRigAnchor();
+        ASSERT_EQ(4u, m_files->states.size());
+        expectMenu(m_files->states.back(), "running", "on");
+        ASSERT_NO_FATAL_FAILURE(sentFrames(g, 1, false, true));
+        ASSERT_NO_FATAL_FAILURE(moreFrames(*layer, g, 3, true));
+        EXPECT_EQ(4u, m_files->states.size());
+        endGame(g);
+        ASSERT_EQ(5u, m_files->states.size());
+        expectMenu(m_files->states.back(), "ended", "on");
+    }
+};
+
+INSTANTIATE_TEST_SUITE_P(Modes, FrameHookMenuTold, ::testing::Values(srxr::LayerMode::Mask, srxr::LayerMode::PassThrough),
+    [](const auto& info) { return info.param == srxr::LayerMode::Mask ? "Mask" : "PassThrough"; });
+
+TEST_P(FrameHookMenuTold, UT15_OnFromTheFirstWriteWhateverTheMenuDoes)
+{
+    MaskGame g;
+    auto layer = threadGame(g);
+    ASSERT_FALSE(HasFatalFailure());
+    layer->pollRigAnchor();
+    ASSERT_EQ(1u, m_files->states.size());
+    expectMenu(m_files->states.back(), "running", "on");
+    ASSERT_NO_FATAL_FAILURE(sentFrames(g, 1, false, false));
+    for (int i = 0; i < 3; ++i) {
+        publish(true);
+        ASSERT_NO_FATAL_FAILURE(moreFrames(*layer, g, 2, true));
+        fakeNext().headFlags = 0;  // an open menu stays where it is
+        ASSERT_NO_FATAL_FAILURE(moreFrames(*layer, g, 2, true));
+        fakeNext().headFlags = srxr_test::kFakeLocated;
+        publish(false);
+        ASSERT_NO_FATAL_FAILURE(moreFrames(*layer, g, 2, false));
+    }
+    publish(true);
+    ASSERT_NO_FATAL_FAILURE(moreFrames(*layer, g, 1, true));
+    m_world.kill(kLauncher);
+    ASSERT_NO_FATAL_FAILURE(moreFrames(*layer, g, 5, false));
+    EXPECT_EQ(1u, m_files->states.size()) << "a closed menu is not one that can't be shown";
+    endGame(g);
+    ASSERT_EQ(2u, m_files->states.size());
+    expectMenu(m_files->states.back(), "ended", "on");
+}
+
+TEST_P(FrameHookMenuTold, UT15_NoRoomInAFrameIsNotOff)
+{
+    fakeNext().maxLayerCount = 1;
+    MaskGame g;
+    auto layer = threadGame(g);
+    ASSERT_FALSE(HasFatalFailure());
+    ASSERT_NO_FATAL_FAILURE(sentFrames(g, 1, false, false));
+    publish(true);
+    ASSERT_NO_FATAL_FAILURE(moreFrames(*layer, g, 10, false));
+    EXPECT_EQ(1u, m_files->states.size());
+    expectMenu(lastState(*layer), "running", "on");
+    endGame(g);
+}
+
+TEST_P(FrameHookMenuTold, UT15_AMenuThatCantStartIsOffFromTheFirstWrite)
+{
+    struct Case {
+        const char* name;
+        std::function<void(srxr::FrameHookSettings&)> arrange;
+        const char* reasonPart;
+    };
+    const Case cases[] = {
+        {"no VIEW space", [](srxr::FrameHookSettings&) { fakeNext().createViewResult = XR_ERROR_RUNTIME_FAILURE; }, "VIEW"},
+        {"no layer limit", [](srxr::FrameHookSettings&) { fakeNext().systemPropertiesResult = XR_ERROR_RUNTIME_FAILURE; }, ""},
+        {"a layer limit of 0", [](srxr::FrameHookSettings&) { fakeNext().maxLayerCount = 0; }, ""},
+        {"a build without a menu", [](srxr::FrameHookSettings& s) { s.makePanelShareOs = nullptr; }, ""},
+        {"no shared picture on this machine",
+            [](srxr::FrameHookSettings& s) {
+                s.makePanelShareOs = [](srxr::panel::PanelError& error) -> std::unique_ptr<srxr::panel::PanelShareOs> {
+                    error.set("UT-15 no \"sharing\" here");
+                    return nullptr;
+                };
+            },
+            "UT-15 no "},
+    };
+    publish(true);
+    for (const Case& c : cases) {
+        SCOPED_TRACE(c.name);
+        srxr_test::resetFakeNext();
+        srxr_test::resetFakeRenderer();
+        m_files->states.clear();
+        saveCentreAt(kSeated.place);
+        srxr::FrameHookSettings settings = menuSettings(GetParam());
+        c.arrange(settings);
+        MaskGame g;
+        auto layer = start(g, settings);
+        ASSERT_FALSE(HasFatalFailure());
+        layer->pollRigAnchor();
+        const auto expectOff = [&](const std::string& text, const char* session) {
+            if (text.find("\\\"") != std::string::npos) {  // field() stops at a quote; the text itself is what counts
+                EXPECT_NE(std::string::npos, text.find("\"menu\": \"off\", \"menu_reason\": \"The headset menu can't start in this game: UT-15 no \\\"sharing\\\" here.\", ")) << text;
+                EXPECT_EQ(session, field(text, "session"));
+            } else {
+                expectMenu(text, session, "off", "The headset menu can't start in this game: ", c.reasonPart);
+            }
+        };
+        ASSERT_EQ(1u, m_files->states.size());
+        expectOff(m_files->states.back(), "running");
+        ASSERT_NO_FATAL_FAILURE(sentFrames(g, 1, false, false));
+        ASSERT_NO_FATAL_FAILURE(moreFrames(*layer, g, 10, false));
+        EXPECT_EQ(1u, m_files->states.size());
+        endGame(g);
+        ASSERT_EQ(2u, m_files->states.size());
+        expectOff(m_files->states.back(), "ended");
+        srxr::setActiveLayerForTesting(nullptr);
+    }
+}
+
+TEST_P(FrameHookMenuTold, UT15_ARefusedMenuIsSaidOnceAndTheNextSessionHasItAgain)
+{
+    offLaterThenOnAgain([](MaskGame&) { fakeNext().refuseQuadResult = XR_ERROR_VALIDATION_FAILURE; },
+        [](MaskGame&) { fakeNext().refuseQuadResult = XR_SUCCESS; }, "");
+}
+
+TEST_P(FrameHookMenuTold, UT15_TheWrongThreadIsSaidOnceAndTheNextSessionHasItAgain)
+{
+    PFN_xrEndFrame own = nullptr;
+    offLaterThenOnAgain(
+        [&](MaskGame& g) {
+            own = g.endFrame;
+            g_hookedEndFrame = own;
+            g.endFrame = &endFrameOnAnotherThread;
+        },
+        [&](MaskGame& g) { g.endFrame = own; }, "another thread than it draws on");
+}
+
+TEST_P(FrameHookMenuTold, UT15_SayingThatTheMenuIsOffDoesNotAllocate)
+{
+    MaskGame g;
+    auto layer = threadGame(g);
+    ASSERT_FALSE(HasFatalFailure());
+    ASSERT_NO_FATAL_FAILURE(sentFrames(g, 1, false, false));
+    publish(true);
+    ASSERT_NO_FATAL_FAILURE(moreFrames(*layer, g, 3, true));
+    fakeNext().refuseQuadResult = XR_ERROR_VALIDATION_FAILURE;
+    uint64_t allocations = 0;
+    for (int i = 0; i < 5; ++i) {
+        srxr_test::fakeRenderer().drawCalls = 0;
+        applyRoom();
+        srxr_test::startCountingAllocations();
+        g.frame();
+        allocations += srxr_test::stopCountingAllocations();
+    }
+    EXPECT_EQ(0u, allocations);
+    expectMenu(lastState(*layer), "running", "off", "The headset menu is off in this game: ");
+    endGame(g);
 }
 
 // ---- A runtime that ends the frame it refuses -----------------------------------------------------------

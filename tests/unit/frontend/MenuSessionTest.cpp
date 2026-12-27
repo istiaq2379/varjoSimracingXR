@@ -102,6 +102,15 @@ LayerState layerState(Centre centre, const std::string& reason = "", std::uint32
     return s;
 }
 
+// The same, from a game that can't show the menu.
+LayerState noMenu(Centre centre, std::uint32_t pid = kPid)
+{
+    LayerState s = layerState(centre, "", pid);
+    s.menuOn = false;
+    s.menuReason = "The headset menu can't start in this game: UT-39.";
+    return s;
+}
+
 class MenuSessionTest : public ::testing::Test
 {
 protected:
@@ -490,6 +499,94 @@ TEST_F(MenuSessionTest, UT39_MaskingOffSaysWhyAndNeverAsksForARecenter)
     EXPECT_TRUE(contains(session.view().message.text, "No masks in this game."));
 }
 
+TEST_F(MenuSessionTest, UT39_NeededAgainAfterMaskingWasOffOpensItAgainUnlessThePersonClosedIt)
+{
+    gameInFront();
+    for (int i = 0; i < 3; ++i) {
+        session.layerState(layerState(Centre::Needed), kRecenterKey);
+        ASSERT_TRUE(session.isOpen()) << i;
+        EXPECT_EQ("Recenter", selected());
+        session.layerState(layerState(Centre::Off, "UT-39."), kRecenterKey);
+        ASSERT_FALSE(session.isOpen()) << i;
+    }
+    session.layerState(layerState(Centre::Needed), kRecenterKey);
+    ASSERT_TRUE(session.isOpen());
+    session.press(MenuKey::ToggleMenu);
+    ASSERT_FALSE(session.isOpen());
+    session.layerState(layerState(Centre::Off), kRecenterKey);
+    session.layerState(layerState(Centre::Needed), kRecenterKey);
+    EXPECT_FALSE(session.isOpen()) << "the person closed it";
+}
+
+TEST_F(MenuSessionTest, UT39_AGameThatCantShowTheMenuClosesItAndTakesNoKeysForIt)
+{
+    gameInFront();
+    openMenu();  // with the key, which keeps it open through anything else
+    session.layerState(noMenu(Centre::Set), kRecenterKey);
+    EXPECT_FALSE(session.isOpen());
+    EXPECT_FALSE(session.wantedKeys().navigationKeys);
+    for (int i = 0; i < 3; ++i) {
+        session.press(MenuKey::ToggleMenu);
+        EXPECT_FALSE(session.isOpen());
+        EXPECT_FALSE(session.wantedKeys().navigationKeys);
+        for (const MenuKey key : {MenuKey::Up, MenuKey::Down, MenuKey::Left, MenuKey::Right, MenuKey::Enter}) session.press(key);
+        session.layerState(noMenu(Centre::Set), kRecenterKey);
+    }
+    EXPECT_TRUE(actions.done.empty());
+
+    // The game's next session can.
+    session.layerState(layerState(Centre::Set), kRecenterKey);
+    EXPECT_FALSE(session.isOpen());
+    openMenu();
+    expectKeys(true, true);
+}
+
+TEST_F(MenuSessionTest, UT39_OnlyTheProcessThatCantShowTheMenuGoesWithoutAndOnlyWhileItsSessionRuns)
+{
+    gameInFront();
+    openMenu();
+    session.layerState(noMenu(Centre::Set, 99), kRecenterKey);
+    EXPECT_TRUE(session.isOpen()) << "another process";
+    session.press(MenuKey::ToggleMenu);
+    openMenu();
+    session.frontChanged(kOtherGame, 99);
+    EXPECT_FALSE(session.isOpen()) << "now that process is in front";
+    session.press(MenuKey::ToggleMenu);
+    EXPECT_FALSE(session.isOpen());
+    gameInFront();
+    openMenu();
+    session.press(MenuKey::ToggleMenu);
+
+    LayerState ended = noMenu(Centre::Set);
+    ended.running = false;
+    session.layerState(ended, kRecenterKey);
+    openMenu();
+    session.press(MenuKey::ToggleMenu);
+    session.layerState(noMenu(Centre::Set), kRecenterKey);
+    session.press(MenuKey::ToggleMenu);
+    ASSERT_FALSE(session.isOpen());
+    session.layerState(std::nullopt, kRecenterKey);
+    openMenu();
+}
+
+TEST_F(MenuSessionTest, UT39_NeededInAGameWithoutTheMenuOpensNothingUntilItIsBack)
+{
+    gameInFront();
+    for (int i = 0; i < 3; ++i) session.layerState(noMenu(Centre::Needed), kRecenterKey);
+    EXPECT_FALSE(session.isOpen());
+    session.layerState(layerState(Centre::Needed), kRecenterKey);
+    ASSERT_TRUE(session.isOpen());
+    EXPECT_EQ("Recenter", selected());
+    session.layerState(noMenu(Centre::Needed), kRecenterKey);  // it goes off while open
+    EXPECT_FALSE(session.isOpen());
+    session.layerState(layerState(Centre::Needed), kRecenterKey);
+    EXPECT_TRUE(session.isOpen()) << "the person never closed it";
+    session.press(MenuKey::ToggleMenu);
+    session.layerState(noMenu(Centre::Needed), kRecenterKey);
+    session.layerState(layerState(Centre::Needed), kRecenterKey);
+    EXPECT_FALSE(session.isOpen()) << "now the person did";
+}
+
 // ---- One mask at a time -------------------------------------------------------------------------
 
 TEST_F(MenuSessionTest, UT39_TheFirstMaskIsChosenAndAllMasksComesLastAndWraps)
@@ -778,6 +875,45 @@ TEST_F(MenuSessionTest, UT39_AllMasksShowHowFarTheyWereMovedTogether)
     session.press(MenuKey::ToggleMenu);
     EXPECT_EQ("All masks", choice());
     EXPECT_EQ(none, row("Down / up").value);
+}
+
+TEST_F(MenuSessionTest, UT39_AllMasksCountAMoveThatIsntWrittenYetButNotARefusedOne)
+{
+    gameInFront();
+    openMenu();
+    choose("All masks");
+    goTo("Down / up");
+    double step = kStep;
+    const auto moveThem = [&] {
+        for (RigMask& m : actions.rig->masks) m.positionM[1] += step;
+    };
+    actions.answer = {"UT-39 rig.json can't be written", true};
+    actions.duringMove = moveThem;
+    session.press(MenuKey::Right);
+    EXPECT_EQ("moved 2.5 cm up", row("Down / up").value) << "the masks have moved; only the file is behind";
+    EXPECT_EQ("UT-39 rig.json can't be written", session.view().message.text);
+    EXPECT_TRUE(session.view().message.failed);
+    actions.answer = {};
+    session.press(MenuKey::Right);
+    EXPECT_EQ("moved 5.0 cm up", row("Down / up").value);
+
+    actions.answer = {"UT-39 a mask is at its limit", true};
+    actions.duringMove = nullptr;  // refused: nothing moves
+    session.press(MenuKey::Right);
+    EXPECT_EQ("moved 5.0 cm up", row("Down / up").value);
+
+    actions.answer = {"UT-39 rig.json can't be written", true};
+    step = -kStep;
+    actions.duringMove = moveThem;
+    session.press(MenuKey::Left);
+    EXPECT_EQ("moved 2.5 cm up", row("Down / up").value);
+
+    // Another axis has its own count.
+    const std::string none = row("Left / right").value;
+    actions.duringMove = nullptr;
+    goTo("Left / right");
+    session.press(MenuKey::Right);
+    EXPECT_EQ(none, row("Left / right").value);
 }
 
 TEST(MenuShortened, UT39_CutsOnlyWhatDoesntFitAndNeverACharacter)

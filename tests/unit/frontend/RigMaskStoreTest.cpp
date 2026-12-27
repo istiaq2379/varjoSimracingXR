@@ -1,4 +1,4 @@
-// UT-39, moving all masks from the headset menu: moveActiveRigMasks and layoutMask
+// UT-39, moving all masks from the headset menu: moveActiveRigMasks
 // (src/frontend/Launcher/RigMaskEditor.h), and RigMaskStore.h, the one copy of rig.json that
 // the menu and the window's Masks panel share (SR-14, SR-19, IF-06, IF-08). Written from
 // those headers and the HeadsetMenu README, not from the .cpp files. Real files in a
@@ -12,11 +12,13 @@
 #include "RigMaskPanelConfig.h"
 #include "RigMaskStore.h"
 
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <string>
@@ -170,22 +172,6 @@ TEST(RigMaskMove, UT39_BadMovesAreRefusedWithAnError)
     error.clear();
     EXPECT_FALSE(moveActiveRigMasks(noRig, 0, 0.01, limits(), error));
     EXPECT_FALSE(error.empty());
-}
-
-TEST(RigMaskMove, UT39_TheLayoutsMaskDoesNotDependOnWhatIsFitted)
-{
-    cfg::RigConfig c = bigConfig();
-    ASSERT_NE(nullptr, layoutMask(c));
-    EXPECT_EQ("test_box", layoutMask(c)->id);
-    c.rigs[0].masks.clear();
-    ASSERT_NE(nullptr, layoutMask(c));
-    EXPECT_EQ("rim", layoutMask(c)->id);
-    c.rigs[0].activeWheel = "wheel_2";
-    EXPECT_EQ("rim", layoutMask(c)->id);
-    c.rigs[0].wheels.clear();
-    EXPECT_EQ("buttons", layoutMask(c)->id);
-    c.rigs[0].buttonBoxes.clear();
-    EXPECT_EQ(nullptr, layoutMask(c));
 }
 
 // ---- Moving one mask ----------------------------------------------------------------------------
@@ -355,6 +341,15 @@ protected:
         c.rigs[0].masks[0].positionM[0] = x;
         put(cfg::rigToJson(c));
     }
+    // position_m of the layout's mask as the store has it, with what isn't written yet;
+    // nothing when rig.json can't be used.
+    static std::optional<std::array<double, 3>> position(const RigMaskStore& store)
+    {
+        if (!store.editable()) return std::nullopt;
+        const cfg::RigConfig& c = store.editor().config();
+        if (c.rigs.empty() || c.rigs[0].masks.empty()) return std::nullopt;
+        return c.rigs[0].masks[0].positionM;
+    }
     void move(RigMaskStore& store, int axis = 1, double metres = 0.01)
     {
         std::string error;
@@ -372,13 +367,13 @@ TEST_F(RigMaskStoreFile, UT39_ReadsNothingUntilReload)
     RigMaskStore store = makeStore();
     EXPECT_TRUE(store.ok());
     EXPECT_FALSE(store.editable());
-    EXPECT_FALSE(store.position().has_value());
+    EXPECT_FALSE(position(store).has_value());
     std::string error;
     EXPECT_FALSE(store.pending());
     store.reload();
     EXPECT_EQ(FileState::Loaded, store.state());
-    ASSERT_TRUE(store.position().has_value());
-    EXPECT_EQ(-0.35, (*store.position())[1]);
+    ASSERT_TRUE(position(store).has_value());
+    EXPECT_EQ(-0.35, (*position(store))[1]);
     EXPECT_EQ(Outcome::Nothing, store.writeIfDue(0, false));
     EXPECT_EQ(0, m_writes);
 }
@@ -391,7 +386,7 @@ TEST_F(RigMaskStoreFile, UT39_HeldKeyWritesAtMostOncePerIntervalAndTheLastPositi
     std::int64_t now = 1000;
     for (int i = 0; i < 40; ++i, now += 30) {  // key repeat: 40 moves of 1 cm in 1.2 s
         ASSERT_NO_FATAL_FAILURE(move(store));
-        EXPECT_NEAR(-0.35 + 0.01 * (i + 1), (*store.position())[1], 1e-9) << "shown at once";
+        EXPECT_NEAR(-0.35 + 0.01 * (i + 1), (*position(store))[1], 1e-9) << "shown at once";
         if (store.writeIfDue(now, true) == Outcome::Written) writtenAt.push_back(now);
     }
     ASSERT_GE(writtenAt.size(), 5u);
@@ -431,9 +426,9 @@ TEST_F(RigMaskStoreFile, UT39_AFileChangedOutsideWinsOverMovesAlone)
     EXPECT_EQ(outside, text());
     EXPECT_FALSE(store.pending());
     EXPECT_FALSE(store.conflict());
-    ASSERT_TRUE(store.position().has_value());
-    EXPECT_EQ(0.77, (*store.position())[0]);
-    EXPECT_EQ(-0.35, (*store.position())[1]) << "the move was dropped";
+    ASSERT_TRUE(position(store).has_value());
+    EXPECT_EQ(0.77, (*position(store))[0]);
+    EXPECT_EQ(-0.35, (*position(store))[1]) << "the move was dropped";
     // The next press works on what the file holds.
     ASSERT_NO_FATAL_FAILURE(move(store));
     EXPECT_EQ(Outcome::Written, store.writeIfDue(2000, false));
@@ -447,7 +442,7 @@ TEST_F(RigMaskStoreFile, UT39_AMoveStartsFromAFileChangedOutsideBefore)
     store.reload();
     changeOutside(0.77);
     ASSERT_NO_FATAL_FAILURE(move(store, 0));
-    EXPECT_NEAR(0.78, (*store.position())[0], 1e-9);
+    EXPECT_NEAR(0.78, (*position(store))[0], 1e-9);
     EXPECT_EQ(Outcome::Written, store.writeIfDue(1000, false));
     EXPECT_NEAR(0.78, onDisk(0), 1e-9);
 }
@@ -478,7 +473,7 @@ TEST_F(RigMaskStoreFile, UT39_AnUnwrittenEditWaitsForReloadOrOverwrite)
         } else {
             store.reload();
             EXPECT_EQ(outside, text());
-            EXPECT_EQ(0.77, (*store.position())[0]);
+            EXPECT_EQ(0.77, (*position(store))[0]);
         }
         EXPECT_FALSE(store.conflict());
         EXPECT_FALSE(store.pending());
@@ -522,8 +517,8 @@ TEST_F(RigMaskStoreFile, UT39_AFileThatIsGoneCountsAtTheSecondLook)
     EXPECT_TRUE(store.refresh());
     EXPECT_EQ(FileState::Missing, store.state());
     EXPECT_TRUE(store.editable());
-    ASSERT_TRUE(store.position().has_value());
-    EXPECT_EQ(-0.35, (*store.position())[1]) << "the default the layer uses too";
+    ASSERT_TRUE(position(store).has_value());
+    EXPECT_EQ(-0.35, (*position(store))[1]) << "the default the layer uses too";
     ASSERT_NO_FATAL_FAILURE(move(store));
     EXPECT_EQ(Outcome::Written, store.writeIfDue(1000, false));
     EXPECT_NEAR(-0.34, onDisk(1), 1e-9);
@@ -536,11 +531,11 @@ TEST_F(RigMaskStoreFile, UT39_RefreshPicksUpAChangeButNotOverUnwrittenWork)
     EXPECT_FALSE(store.refresh()) << "nothing changed";
     changeOutside(0.5);
     EXPECT_TRUE(store.refresh());
-    EXPECT_EQ(0.5, (*store.position())[0]);
+    EXPECT_EQ(0.5, (*position(store))[0]);
     ASSERT_NO_FATAL_FAILURE(move(store, 0));
     changeOutside(0.6);
     EXPECT_FALSE(store.refresh());
-    EXPECT_NEAR(0.51, (*store.position())[0], 1e-9);
+    EXPECT_NEAR(0.51, (*position(store))[0], 1e-9);
 }
 
 TEST_F(RigMaskStoreFile, UT39_FlushWritesWhatIsWaitingAtOnce)
@@ -563,7 +558,7 @@ TEST_F(RigMaskStoreFile, UT39_ARefusedFileCantBeMovedOrOverwrittenByAMove)
     store.reload();
     EXPECT_EQ(FileState::Refused, store.state());
     EXPECT_FALSE(store.readError().empty());
-    EXPECT_FALSE(store.position().has_value());
+    EXPECT_FALSE(position(store).has_value());
     std::string error;
     EXPECT_FALSE(store.moveAll(0, 0.01, error));
     EXPECT_FALSE(error.empty());

@@ -8,6 +8,7 @@
 #include "LayerState.h"
 #include "RigAnchorStore.h"
 
+#include <cstdio>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -25,7 +26,8 @@ bool contains(const std::string& text, const std::string& part) { return text.fi
 
 std::string text(const std::string& centre, const std::string& reason = "", const std::string& session = "running")
 {
-    return "{\"version\": 1, \"session\": \"" + session + "\", \"centre\": \"" + centre + "\", \"reason\": \"" + reason + "\", \"process_id\": 1234}\n";
+    return "{\"version\": 1, \"session\": \"" + session + "\", \"centre\": \"" + centre + "\", \"reason\": \"" + reason +
+           "\", \"menu\": \"on\", \"menu_reason\": \"\", \"process_id\": 1234}\n";
 }
 menu::LayerState state(Centre centre, const std::string& reason = "")
 {
@@ -63,6 +65,72 @@ TEST(LayerStateText, UT39_WhatTheLayerWritesIsWhatTheLauncherReads)
             }
         }
     }
+}
+
+TEST(LayerStateText, UT39_TheMenusStateReadsBackFromWhatTheLayerWrites)
+{
+    for (const bool on : {true, false}) {
+        for (const char* reason : {"", "The headset menu can't start in this game: UT-39.", "no \"d3dcompiler_47.dll\" in C:\\Windows."}) {
+            srxr::LayerState written;
+            written.centre = srxr::LayerState::Centre::Needed;
+            written.running = true;
+            written.reason = "UT-39 centre.";
+            srxr::MenuState menuState;
+            menuState.on = on;
+            std::snprintf(menuState.reason, sizeof(menuState.reason), "%s", reason);
+            const std::string file = srxr::layerStateText(written, 77, menuState);
+            SCOPED_TRACE(file);
+            const std::optional<menu::LayerState> read = parseLayerState(file);
+            ASSERT_TRUE(read.has_value());
+            EXPECT_EQ(on, read->menuOn);
+            EXPECT_EQ(on ? "" : reason, read->menuReason);
+            EXPECT_EQ("UT-39 centre.", read->reason);
+            EXPECT_EQ(77u, read->processId);
+        }
+    }
+}
+
+TEST(LayerStateText, UT39_TheMenuFieldIsOnWhenMissingAndOnlyOnOrOff)
+{
+    const auto with = [](const std::string& fields) {
+        return parseLayerState("{\"version\": 1, \"session\": \"running\", \"centre\": \"set\", " + fields + "\"process_id\": 5}");
+    };
+    const auto missing = with("");
+    ASSERT_TRUE(missing.has_value()) << "written by an older layer";
+    EXPECT_TRUE(missing->menuOn);
+    EXPECT_EQ("", missing->menuReason);
+    const auto on = with("\"menu\": \"on\", ");
+    ASSERT_TRUE(on.has_value());
+    EXPECT_TRUE(on->menuOn);
+    const auto off = with("\"menu\": \"off\", ");
+    ASSERT_TRUE(off.has_value());
+    EXPECT_FALSE(off->menuOn);
+    EXPECT_EQ("", off->menuReason);
+    const auto why = with("\"menu\": \"off\", \"menu_reason\": \"UT-39 why.\", ");
+    ASSERT_TRUE(why.has_value());
+    EXPECT_EQ("UT-39 why.", why->menuReason);
+    EXPECT_FALSE(*missing == *off);
+    EXPECT_FALSE(*off == *why) << "a new reason is a change";
+    for (const char* value : {"\"maybe\"", "\"Off\"", "\"\"", "false", "true", "0", "null", "[]", "{}"}) {
+        EXPECT_FALSE(with(std::string("\"menu\": ") + value + ", ").has_value()) << value;
+    }
+}
+
+TEST(LayerStateText, UT39_TheMenusTextIsTheLayersReasonOrOneOfItsOwn)
+{
+    menu::LayerState s = state(Centre::Set);
+    EXPECT_FALSE(menu::menuOff(s));
+    EXPECT_EQ("", menu::menuOffText(s));
+    s.menuOn = false;
+    EXPECT_TRUE(menu::menuOff(s));
+    EXPECT_EQ("The menu can't be shown in this game.", menu::menuOffText(s));
+    s.menuReason = "UT-39 a full sentence.";
+    EXPECT_EQ("UT-39 a full sentence.", menu::menuOffText(s));
+    s.running = false;
+    EXPECT_FALSE(menu::menuOff(s));
+    EXPECT_EQ("", menu::menuOffText(s));
+    EXPECT_FALSE(menu::menuOff(std::nullopt));
+    EXPECT_EQ("", menu::menuOffText(std::nullopt));
 }
 
 TEST(LayerStateText, UT39_UnusableTextIsNoState)

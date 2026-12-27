@@ -12,6 +12,7 @@
 #include "RigAnchorStore.h"
 
 #include <chrono>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -263,13 +264,13 @@ TEST(RigAnchorStoreFile, UT12_FailedWriteIsLoggedAndTheNextCentreIsWritten)
 TEST(RigAnchorStoreState, UT15_TextOfEachState)
 {
     const char* const kReason = "The saved rig centre can't be read.";
-    EXPECT_EQ(R"({"version": 1, "session": "running", "centre": "needed", "reason": "The saved rig centre can't be read.", "process_id": 1234})" "\n",
+    EXPECT_EQ(R"({"version": 1, "session": "running", "centre": "needed", "reason": "The saved rig centre can't be read.", "menu": "on", "menu_reason": "", "process_id": 1234})" "\n",
         srxr::layerStateText(stateOf(LayerState::Centre::Needed, true, kReason), 1234));
-    EXPECT_EQ(R"({"version": 1, "session": "running", "centre": "restored", "reason": "", "process_id": 1})" "\n",
+    EXPECT_EQ(R"({"version": 1, "session": "running", "centre": "restored", "reason": "", "menu": "on", "menu_reason": "", "process_id": 1})" "\n",
         srxr::layerStateText(stateOf(LayerState::Centre::Restored), 1));
-    EXPECT_EQ(R"({"version": 1, "session": "running", "centre": "set", "reason": "", "process_id": 4294967295})" "\n",
+    EXPECT_EQ(R"({"version": 1, "session": "running", "centre": "set", "reason": "", "menu": "on", "menu_reason": "", "process_id": 4294967295})" "\n",
         srxr::layerStateText(stateOf(LayerState::Centre::Set), 4294967295u));
-    EXPECT_EQ(R"({"version": 1, "session": "ended", "centre": "default", "reason": "", "process_id": 7})" "\n",
+    EXPECT_EQ(R"({"version": 1, "session": "ended", "centre": "default", "reason": "", "menu": "on", "menu_reason": "", "process_id": 7})" "\n",
         srxr::layerStateText(stateOf(LayerState::Centre::Default, false), 7));
 }
 
@@ -277,7 +278,7 @@ TEST(RigAnchorStoreState, UT15_AReasonWithQuotesAndBackslashesIsStillOneLineOfJs
 {
     // Not in the macro: MSVC's preprocessor trips over a raw string with \" there.
     const std::string want =
-        R"({"version": 1, "session": "running", "centre": "off", "reason": "the \"compiler\" in C:\\Windows failed", "process_id": 5})";
+        R"({"version": 1, "session": "running", "centre": "off", "reason": "the \"compiler\" in C:\\Windows failed", "menu": "on", "menu_reason": "", "process_id": 5})";
     EXPECT_EQ(want + "\n", srxr::layerStateText(stateOf(LayerState::Centre::Off, true, "the \"compiler\" in C:\\Windows failed"), 5));
     const std::string text = srxr::layerStateText(stateOf(LayerState::Centre::Off, true, "a\nb\tc\x01"), 5);
     for (size_t i = 0; i + 1 < text.size(); ++i) EXPECT_GE(static_cast<unsigned char>(text[i]), 0x20u) << i;
@@ -311,6 +312,90 @@ TEST(RigAnchorStoreState, UT15_WrittenOnlyWhenItChangesAndAgainAfterAFailure)
     store->poll();
     EXPECT_EQ(before + 1, files.stateWrites.size());
     EXPECT_TRUE(files.anchorWrites.empty());
+}
+
+namespace
+{
+srxr::MenuState menuOff(const char* reason)
+{
+    srxr::MenuState m;
+    m.on = false;
+    std::snprintf(m.reason, sizeof(m.reason), "%s", reason);
+    return m;
+}
+}  // namespace
+
+TEST(RigAnchorStoreState, UT15_TextWithTheMenuOffIsStillOneLineOfJson)
+{
+    const std::string want = R"({"version": 1, "session": "running", "centre": "set", "reason": "", "menu": "off", )"
+                             R"("menu_reason": "no \"d3d\" in C:\\Windows.", "process_id": 5})";
+    EXPECT_EQ(want + "\n", srxr::layerStateText(stateOf(LayerState::Centre::Set), 5, menuOff("no \"d3d\" in C:\\Windows.")));
+    const std::string text = srxr::layerStateText(stateOf(LayerState::Centre::Set), 5, menuOff("a\nb\tc\x01"));
+    for (size_t i = 0; i + 1 < text.size(); ++i) EXPECT_GE(static_cast<unsigned char>(text[i]), 0x20u) << i;
+
+    srxr::MenuState on = menuOff("left over");
+    on.on = true;
+    EXPECT_NE(std::string::npos, srxr::layerStateText(stateOf(LayerState::Centre::Set), 5, on).find(R"("menu": "on", "menu_reason": "", )"));
+}
+
+TEST(RigAnchorStoreState, UT15_TheMenuWaitsForTheFirstReportThenIsWrittenAtOnce)
+{
+    const auto text = [](LayerState::Centre centre, bool running, const srxr::MenuState& menu) {
+        // The process id is the store's own; the rest must be this.
+        const std::string all = srxr::layerStateText(stateOf(centre, running), 1, menu);
+        return all.substr(0, all.find("\"process_id\""));
+    };
+    const auto last = [](const Files& files) { return files.stateWrites.back().substr(0, files.stateWrites.back().find("\"process_id\"")); };
+    Files files;
+    auto store = files.store();
+    store->reportMenu(menuOff("UT-15 one."));
+    store->poll();
+    EXPECT_TRUE(files.stateWrites.empty()) << "no session yet";
+    store->report(stateOf(LayerState::Centre::Set));
+    store->poll();
+    ASSERT_EQ(1u, files.stateWrites.size()) << "both in one write";
+    EXPECT_EQ(text(LayerState::Centre::Set, true, menuOff("UT-15 one.")), last(files));
+
+    store->reportMenu(menuOff("UT-15 one."));
+    store->poll();
+    EXPECT_EQ(1u, files.stateWrites.size()) << "nothing new";
+    EXPECT_TRUE(store->tryReportMenu(srxr::MenuState{}));
+    store->poll();
+    ASSERT_EQ(2u, files.stateWrites.size());
+    EXPECT_EQ(text(LayerState::Centre::Set, true, {}), last(files));
+
+    // A centre that is still waiting isn't lost, nor the menu with a new centre.
+    store->report(stateOf(LayerState::Centre::Restored));
+    EXPECT_TRUE(store->tryReportMenu(menuOff("UT-15 two.")));
+    store->poll();
+    ASSERT_EQ(3u, files.stateWrites.size());
+    EXPECT_EQ(text(LayerState::Centre::Restored, true, menuOff("UT-15 two.")), last(files));
+    store->report(stateOf(LayerState::Centre::Restored, false));
+    store->poll();
+    ASSERT_EQ(4u, files.stateWrites.size());
+    EXPECT_EQ(text(LayerState::Centre::Restored, false, menuOff("UT-15 two.")), last(files));
+
+    // After the end: with the next session's first report.
+    store->reportMenu(srxr::MenuState{});
+    store->poll();
+    EXPECT_EQ(4u, files.stateWrites.size());
+    store->report(stateOf(LayerState::Centre::Default));
+    store->poll();
+    ASSERT_EQ(5u, files.stateWrites.size());
+    EXPECT_EQ(text(LayerState::Centre::Default, true, {}), last(files));
+}
+
+TEST(RigAnchorStoreState, UT15_ReportingTheMenuOnTheFramePathAllocatesNothing)
+{
+    Files files;
+    auto store = files.store();
+    store->report(stateOf(LayerState::Centre::Set));
+    const srxr::MenuState off = menuOff("UT-15 off.");
+    srxr_test::startCountingAllocations();
+    bool taken = true;
+    for (int i = 0; i < 10; ++i) taken = store->tryReportMenu(off) && taken;
+    EXPECT_EQ(0u, srxr_test::stopCountingAllocations());
+    EXPECT_TRUE(taken);
 }
 
 TEST(RigAnchorStoreState, UT15_WithoutAStateFileOnlyTheCentreIsKept)

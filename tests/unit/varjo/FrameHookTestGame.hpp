@@ -252,6 +252,7 @@ struct MaskGame {
     XrViewConfigurationType locateConfig = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
     XrSpace extraLocateSpace = XR_NULL_HANDLE;  // non-null: a second locate (culling, say) in this space after the first
     uint32_t submittedViewCount = 2;  // views in the projection layer
+    bool noProjection = false;  // the frame ends without any layer (the game is loading)
     // Called after each eye's xrReleaseSwapchainImage returned (a test publishes a new box
     // between the two eyes with it). Empty: nothing; an empty std::function doesn't allocate.
     std::function<void(int eye)> afterRelease;
@@ -341,7 +342,7 @@ struct MaskGame {
         endInfo = xrStruct<XrFrameEndInfo>(XR_TYPE_FRAME_END_INFO);
         endInfo.displayTime = state.predictedDisplayTime;
         endInfo.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
-        endInfo.layerCount = 1;
+        endInfo.layerCount = noProjection ? 0 : 1;
         endInfo.layers = layers;
         std::memcpy(projectionViewsBefore, projectionViews, sizeof(projectionViews));
         std::memcpy(&projectionBefore, &projection, sizeof(projection));

@@ -1194,3 +1194,90 @@ TEST_F(HeadsetPanelFrames, UT38_ASessionLogsItsFirst100Openings)
         EXPECT_EQ(1, linesWith(closedLine(100).c_str()));
     }
 }
+
+// ---- PanelStats::open, which FrameHook checks rig.json more often by ---------------------------------
+
+TEST_F(HeadsetPanelFrames, UT38_OpenFromTheFirstFrameWithTheMenuUntilItCloses)
+{
+    EXPECT_FALSE(panel->stats().open);
+    ASSERT_TRUE(startSession());
+    publish();
+    EXPECT_FALSE(shows());
+    EXPECT_FALSE(panel->stats().open);
+    for (int i = 0; i < 2; ++i) {
+        SCOPED_TRACE(i);
+        openMenu();
+        EXPECT_FALSE(shows(game, std::nullopt));
+        EXPECT_FALSE(panel->stats().open) << "no frame has shown it yet";
+        ASSERT_TRUE(shows());
+        EXPECT_TRUE(panel->stats().open);
+
+        // Frames without the panel while the menu stays open.
+        GameFrame full(16), none(0);
+        EXPECT_FALSE(shows(full));
+        EXPECT_TRUE(panel->stats().open) << "no room";
+        EXPECT_FALSE(shows(none));
+        EXPECT_TRUE(panel->stats().open) << "no game picture";
+        panel->spaceJumped();
+        EXPECT_FALSE(shows(game, std::nullopt));
+        EXPECT_TRUE(panel->stats().open) << "waits to be placed again";
+        ASSERT_TRUE(shows());
+        EXPECT_TRUE(panel->stats().open);
+
+        closeMenu();
+        EXPECT_FALSE(shows());
+        EXPECT_FALSE(panel->stats().open);
+    }
+}
+
+TEST_F(HeadsetPanelFrames, UT38_ReopenedBetweenTwoFramesIsOpenOnlyOnceItIsShownAgain)
+{
+    ASSERT_TRUE(startSession());
+    openMenu();
+    ASSERT_TRUE(shows());
+    closeMenu();
+    openMenu();
+    EXPECT_FALSE(shows(game, std::nullopt));
+    EXPECT_FALSE(panel->stats().open) << "this opening hasn't been in a frame";
+    ASSERT_TRUE(shows());
+    EXPECT_TRUE(panel->stats().open);
+}
+
+TEST_F(HeadsetPanelFrames, UT38_NotOpenAfterThePanelIsDroppedOrOff)
+{
+    struct Case {
+        const char* name;
+        std::function<void()> end;
+    };
+    const Case cases[] = {
+        {"the launcher crashed", [this] { world.kill(kLauncher); EXPECT_FALSE(shows()); }},
+        {"the launcher stopped", [this] { writer.stop(); EXPECT_FALSE(shows()); }},
+        {"the runtime refused the panel",
+            [this] {
+                g_runtime.withPanel = XR_ERROR_LAYER_INVALID;
+                const XrFrameEndInfo* submit = frame(game, kHead);
+                ASSERT_NE(&game.info, submit);
+                EXPECT_EQ(XR_SUCCESS, submitWithPanel(runtimeEndFrame, kSession, game.info, submit, *panel));
+            }},
+        {"turned off", [this] { panel->turnOff("UT-38"); }},
+        {"the session ended", [this] { panel->endSession(true); }},
+        {"the instance is gone", [this] { panel->endSession(false); }},
+    };
+    for (const Case& c : cases) {
+        SCOPED_TRACE(c.name);
+        g_runtime = Runtime{};
+        panel->endSession(true);
+        world.running = {kLauncher, kGame};
+        PanelError error;
+        ASSERT_TRUE(writer.start(error)) << error.text;
+        ASSERT_TRUE(startSession());
+        EXPECT_FALSE(panel->stats().open);
+        openMenu();
+        ASSERT_TRUE(shows());
+        ASSERT_TRUE(panel->stats().open);
+        c.end();
+        EXPECT_FALSE(panel->stats().open);
+        EXPECT_FALSE(shows());
+        EXPECT_FALSE(panel->stats().open);
+    }
+}
