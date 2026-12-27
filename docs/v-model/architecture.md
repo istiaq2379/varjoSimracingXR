@@ -22,7 +22,8 @@ Each interface below gets its own integration test.
 | IF-08 | Front end and configuration | Desktop editor and headset menu write JSON; the layer picks up changes | IT-14 |
 | IF-09 | Diagnostics and every subsystem | Log lines, counters and timestamps, memory and frame-time samples, Tracy zones, crash records, the run health summary. LayerDispatch runs each layer entry point inside CrashReporter's guard, and the bench installs CrashReporter at start | IT-09, IT-16 |
 | IF-10 | OpenXR integration and Varjo integration | The layer links the src/openxr library and asks GameProfiles once, in xrCreateApiLayerInstance, with the executable name: on or off, and the route. If the answer is off or the call fails, the layer steps aside; there are no per-frame calls. GameQuirks gives the game's graphics API, swapchain format, sRGB, depth and view configuration. The installer registers the DLL and the manifest the src/varjo build generates, which is the single source of the layer name and its enable and disable variables; registration reads it and never repeats them | IT-02, IT-11, IT-15 |
-| IF-11 | Button mapping and the layer (later) | Keyboard, wheel (DirectInput) and button box (HID) presses become named actions, such as recenter or a mask on or off, outside the game process; each action reaches the layer the way the recenter key does | IT-17 |
+| IF-11 | Button mapping and the layer (M8c) | Keyboard, wheel (DirectInput) and button box (HID) presses become named actions, such as recenter or a mask on or off, outside the game process; each action reaches the layer the way the recenter key does | IT-17 |
+| IF-13 | Varjo native SDK camera stream and detection, during setup only (M7b) | One camera picture per eye with its lens data and head pose goes in; a static mask comes out | IT-19 |
 
 ### Configuration
 

@@ -7,7 +7,7 @@ Ten Claude Code agents split the work: six developers build, three agents verify
 | Agent | Job | Owns | Tests covering its work |
 | --- | --- | --- | --- |
 | frontend-dev | Config editor, headset menu, calibration UI, and the shared JSON configuration | src/frontend, src/config, config/, schemas/ | UT-01 to UT-03, UT-09, UT-10, UT-18, UT-19, UT-22, UT-37, IT-07, IT-13, IT-14, IT-17 |
-| model-algorithm-dev | Wheel, button box, hand, leg and anchor models and their algorithms | src/detection | UT-04 to UT-08, UT-11 to UT-13, UT-20, UT-21, IT-04 to IT-06, IT-12 |
+| model-algorithm-dev | Wheel, button box, hand, leg and anchor models and their algorithms | src/detection | UT-04 to UT-08, UT-11 to UT-13, UT-20, UT-21, UT-40, IT-04 to IT-06, IT-12, IT-19 |
 | diagnostics-dev | Production diagnostics (crash dumps and crash records, the capped log, the run health summary) and development diagnostics (counters, timestamps, Tracy profiling, frame-time sampling, the diagnostics CSV) | src/diagnostics (except memory/) | UT-16, UT-32, UT-33, IT-09, IT-16, ST-10 |
 | memory-management-dev | CPU and GPU memory budgets, allocation tracking, GPU resource pool, leak hunting | src/diagnostics/memory, and the memory rules in every module | UT-16, IT-09, ST-06 |
 | varjo-xr4-integration-dev | The layer itself (LayerDispatch, FrameHook), mask rendering, Varjo extensions, bench app, Plan B overlay | src/varjo, and varjo-openxr/ until today's bench code moves into src/ | UT-14, UT-15, UT-23, UT-24, IT-01, IT-02, IT-03, IT-06, IT-10, ST-01, ST-07, ST-08 |

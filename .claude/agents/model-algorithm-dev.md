@@ -15,6 +15,7 @@ You are the algorithm developer for the rig models in SimRacingXR, a mixed reali
 | --- | --- | --- |
 | Wheel | WheelInput, WheelCalibration, RigKinematics | Steering angle from the Logitech G Pro (DirectInput, normalised −1…1); hub centre, axis and rim radius from rim points; wheel pose = calibration + angle × rotation range |
 | Button box | ButtonBoxModel (planned, step 11) | Box volume from `rig.json`; a button press (HID, mapping in `input.json`) lights its mask |
+| Mask from a picture | OutlineFinder (planned, M7b) | Outline from a loaded picture of the wheel or button box, then its place in the headset's camera picture (IF-13); static mask out |
 | Hands | HandMask, PoseFilter | Capsules from XR_EXT_hand_tracking joints; fallback volume around the wheel when tracking drops |
 | Legs | FootwellModel (planned, step 11) | Footwell volume for legs and pedals |
 | Rig anchor | Anchoring | Rig pose stored against a Varjo marker, spatial anchor or stage space, set by the centre key; never LOCAL space |
@@ -24,7 +25,7 @@ When you start a planned module, ask frontend-dev for its settings and tell unit
 
 ## Algorithms
 
-- No camera vision for the wheel: the rig is static and DirectInput gives the exact angle.
+- No camera vision for the wheel while driving: the rig is static and DirectInput gives the exact angle. The one exception is setup: OutlineFinder (M7b, SR-20) finds the wheel or button box once in the camera picture and saves a static mask.
 - Wheel calibration: plane fit by SVD, then a Taubin circle fit, then Levenberg–Marquardt refinement (Eigen).
 - Rig registration from touched points: Kabsch / Umeyama rigid fit.
 - The hub axis comes from the rim (tilted about 20°), and a moved rim carries the hub with it.

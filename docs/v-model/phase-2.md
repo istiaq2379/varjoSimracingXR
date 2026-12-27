@@ -23,6 +23,16 @@
 - [ ] PoseFilter on marker and hand poses
 - [ ] Tests: UT-11 to UT-13, UT-21
 
+**Milestone M7b: wheel and button box found from a picture (after step 5; doesn't block G2)**
+
+Risk: nothing here has been tried. Varjo lists the camera stream as a Varjo Base Pro feature.
+
+- [ ] First, on the rig: check that the native SDK gives the camera picture under the Legacy license (SR-06), and that it is sharp enough to place a mask
+- [ ] OutlineFinder: outline from the loaded picture, then the same part found in the camera picture; the person's pictures stay on the PC, never in the repo
+- [ ] Save the result as a static mask; line up by hand on the bench when it isn't found or is off
+- [ ] Tests: UT-40
+- [ ] Run IT-19, then AT-16
+
 **Step 7: Bench vertical slice**
 
 - [ ] BenchHost runs the wheel, masks, anchoring and hands with the same subsystems and config as the layer
@@ -57,6 +67,7 @@
 | UT-19 | Pipeline | pipeline.json with one known and one unknown component | Known one built; load fails naming the unknown one | Not run |
 | UT-20 | WheelCalibration | Fit 12 rim points with 1 mm noise | Centre within 1 mm, axis within 0.2° | Not run |
 | UT-21 | PoseFilter | Still pose with jitter, then a fast move | Jitter cut at rest; lag under 1 frame at speed | Not run |
+| UT-40 | OutlineFinder | Take the outline from a test picture, find it in made-up camera pictures at known positions, then in one without the part | Placed within 10 mm of the known position; the picture without the part is reported as not found | Not run |
 
 ### Integration tests
 
@@ -66,3 +77,4 @@
 | IT-05 | IF-04 | Marker on the rig, centre key pressed, then recentre in Varjo Base | Mask doesn’t move | Not run |
 | IT-06 | IF-02 | Hands on and off the wheel, on the bench and in iRacing | Capsules follow the hands; fallback volume when tracking drops | Not run |
 | IT-07 | IF-06 | Calibrate on the bench, then start iRacing | Same mask placement in the game | Not run |
+| IT-19 | IF-13 | On the bench, load a picture of the wheel, then of the button box, and let the app find each one; then start iRacing | Each mask edge within 10 mm of the real part; the saved masks load in iRacing with the camera stream closed | Not run |

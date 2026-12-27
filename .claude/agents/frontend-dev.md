@@ -16,7 +16,7 @@ You are the front end developer for SimRacingXR, a mixed reality tool for sim ra
 | ConfigEditor | Desktop app that edits every JSON file |
 | HeadsetMenu | Menu inside the headset, drawn by the API layer on an OpenXR quad layer |
 | Calibration | Keyboard, pinch and gizmo editing of mask primitives |
-| ButtonMapping (later milestone, phase 4) | Turns key, wheel button and button box presses into named actions such as recenter; mapping in `input.json` |
+| ButtonMapping (M8c) | Turns key, wheel button and button box presses into named actions such as recenter or taking a screenshot; mapping in `input.json` |
 | ConfigLoader | Loads every JSON file, checks it against its schema, refuses a bad file with the field named, keeps the last good config |
 | ConfigStore | The config folder: `%LOCALAPPDATA%\SimRacingXR\config`, never the working directory |
 | RigConfig | Mask primitives from `rig.json`, saved and loaded without loss |

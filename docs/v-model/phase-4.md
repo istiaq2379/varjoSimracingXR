@@ -19,14 +19,17 @@
 - [ ] Confirm licenses and reuse rights, the installer, signing and uninstall
 - [ ] Archive the commit, Varjo Base version, CSV and evidence clips for every gate, and the PDBs for every release
 
-**Later milestone: button mapping (doesn't block G4)**
+**Milestone M8c: map buttons to actions (doesn't block G4)**
+
+This is M8c in the [milestone plan](https://claude.ai/artifact/VWuCcufkxmBvi7HsaJHzMb), which sets when it runs.
 
 Builds on the recenter key made for use in the game (Ctrl+Alt+Home, heard by the launcher and set in launcher.json).
 
-- [ ] ButtonMapping: a list of named actions (recenter, all masks, and each mask on or off), kept separate from the inputs that trigger them
+- [ ] ButtonMapping: a list of named actions (recenter, all masks, each mask on or off, peek, next wheel profile, and take a screenshot), kept separate from the inputs that trigger them
 - [ ] Keyboard keys first, with the recenter key moved from launcher.json to input.json and old files still loading; then wheel buttons (DirectInput) and button box buttons (HID)
 - [ ] Mapping page in ConfigEditor: press an input to assign it, with a warning when it is already used
 - [ ] Actions reach the layer the way the recenter key does; nothing reads inputs inside the game process
+- [ ] Screenshot action: first check on the rig which route shows the game and the camera picture together (open question in [testing.md](testing.md)), then build that one
 - [ ] Tests: UT-37
 - [ ] Run IT-17, then AT-14
 
@@ -51,7 +54,7 @@ Builds on the recenter key made for use in the game (Ctrl+Alt+Home, heard by the
 | --- | --- | --- | --- | --- |
 | IT-12 | IF-05 | Press each button on the button box | Its mask lights up | Not run |
 | IT-14 | IF-08 | Change a mask size in the desktop editor, then in the headset menu | JSON saved; change visible in the game | Not run |
-| IT-17 | IF-11 | Later: map recenter and a mask switch to a key, a wheel button and a button box button, then press each while driving in iRacing | Each action happens once; the game still gets the input; a mapping changed in the editor works without a restart | Not run |
+| IT-17 | IF-11 | Later: map recenter and a mask switch to a key, a wheel button and a button box button, then press each while driving in iRacing; do the same with the screenshot action | Each action happens once; the screenshot is saved on the PC and shows the real hands inside the masks; the game still gets the input; a mapping changed in the editor works without a restart | Not run |
 
 ### System tests
 
@@ -82,4 +85,5 @@ Builds on the recenter key made for use in the game (Ctrl+Alt+Home, heard by the
 | AT-11 | Legs and pedals visible in the footwell | Not run |
 | AT-12 | Later: works in AC and RaceRoom | Not run |
 | AT-13 | A change in a JSON file took effect without a rebuild | Not run |
-| AT-14 | Later: my own choice of keys and buttons triggers recenter and the mask switches while racing | Not run |
+| AT-14 | Later: my own choice of keys and buttons triggers recenter, the mask switches and a screenshot while racing | Not run |
+| AT-16 | I loaded a picture of my wheel and of my button box, and each mask landed on the real one | Not run |
