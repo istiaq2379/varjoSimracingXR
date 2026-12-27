@@ -149,6 +149,11 @@ bool operator!=(const Hotkey& a, const Hotkey& b)
 
 bool parseHotkey(std::string_view text, Hotkey& out, std::string& error)
 {
+    return parseHotkey(text, PlainKeys::Refused, out, error);
+}
+
+bool parseHotkey(std::string_view text, PlainKeys plainKeys, Hotkey& out, std::string& error)
+{
     if (trimmed(text).empty()) {
         error = "is empty; write a combination like \"Ctrl+Alt+Home\"";
         return false;
@@ -191,7 +196,7 @@ bool parseHotkey(std::string_view text, Hotkey& out, std::string& error)
         return false;
     }
     const bool standsAlone = hotkey.virtualKey >= kVkF13 && hotkey.virtualKey <= kVkF24;
-    if (!standsAlone && (hotkey.modifiers & (kModCtrl | kModAlt | kModWin)) == 0) {
+    if (plainKeys == PlainKeys::Refused && !standsAlone && (hotkey.modifiers & (kModCtrl | kModAlt | kModWin)) == 0) {
         error = quoted(text) + " needs Ctrl, Alt or Win, so it doesn't take a plain key from the game (only F13-F24 can stand alone)";
         return false;
     }

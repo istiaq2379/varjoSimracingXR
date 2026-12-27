@@ -57,6 +57,11 @@ bool operator!=(const Hotkey& a, const Hotkey& b);
 // both Ctrl and Alt (Windows keeps it for itself).
 bool parseHotkey(std::string_view text, Hotkey& out, std::string& error);
 
+// The same with a choice about a missing modifier. Allowed is only for a hotkey that is
+// registered just while a game is in front (the headset menu's, MenuHotkey.h).
+enum class PlainKeys { Refused, Allowed };
+bool parseHotkey(std::string_view text, PlainKeys plainKeys, Hotkey& out, std::string& error);
+
 // The canonical text, modifiers in the order Ctrl, Alt, Shift, Win: "Ctrl+Alt+Home".
 // Empty when virtualKey isn't one of the keys above.
 std::string toString(const Hotkey& hotkey);

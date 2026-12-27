@@ -16,7 +16,7 @@ project(SimRacingXRFrontend VERSION 0.1.0 LANGUAGES CXX)
 
 # Static C++ runtime (/MT, /MTd in Debug) for every target of a standalone build:
 # srxr_openxr, srxr_diagnostics, srxr_diagnostics_win, srxr_runlog, srxr_launcher_logic,
-# srxr_cli_logic, srxr_recenter_logic, srxr_imgui, SimRacingXR_Launcher and srxr. A launcher built with VS 17.10 or later against
+# srxr_cli_logic, srxr_recenter_logic, srxr_menu_logic, srxr_imgui, SimRacingXR_Launcher and srxr. A launcher built with VS 17.10 or later against
 
 # the DLL runtime crashes in std::mutex when the rig has an older msvcp140.dll. Set
 # before any add_subdirectory or FetchContent, since each target takes the value it
@@ -90,8 +90,18 @@ target_link_libraries(srxr_recenter_logic PUBLIC srxr_cli_logic srxr_launcher_lo
 target_compile_features(srxr_recenter_logic PUBLIC cxx_std_17)
 srxr_frontend_warnings(srxr_recenter_logic)
 
+# Portable: the headset menu without Windows or Dear ImGui (M5; SR-14, SR-19, UT-39):
+# launcher.json's headsetMenu section, which keys to register when, and what each key does.
+add_library(srxr_menu_logic STATIC
+    HeadsetMenu/MenuHotkey.cpp
+    HeadsetMenu/MenuModel.cpp)
+target_include_directories(srxr_menu_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/HeadsetMenu")
+target_link_libraries(srxr_menu_logic PUBLIC srxr_recenter_logic srxr_cli_logic srxr_launcher_logic)
+target_compile_features(srxr_menu_logic PUBLIC cxx_std_17)
+srxr_frontend_warnings(srxr_menu_logic)
+
 if(NOT SRXR_FRONTEND_BUILD_APP)
-    message(STATUS "SimRacingXR front end: SRXR_FRONTEND_BUILD_APP is OFF; only srxr_launcher_logic, srxr_cli_logic and srxr_recenter_logic are built.")
+    message(STATUS "SimRacingXR front end: SRXR_FRONTEND_BUILD_APP is OFF; only srxr_launcher_logic, srxr_cli_logic, srxr_recenter_logic and srxr_menu_logic are built.")
     return()
 endif()
 if(NOT WIN32)

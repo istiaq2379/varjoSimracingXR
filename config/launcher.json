@@ -22,5 +22,14 @@
     "cabin": "Ctrl+Shift+1",
     "wheel": "Ctrl+Shift+2",
     "buttonBox": "Ctrl+Shift+3"
+  },
+  "headsetMenu": {
+    "hotkey": "I",
+    "distanceMeters": 1.2,
+    "belowEyeMeters": 0.2,
+    "widthMeters": 0.8,
+    "pictureWidthPixels": 1024,
+    "pictureHeightPixels": 768,
+    "positionStepMeters": 0.01
   }
 }

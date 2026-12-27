@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://simracingxr.local/schemas/launcher.schema.json",
   "title": "SimRacingXR launcher settings and game list (launcher.json)",
-  "description": "The games srxr can start with the SimRacingXR OpenXR layer (milestone M2, M8d; SR-14). Read from %LOCALAPPDATA%\\SimRacingXR\\config\\launcher.json, else from config\\launcher.json beside srxr.exe. games.json and GameProfiles (M13, UT-17) replace this list later. recenter holds SimRacingXR_Launcher's recenter hotkey and maskHotkeys its mask hotkeys, each read from the first of the same two files that has the section.",
+  "description": "The games srxr can start with the SimRacingXR OpenXR layer (milestone M2, M8d; SR-14). Read from %LOCALAPPDATA%\\SimRacingXR\\config\\launcher.json, else from config\\launcher.json beside srxr.exe. games.json and GameProfiles (M13, UT-17) replace this list later. recenter holds SimRacingXR_Launcher's recenter hotkey and maskHotkeys its mask hotkeys, and headsetMenu the headset menu's settings, each read from the first of the same two files that has the section.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "games"],
@@ -29,6 +29,10 @@
     "maskHotkeys": {
       "$ref": "#/$defs/maskHotkeys",
       "description": "The keys that switch the cabin, wheel and button box masks on and off in games. SimRacingXR_Launcher registers them with Windows while it is open and writes %LOCALAPPDATA%\\SimRacingXR\\config\\mask-switches.cfg for the layer. Ignored by srxr. When the person's copy of launcher.json lacks it, the launcher takes it from the bundled config\\launcher.json; when that lacks it too, the defaults hold."
+    },
+    "headsetMenu": {
+      "$ref": "#/$defs/headsetMenu",
+      "description": "SimRacingXR's menu, shown as a panel in the headset (SR-19): the key that opens it, the panel and the mask position step. Ignored by srxr. When the person's copy of launcher.json lacks it, it is taken from the bundled config\\launcher.json; when that lacks it too, the defaults hold."
     }
   },
   "$defs": {
@@ -58,6 +62,61 @@
       "type": "string",
       "minLength": 1,
       "description": "Written as recenter.hotkey, and read when the launcher starts. A missing one gets its default; a refused one turns off only itself. Two actions can't share a hotkey: the later one is refused, in the order recenter, cabin, wheel, buttonBox (the launcher checks this; JSON Schema can't). Avoid Ctrl+Alt with a digit: AltGr on many keyboards sends it."
+    },
+    "headsetMenu": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A missing field gets its default. A refused number gets its default too, and the field is reported.",
+      "properties": {
+        "hotkey": {
+          "type": "string",
+          "minLength": 1,
+          "default": "I",
+          "description": "Opens and closes the menu. Written as recenter.hotkey, but needs no modifier, because it is to be registered only while a game's window is in front. Not Up, Down, Left or Right without a modifier, which work the open menu, and not the hotkey of recenter or a mask (checked in code; JSON Schema can't). A refused value leaves the menu without a hotkey. iRacing uses I for the ignition by default."
+        },
+        "distanceMeters": {
+          "type": "number",
+          "minimum": 0.3,
+          "maximum": 5,
+          "default": 1.2,
+          "description": "From the eyes to the panel, in metres."
+        },
+        "belowEyeMeters": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1,
+          "default": 0.2,
+          "description": "How far the panel's centre is below eye height, in metres; negative is above."
+        },
+        "widthMeters": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 3,
+          "default": 0.8,
+          "description": "The panel's width in metres; its height follows from the picture's shape."
+        },
+        "pictureWidthPixels": {
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 2048,
+          "default": 1024,
+          "description": "The width of the menu's picture, in pixels."
+        },
+        "pictureHeightPixels": {
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 2048,
+          "default": 768,
+          "description": "The height of the menu's picture, in pixels."
+        },
+        "positionStepMeters": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 0.1,
+          "default": 0.01,
+          "description": "How far one press on a mask position line moves the masks, in metres."
+        }
+      }
     },
     "fileName": {
       "type": "string",
@@ -94,7 +153,7 @@
         },
         "layerProcess": {
           "$ref": "#/$defs/fileName",
-          "description": "The process that opens OpenXR and so loads the layer, when it isn't the exe srxr starts (iRacing: the UI starts iRacingSim64DX11.exe). Shown and logged only."
+          "description": "The process that opens OpenXR and so loads the layer, when it isn't the exe srxr starts (iRacing: the UI starts iRacingSim64DX11.exe). srxr only shows and logs it; the headset menu's keys are to be taken only while its window is in front."
         },
         "mustNotBeRunning": {
           "type": "array",
