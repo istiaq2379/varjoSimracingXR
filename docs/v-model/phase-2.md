@@ -42,7 +42,7 @@
 | ID | Module | Check | Pass when | Status |
 | --- | --- | --- | --- | --- |
 | UT-01 | RigConfig | Save, then load every primitive type in rig.json | Config identical | Not run |
-| UT-02 | ConfigLoader | Load a file that isn’t valid JSON | Error logged, last good config kept | Not run |
+| UT-02 | ConfigLoader | Load a file that isn’t valid JSON | Error logged, last good config kept | Pass (7f543f9) |
 | UT-03 | ConfigStore | Resolve the config folder from two working directories | Same absolute path | Not run |
 | UT-04 | RigKinematics | Derive the hub axis from a rim tilted −0.35 rad | Axis within 0.1° of the rim normal | Not run |
 | UT-05 | RigKinematics | Move the rim 50 mm | Hub centre moves 50 mm with it | Not run |
