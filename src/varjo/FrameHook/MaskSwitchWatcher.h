@@ -3,9 +3,9 @@
 // MaskSwitchWatcher: the person's mask switches, from the launcher to the layer (SR-01,
 // SR-11, SR-14). The launcher replaces %LOCALAPPDATA%\SimRacingXR\config\mask-switches.cfg
 // in one step (the format is in MaskSwitches.h); this reads it and publishes the switches
-// as one packed word (FrameHookLayer::maskSwitches). Today the layer only logs them: it
-// draws no mask yet. M3 and M4 bring the masks; src/varjo/README.md says what they do
-// with the switches.
+// as one packed word (FrameHookLayer::maskSwitches). In mode mask the rig.json watcher
+// (RigMasks.h) reads that word and builds the mesh again with only the groups switched on;
+// the M3 test box is in no group. src/varjo/README.md says more.
 //
 // The state matters from the start, unlike a recenter request, so the first poll always
 // reads the file. After that:

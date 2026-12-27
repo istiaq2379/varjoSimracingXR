@@ -360,6 +360,7 @@ void FrameHookLayer::prepareMasks()
     m_rigMasks = false;
     m_rigReader.reset();
     m_rigStartStamp.reset();
+    m_rigStartMasks.clear();
     std::vector<LayerMask> masks;
     if (m_settings.rigMaskSource) {
         const RigMaskSource source = m_settings.rigMaskSource();
@@ -390,6 +391,7 @@ void FrameHookLayer::prepareMasks()
     const MaskMeshLimits limits;
     if (m_rigMasks) {
         m_meshStore->reserve(limits.maxVertices, limits.maxIndices);  // later meshes from the watcher fit without allocating
+        m_rigStartMasks = masks;  // built with every switch on; applyStartMaskSwitches follows once they are read
     } else {
         masks = layerMasksFromSettings(m_maskSettings);
         m_liveBox.publish(maskBoxValues(m_maskSettings, m_maskSettings));
@@ -418,6 +420,7 @@ void FrameHookLayer::startMaskWatcher()
             const std::string path = m_rigReader->source().pathForLog;
             auto watcher = std::make_unique<RigMaskWatcher>(std::move(m_rigReader), m_rigStartStamp, *m_meshStore, MaskMeshLimits{},
                 m_settings.maskReloadLogIntervalNs);
+            watcher->setMaskSwitches([this]() { return m_maskSwitches.load(std::memory_order_acquire); }, m_rigStartMasks, 0u);
             if (m_settings.maskWatcherThread) {
                 const ClockNs clock = m_clock;
                 std::string error;
@@ -484,6 +487,47 @@ void FrameHookLayer::stopMaskWatcher() noexcept
     }
     if (rigWatcher) {
         rigWatcher->stop();
+    }
+}
+
+void FrameHookLayer::applyStartMaskSwitches() noexcept
+{
+    try {
+        if (m_mode.load(std::memory_order_acquire) != LayerMode::Mask || !m_rigMasks) {
+            return;
+        }
+        const uint32_t bits = m_maskSwitches.load(std::memory_order_acquire);
+        if (bits == 0) {
+            return;  // every switch on: the first mesh already has every mask
+        }
+        std::vector<std::string> lines;
+        {
+            std::lock_guard<std::mutex> lock(m_watcherMutex);
+            if (m_rigWatcher) {
+                m_rigWatcher->poll(m_clock(), lines);  // rebuilds for the switches (and a rig.json changed since, if any)
+            } else {
+                // No rig.json watcher (live_reload_ms 0, say): these switches hold for the instance.
+                uint32_t hidden = 0;
+                const std::vector<LayerMask> on = switchedOnMasks(m_rigStartMasks, bits, &hidden);
+                detection::Mesh mesh;
+                std::vector<float> alphas;
+                std::vector<std::string> build;
+                const MaskMeshCounts counts = buildLayerMesh(on, MaskMeshLimits{}, mesh, alphas, build, "Rig masks now (mask switches)");
+                std::string why;
+                if (m_meshStore->publish(mesh, alphas, counts, &why)) {
+                    lines.push_back("Mask switches " + describeMaskSwitches(unpackMaskSwitches(bits)) + ": " + std::to_string(hidden) + " of " +
+                                    std::to_string(m_rigStartMasks.size()) + " rig.json masks hidden; later changes need a game restart (no rig.json watcher)");
+                    lines.push_back(build.back());
+                } else {
+                    lines.push_back("Mask switches: the mesh could not be handed to the renderer (" + why + "); every mask is drawn");
+                }
+            }
+        }
+        for (const std::string& line : lines) {
+            m_log.writeOutsideFrame("%s", line.c_str());
+        }
+    } catch (...) {
+        noteCaughtException(EntryPoint::CreateApiLayerInstance);
     }
 }
 
@@ -779,6 +823,7 @@ FrameHookLayer::MaskStatus FrameHookLayer::maskStatus()
     std::lock_guard<std::mutex> watcherLock(m_watcherMutex);
     status.boxReloads = m_watcher ? m_watcher->appliedChanges() : 0;
     status.rigReloads = m_rigWatcher ? m_rigWatcher->appliedChanges() : 0;
+    status.switchReloads = m_rigWatcher ? m_rigWatcher->switchChanges() : 0;
     return status;
 }
 

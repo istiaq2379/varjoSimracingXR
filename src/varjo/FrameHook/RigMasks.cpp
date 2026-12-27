@@ -73,6 +73,17 @@ std::vector<LayerMask> layerMasksFromRig(const config::ActiveMasks& active)
     for (const config::ActiveMask& a : active.masks) {
         LayerMask mask;
         mask.name = std::string(config::toString(a.owner)) + " " + a.ownerId + "/" + a.id;
+        switch (a.owner) {
+        case config::MaskOwner::Rig:
+            mask.group = MaskGroup::Cabin;
+            break;
+        case config::MaskOwner::Wheel:
+            mask.group = MaskGroup::Wheel;
+            break;
+        case config::MaskOwner::ButtonBox:
+            mask.group = MaskGroup::ButtonBox;
+            break;
+        }
         switch (a.shape) {
         case config::MaskShape::Box:
             mask.primitive = a.box;
@@ -179,11 +190,50 @@ void RigMaskWatcher::logApplied(std::vector<std::string>& logLines) const
     logLines.insert(logLines.end(), m_appliedLines.begin(), m_appliedLines.end());
 }
 
+void RigMaskWatcher::setMaskSwitches(SwitchBits switchBits, std::vector<LayerMask> allMasks, uint32_t builtWith)
+{
+    std::lock_guard<std::mutex> lock(m_pollMutex);
+    m_switchBits = std::move(switchBits);
+    m_allMasks = std::move(allMasks);
+    m_builtSwitches = builtWith;
+}
+
+void RigMaskWatcher::applySwitchesLocked(std::vector<std::string>& logLines)
+{
+    if (!m_switchBits) {
+        return;
+    }
+    const uint32_t bits = m_switchBits();
+    if (bits == m_builtSwitches) {
+        return;
+    }
+    // Tried once per change of the switches: a publish that fails keeps the masks in use
+    // and is not repeated every check.
+    m_builtSwitches = bits;
+    uint32_t hidden = 0;
+    const std::vector<LayerMask> on = switchedOnMasks(m_allMasks, bits, &hidden);
+    std::vector<std::string> lines;  // the per-mask lines of a switch are left out: the masks didn't change
+    const MaskMeshCounts counts = buildLayerMesh(on, m_limits, m_mesh, m_alphas, lines, "Rig masks now (mask switches)");
+    const std::string switches = describeMaskSwitches(unpackMaskSwitches(bits));
+    std::string why;
+    if (!m_store.publish(m_mesh, m_alphas, counts, &why)) {
+        logLines.push_back("Mask switches now " + switches + ": the new mesh could not be handed to the renderer (" + why + "); the masks in use stay");
+        return;
+    }
+    ++m_switchChanges;
+    logLines.push_back("Mask switches now " + switches + ": " + std::to_string(hidden) + " of " + std::to_string(m_allMasks.size()) +
+                       " rig.json masks hidden");
+    if (!lines.empty()) {
+        logLines.push_back(lines.back());
+    }
+}
+
 void RigMaskWatcher::poll(int64_t nowNs, std::vector<std::string>& logLines)
 {
     std::lock_guard<std::mutex> lock(m_pollMutex);
     ++m_checks;
     pollLocked(nowNs, logLines);
+    applySwitchesLocked(logLines);  // after a rig.json change too: it was built with the switches then
     // The rate limit's tail: a change held back is logged once the interval has passed.
     if (m_pendingLog && (!m_loggedAny || nowNs - m_lastLogNs >= m_logIntervalNs)) {
         logApplied(logLines);
@@ -255,12 +305,21 @@ void RigMaskWatcher::pollLocked(int64_t nowNs, std::vector<std::string>& logLine
     m_lastError.clear();
 
     std::vector<std::string> lines = load.logLines;
-    const MaskMeshCounts counts = buildLayerMesh(load.masks, m_limits, m_mesh, m_alphas, lines, "Rig masks now (live)");
+    const uint32_t bits = m_switchBits ? m_switchBits() : 0u;
+    uint32_t hidden = 0;
+    const std::vector<LayerMask> on = m_switchBits ? switchedOnMasks(load.masks, bits, &hidden) : load.masks;
+    if (hidden > 0) {
+        lines.push_back("Rig masks: " + std::to_string(hidden) + " of " + std::to_string(load.masks.size()) + " hidden by the mask switches (" +
+                        describeMaskSwitches(unpackMaskSwitches(bits)) + ")");
+    }
+    const MaskMeshCounts counts = buildLayerMesh(on, m_limits, m_mesh, m_alphas, lines, "Rig masks now (live)");
     std::string why;
     if (!m_store.publish(m_mesh, m_alphas, counts, &why)) {
         logLines.push_back("rig.json: the new mesh could not be handed to the renderer (" + why + "); the masks in use stay");
         return;
     }
+    m_allMasks = load.masks;
+    m_builtSwitches = bits;
     ++m_applied;
     m_appliedLines = std::move(lines);
     if (!m_loggedAny || nowNs - m_lastLogNs >= m_logIntervalNs) {
@@ -334,6 +393,12 @@ uint64_t RigMaskWatcher::appliedChanges() const
 {
     std::lock_guard<std::mutex> lock(m_pollMutex);
     return m_applied;
+}
+
+uint64_t RigMaskWatcher::switchChanges() const
+{
+    std::lock_guard<std::mutex> lock(m_pollMutex);
+    return m_switchChanges;
 }
 
 uint64_t RigMaskWatcher::checks() const
