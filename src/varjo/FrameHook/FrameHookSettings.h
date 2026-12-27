@@ -58,7 +58,8 @@ struct FrameHookSettings {
     // FrameHookLayer::pollMaskSwitches() for one check.
     bool maskSwitchThread = true;
 
-    // Called before either watcher thread starts; false: neither starts (ModulePin.h).
+    // Called before a watcher thread starts (recenter, mask switches, live box); false: it
+    // doesn't start (ModulePin.h).
     // Not called for a watcher without a thread. A test sets its own to make it fail.
     bool (*pinModule)() noexcept = &pinThisModule;
 };

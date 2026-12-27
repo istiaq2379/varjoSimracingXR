@@ -41,6 +41,12 @@
 // the frame unmasked (or defers the summary) and counts a lock miss. The frame serial
 // advances outside the lock, so a missed xrEndFrame never lets an old draw count.
 //
+// Recenter. A request from the launcher (RecenterWatcher.h) only raises a counter; the
+// first draw of a frame, where the live box is latched too, sees it and moves the anchor to
+// the head pose of the views this frame is drawn with. The anchor never changes between the
+// two eyes of a frame. The mask switches (FrameHookLayer::maskSwitches) don't touch the test
+// box: it belongs to no group.
+//
 // Errors (SR-11): anything that stops the mask from being right turns masking off for
 // the rest of the session with the cause logged once (and shown in every mask summary
 // line): no D3D11 graphics binding, ALPHA_BLEND not offered, the renderer failing to
@@ -55,6 +61,7 @@
 #include "FrameHookMasking.h"
 #include "MaskSettingsWatcher.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -354,6 +361,10 @@ void FrameHookLayer::startMaskWatcher()
         }
         auto watcher = std::make_unique<MaskSettingsWatcher>(m_settings.maskSettingsFile(), m_maskSettings, m_liveBox, m_settings.maskReloadLogIntervalNs);
         if (m_settings.maskWatcherThread) {
+            if (!m_settings.pinModule()) {
+                m_log.writeOutsideFrame("Live box off (the layer's DLL can't be kept loaded, so the watcher thread is not started); the box stays as read now");
+                return;
+            }
             const ClockNs clock = m_clock;
             std::string error;
             if (!watcher->start(m_maskSettings.liveReloadMs, [clock]() { return clock(); },
@@ -473,6 +484,7 @@ void FrameHookLayer::startMaskSession(XrInstance instance, const XrSessionCreate
     m.reset();
     m.session = session;
     m.state = MaskState::Armed;
+    m.recenterHandled = m_recenterRequests.load(std::memory_order_acquire);  // earlier requests are not this session's
 
     // The game's D3D11 device, from the graphics binding in the create info's chain.
     void* device = nullptr;
@@ -623,6 +635,7 @@ FrameHookLayer::MaskStatus FrameHookLayer::maskStatus()
     status.unmaskedFrames = m_mask->unmaskedFrames + m_mask->lockMissFrames.load();
     status.lockMisses = m_mask->lockMisses.load();
     status.unmaskedReasons = m_mask->sessionReasons.load();
+    status.recenters = m_mask->recenters;
     std::snprintf(status.cause, sizeof(status.cause), "%s", m_mask->cause);
     lock.unlock();
     MaskBoxValues box;
@@ -913,13 +926,25 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
         return true;
     }
 
-    // The live box, decided once per frame by its first draw, so both eyes always see the
-    // same one. A publish in progress keeps the previous box for this whole frame; the
+    // The live box and the anchor, decided once per frame by its first draw, so both eyes
+    // always see the same ones. A publish in progress keeps the previous box for this whole frame; the
     // next frame reads again. Never waits or allocates.
     if (m.boxSerial != frame) {
         MaskBoxValues box;
         if (m_liveBox.tryRead(box)) {
             std::memcpy(m.liveFromStart.m, box.liveFromStart, sizeof(m.liveFromStart.m));
+        }
+        // A recenter request since the last masked frame: the box's anchor becomes the head
+        // pose of this frame's views (valid and fresh, checked above), level.
+        const uint32_t requests = m_recenterRequests.load(std::memory_order_acquire);
+        if (requests != m.recenterHandled) {
+            m.recenterHandled = requests;
+            m.anchor = mask::levelHeadPose(m.eyePose[0], m.eyePose[1]);
+            m.anchorSet = true;
+            ++m.recenters;
+            const float yawDeg = 2.0f * std::atan2(m.anchor.orientation.y, m.anchor.orientation.w) * 180.0f / 3.14159265f;
+            m_log.write("Box recentered on the driver: position %.3f, %.3f, %.3f m, yaw %.1f deg in the game's space", m.anchor.position.x,
+                m.anchor.position.y, m.anchor.position.z, yawDeg);
         }
         m.boxSerial = frame;
     }

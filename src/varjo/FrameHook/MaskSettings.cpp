@@ -405,17 +405,9 @@ MaskSettingsLoad loadMaskSettings(const std::optional<std::string>& fileText, co
 
 MaskSettingsFile systemMaskSettingsFile()
 {
-    std::filesystem::path file;
+    const std::filesystem::path file = systemConfigFile("test-mask.cfg");
     MaskSettingsFile out;
 #if defined(_WIN32)
-    wchar_t* base = nullptr;
-    size_t length = 0;
-    if (_wdupenv_s(&base, &length, L"LOCALAPPDATA") == 0 && base != nullptr) {
-        if (base[0] != L'\0') {
-            file = std::filesystem::path(base) / "SimRacingXR" / "config" / "test-mask.cfg";
-        }
-        std::free(base);
-    }
     out.env = [](const char* name) -> std::optional<std::string> {
         char* value = nullptr;
         size_t size = 0;
@@ -434,24 +426,7 @@ MaskSettingsFile systemMaskSettingsFile()
 #endif
     // C++17: u8string() is a std::string of UTF-8 bytes (the log is UTF-8).
     out.pathForLog = file.u8string();
-    out.stat = [file]() -> std::optional<MaskFileStamp> {
-        if (file.empty()) {
-            return std::nullopt;
-        }
-        std::error_code error;
-        const auto modified = std::filesystem::last_write_time(file, error);
-        if (error) {
-            return std::nullopt;
-        }
-        const uintmax_t size = std::filesystem::file_size(file, error);
-        if (error) {
-            return std::nullopt;
-        }
-        MaskFileStamp stamp;
-        stamp.modified = static_cast<int64_t>(modified.time_since_epoch().count());
-        stamp.size = static_cast<uint64_t>(size);
-        return stamp;
-    };
+    out.stat = [file]() { return stampFile(file); };
     out.read = [file]() -> std::optional<std::string> {
         if (file.empty()) {
             return std::nullopt;

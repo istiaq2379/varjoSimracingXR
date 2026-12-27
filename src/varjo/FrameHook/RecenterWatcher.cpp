@@ -18,7 +18,7 @@ RecenterFile systemRecenterFile()
 
 std::string RecenterWatcher::requestLine(uint32_t number)
 {
-    return "Recenter request " + std::to_string(number) + " received; this layer has no mask to move yet";
+    return "Recenter request " + std::to_string(number) + " received; the box moves in front of the driver with the next frame that can be masked, if masking is on";
 }
 
 RecenterWatcher::RecenterWatcher(StampFunction stamp, std::atomic<uint32_t>& requests)

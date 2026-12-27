@@ -140,27 +140,32 @@ If the box shows black instead of passthrough, the runtime is ignoring alpha: ch
 
 ### Watcher threads and the DLL
 
-Once a watcher thread (recenter or mask switches, below) is about to start, the DLL stays loaded until the game's process ends, even if the OpenXR loader unloads it. This keeps a thread from waking in unloaded code, which would crash the game, when OpenXR is dropped without `xrDestroyInstance`. If the DLL can't be kept loaded, neither thread starts and the log says so: recenter is off, and the mask switches are read only when the game creates its OpenXR instance.
+Once a watcher thread (live box above, recenter or mask switches below) is about to start, the DLL stays loaded until the game's process ends, even if the OpenXR loader unloads it. This keeps a thread from waking in unloaded code, which would crash the game, when OpenXR is dropped without `xrDestroyInstance`. If the DLL can't be kept loaded, none of the threads starts and the log says so: the box stays as it was read, recenter is off, and the mask switches are read only when the game creates its OpenXR instance.
 
 ### Recenter requests (the launcher's hotkey)
 
-The layer receives the launcher's recenter requests, but **it doesn't move anything yet**: it draws no mask today. Moving a mask in front of the driver comes with M3. For now the layer counts each request and logs it, so you can check that the launcher's hotkey reaches the game.
+In mode mask, the launcher's recenter hotkey puts the test box in front of you while the game runs. In mode passthrough the layer only counts and logs the requests, so you can still check that the hotkey reaches the game. In mode off it doesn't look.
 
 - **The signal is a file.** On each press the launcher replaces `%LOCALAPPDATA%\SimRacingXR\config\recenter.request` in one step. The layer reads no keyboard, and it doesn't depend on the game's own recenter key.
 - **What counts as a request.** The layer checks the file's write time and size every 250 ms, and takes any change as one request. It never reads the content. A file that is already there when the game creates its OpenXR instance isn't a request. Neither is a missing or deleted file, or one that comes back unchanged. A file that appears for the first time is one. Several presses between two checks count as one. The number in the log counts since the game started, also when the game makes a new OpenXR instance and the log starts again.
-- **How it runs.** A small thread does the checks. It starts when the game creates its OpenXR instance and is joined when the instance is destroyed. It adds nothing to the per-frame calls. If it can't start, the log says so and the rest of the layer works as before.
+- **Where the box goes.** Your head's position and turn at that moment take the place of the box's anchor, for either `box_anchor`. The box keeps its `box_center_m` offset from there and stays level however you tilt your head. So sit in your driving position and look straight ahead when you press. Both eyes of a frame use the same anchor.
+- **When it applies.** Usually within about 250 ms. If no frame can be masked (tracking lost, a loading screen), the request waits for the next one that can, however long that takes; press again if the box then lands wrong. Nothing moves once masking has turned itself off for the session.
+- **Per session.** A new session starts from the configured `box_anchor` again. Requests the layer saw before the session started aren't applied. One made in the last 250 ms before it can still be.
+- **The game's own recenter.** If the game's recenter moves its reference space afterwards, the box moves with that space, so press the launcher's key again.
+- **How it runs.** A small thread does the checks. It starts when the game creates its OpenXR instance and is joined when the instance is destroyed. In mode mask, each frame reads the request count once, without waiting. If the thread can't start, the log says so and the rest of the layer works as before.
 - **Settings.** The period is `recenterPollMs` in `bootstrapFrameHookSettings` (0 turns recenter off). It is a bootstrap value like the others there, and moves to a config file with them.
 
 The log then shows:
 
 ```
 Recenter requests on: a change of C:\Users\...\config\recenter.request is one request, checked every 250 ms
-Recenter request 1 received; this layer has no mask to move yet
+Recenter request 1 received; the box moves in front of the driver with the next frame that can be masked, if masking is on
+Box recentered on the driver: position 0.021, -0.043, 0.110 m, yaw -3.2 deg in the game's space
 ```
 
 ### Mask switches (the launcher's on/off switches)
 
-The layer reads which masks the person has switched on, but **it only logs them today**: it draws no mask yet.
+The layer reads which masks the person has switched on, but **it only logs them today**. The M3 test box is not one of these masks, so the switches don't touch it; the masks they switch come with M4.
 
 - **The file.** The launcher writes `%LOCALAPPDATA%\SimRacingXR\config\mask-switches.cfg`, one `key = value` per line. The keys are `cabin`, `wheel` and `button_box`, and the values are `on` and `off`. `#` starts a comment. A missing file or key means on.
 - **When it is read.** Once when the game creates its OpenXR instance, and again when the file's write time or size changes, checked every 250 ms. If the file is being replaced or can't be read, the last state stays and the next check tries again. If the file is missing at two checks in a row, every mask is on.
@@ -179,5 +184,5 @@ Mask switches: cabin off, wheel on, button box on (from C:\Users\...\config\mask
 
 The frame path calls `FrameHookLayer::maskSwitches()` once per frame. It is one lock-free read.
 
-- **M3:** its single test box belongs to no group, so the switches don't touch it. Recenter moves the box whatever the switches say.
+- **M3 (done):** its single test box belongs to no group, so the switches don't touch it. Recenter moves the box whatever the switches say.
 - **M4:** a mask is drawn only when it is enabled in `rig.json` **and** its group's switch is on. The masks the rig owns are the cabin, the active wheel's masks are the wheel, and the active button box's masks are the button box.

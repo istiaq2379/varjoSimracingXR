@@ -74,21 +74,28 @@
 // stay as read at instance creation.
 // Recenter (SR-01, SR-04): for the instance it times, the layer also runs a RecenterWatcher
 // thread that counts and logs the launcher's recenter requests (changes of the file
-// recenter.request; the layer reads no keyboard). It only counts: there is no mask to move
-// until M3, which reads recenterRequests. The thread starts once the log runs and is joined
-// before the log stops. If it can't start, only recenter is lost. Nothing is added to the
-// per-frame calls.
+// recenter.request; the layer reads no keyboard), in every mode but off. The thread starts
+// once the log runs and is joined before the log stops. If it can't start, only recenter is
+// lost.
+//   In mode mask the release hook compares the count with the one its session has handled,
+// at the same once-per-frame point where it latches the live box. When they differ, the
+// box's anchor becomes the head pose of that frame's views, yaw only, for either box_anchor,
+// so both eyes of a frame always use one anchor. A request made while no frame can be masked
+// (tracking lost, say) waits for the next that can; several between two frames move the box
+// once. Requests counted before a session starts are not applied to it, and each session
+// starts from the configured anchor.
 //
 // Mask switches (SR-01): a MaskSwitchWatcher runs the same way beside it. It reads the
 // launcher's mask-switches.cfg when the instance is created and again when it changes, and
-// publishes the switches for maskSwitches(). They are only logged today: there is no mask to
-// switch until M3 and M4. If it can't be set up, only later changes, or at worst all the
+// publishes the switches for maskSwitches(). They are only logged today: M3's test
+// box belongs to no group, and the masks to switch come with M4. If it can't be set up, only later changes, or at worst all the
 // switches, are lost (every mask then counts as on); the game and recenter go on.
 //
 // The DLL stays loaded until the process ends once a watcher thread is about to start: it
 // is pinned first (ModulePin.h), so it can't be unloaded under a running thread when the
 // xrDestroyInstance hook that joins the threads never runs. If it can't be pinned, neither thread
 // starts: recenter is off, and the mask switches are read only when the instance is created.
+// The live box's thread follows the same rule: the box then stays as read at instance creation.
 //
 // SR-11: the game's calls and results always pass through unchanged. If the
 // layer's own setup fails (the log can't be opened, xrDestroyInstance can't be
@@ -199,6 +206,7 @@ public:
         float boxRotationDeg[3] = {};
         uint32_t boxPublishes = 0;
         uint64_t boxReloads = 0;
+        uint32_t recenters = 0;  // times a recenter request moved the box's anchor, this session
     };
     // Why a frame went down unmasked (bits; named in the mask summary line).
     struct UnmaskedReason {

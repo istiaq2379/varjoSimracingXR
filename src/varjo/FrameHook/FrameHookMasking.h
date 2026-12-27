@@ -67,9 +67,12 @@ struct FrameHookLayer::MaskSession {
     detection::Pose eyePose[2];
     mask::Fov eyeFov[2];
 
-    // Anchor space to the game's reference space (BoxAnchor). Identity for ReferenceSpace.
+    // Anchor space to the game's reference space (BoxAnchor). Identity for ReferenceSpace,
+    // until a recenter request puts it at the driver's head.
     bool anchorSet = false;
     detection::Pose anchor;
+    uint32_t recenterHandled = 0;  // the layer's request count this session has acted on; set at session start
+    uint32_t recenters = 0;        // anchors set by a request, this session
 
     // The live box, latched by the first draw of each frame (LiveMaskBox.h): both eyes
     // of a frame use the same box. Identity: the box the mesh was built from.
@@ -125,6 +128,8 @@ struct FrameHookLayer::MaskSession {
         projectionSpace = XR_NULL_HANDLE;
         anchorSet = false;
         anchor = detection::identityPose();
+        recenterHandled = 0;
+        recenters = 0;
         boxSerial = 0;
         liveFromStart = mask::Mat4{};
         for (int e = 0; e < 2; ++e) {
