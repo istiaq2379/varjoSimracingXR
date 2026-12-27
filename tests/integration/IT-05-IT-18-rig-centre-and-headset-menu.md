@@ -5,11 +5,11 @@
 | | |
 | --- | --- |
 | IT-05 (IF-04) | "Centre key pressed, then recentre in Varjo Base. Pass when: mask doesn't move" |
-| IT-18 (IF-12) | "In an iRacing test session, open the menu with I, switch a mask, recenter and move a mask, then close it; type in chat; check the ignition; close the launcher with the menu open. Pass when: each action shows in the headset; the engine keeps running; frame budget held; the game carries on when the launcher stops" |
+| IT-18 (IF-12) | "In an iRacing test session, open the menu with I, switch a mask, recenter, move one mask and then all of them, then close it; type in chat; check the ignition; close the launcher with the menu open. Pass when: each action shows in the headset; the other masks stay put when one is moved; the engine keeps running; frame budget held; the game carries on when the launcher stops" |
 | Also checks | SR-04 (centre kept after a restart, 5 mm), SR-19 (menu), SR-07 (frame time), SR-11 (the game goes on after a fault) |
 | Not covered | ST-04 (headset off and on is only recorded here), and whether the centre survives a restart of Varjo Base or the PC |
 | Status | Not run |
-| Checklist | integration-tester, written 2026-12-27 against branch `varjo-xr4-integration-dev/m5-rig-anchor-and-menu` at 1218b17 plus the changes to the rig's centre in progress that day; I check the log lines again against the build you test |
+| Checklist | integration-tester, written 2026-12-27 against branch `varjo-xr4-integration-dev/m5-rig-anchor-and-menu`, updated the same day for moving each mask by itself; I check the log lines again against the build you test |
 | Run by | The driver, on PC gunner2379 (Varjo XR-4) |
 | Time | About 60 minutes |
 
@@ -73,14 +73,20 @@
 Stay stationary in the pits, **engine running**, in neutral.
 
 10. **Ignition.** Press `I`. A panel opens in front of you, a little below eye height. **The engine must keep running.** Press `I` again: the panel closes and the engine still runs. Do this three times. If the engine stops, write it down and go on.
-11. **Choose lines.** Open the menu. Up and Down move through Cabin mask, Wheel mask, Button box mask, Recenter, Masks left / right, Masks down / up, Masks forward / back and Close. Turn your head: the panel stays where it opened. Screenshot: `03-menu.png`.
+11. **Choose lines.** Open the menu. Up and Down move through Cabin mask, Wheel mask, Button box mask, Recenter, Mask to move, Left / right, Down / up, Forward / back and Close. Turn your head: the panel stays where it opened. Screenshot: `03-menu.png`.
 12. **Masks off, one at a time.** The ring on the wheel is inside the big box, so turn the box off first.
     - Cabin mask, Enter: the big box goes; the ring and the button box patch stay.
     - Wheel mask, Left: the ring goes.
     - Button box mask, Enter: all masks are gone, the game is whole, and the menu is still there.
     - Turn all three back on: Right for one, Enter for the others. Each comes back.
 13. **Recenter from the menu.** Go to Recenter, sit normally, look straight ahead, Enter. The masks move in front of you and the menu says `Recenter sent at ...`.
-14. **Move the masks.** On Masks left / right, press Right five times: all masks move 5 cm to the right, 1 cm a press. Press Left five times: back. On Masks down / up, press Right three times: 3 cm up, so `35.0 cm down` becomes `32.0 cm down`. **Leave it like that.** Hold Left or Right for a moment on Masks forward / back to see it repeat, then put it back at the number it had.
+14. **Move each mask by itself.** Turn the Cabin mask off first, so the big box doesn't cover the other two.
+    - On **Mask to move**, press Right until it says `Wheel rim`. On Left / right, press Right five times: **only the ring** moves, 5 cm to the right, 1 cm a press. The button box patch stays put. Press Left five times: back.
+    - On Down / up, press Right three times: the ring goes 3 cm up. **Leave it like that.**
+    - Choose `Button box` on Mask to move. On Left / right, press Left twice: only the patch moves, 2 cm to the left. **Leave it like that.**
+    - Hold Left or Right for a moment on Forward / back. The mask follows in small jumps. Write down whether that is good enough, then put it back at the number it had.
+    - Turn the Cabin mask back on and choose `Hands and wheel (the M3 test box)`. Move it one step and back: only the big box moves.
+    - Choose `All masks`, the last choice. Move one step and back: all three move together.
 15. **Do the keys also reach iRacing while the menu is open?** Write down anything in iRacing that reacted to the arrows or Enter.
 16. **Menu closed: the keys belong to the game again.** Close it with the Close line. Open iRacing's text chat, type `test`, move with Left and Right, and send with Enter: all must work. Then try the letter `i` in chat: it should open the menu instead of typing. That is a known limit; write down what happens.
 17. **Outside iRacing.** Alt+Tab to Notepad with the sim still running, and type `iii`. It must type normally and open no menu. Do the same in a search box of the iRacing UI.
@@ -93,7 +99,7 @@ Stay stationary and look at one spot. `Ctrl+Shift+3` switches the button box mas
     - Block 1: menu closed.
     - Block 2: menu open, hands off the keys.
     - Block 3: menu open, pressing Up and Down all the time.
-19. **Leave for the restart:** Button box mask **off**, Masks down / up still 3 cm up, menu closed. Note the three position numbers. Screenshots of the masks (`04-end.png`) and the menu (`05-end-menu.png`), then close the menu.
+19. **Leave for the restart:** the ring still 3 cm up and the button box patch 2 cm to the left. Choose each mask in turn on Mask to move and note its three position numbers. Then turn the Button box mask **off**. Screenshots of the masks (`04-end.png`) and the menu (`05-end-menu.png`), then close the menu. The mask picture is taken with the button box mask off.
 20. **Quit** the session normally and close the iRacing UI. Then:
 
     ```powershell
@@ -109,7 +115,7 @@ Don't restart Varjo Base. Leave the launcher as it is.
 
 21. **Start again** (see "At every start"). **Press no recenter of any kind.**
 22. **The masks must appear at the same place on your real wheel** as in `04-end.png`, straight away and nowhere else first. The button box mask is still off. The launcher's **Recenter** section says `Centre: restored from the last time.` Screenshot: `06-restart.png`.
-23. Open the menu: Button box mask is Off, and the three position numbers are those of step 19.
+23. Open the menu: Button box mask is Off, and each mask on Mask to move has the three position numbers of step 19. Turn the Button box mask on for a moment: the patch is where you moved it, 2 cm to the left. Turn it off again.
 24. **Close the launcher with the menu open.** Alt+Tab to the launcher, leaving the menu open, and close its window. The panel goes; the game and the masks carry on.
 25. **The same after a crash.** Start the launcher, click into iRacing, and press `I` to open the menu. End `SimRacingXR_Launcher.exe` in Task Manager (Details, End task). The panel goes; the game and the masks carry on. Drive one lap.
 26. Quit iRacing, then: `Copy-Item "$l\SimRacingXR_Layer.log" "$t\s2"`. Start the launcher again.
@@ -200,10 +206,10 @@ You only need to send the logs; I check these. Numbers and paths are shown as `.
 
 **IT-18 passes when:**
 
-4. The menu opens and closes with I, and each action shows in the headset: every group off and on, recenter, and moving the masks (steps 10 to 14).
+4. The menu opens and closes with I, and each action shows in the headset: every group off and on, recenter, and moving one mask while the others stay put (steps 10 to 14).
 5. The engine keeps running through every press of I (step 10).
 6. With the menu closed, arrows and Enter work in iRacing; outside iRacing, I types normally (steps 16, 17).
-7. The switches and positions are kept after the restart (step 23).
+7. The switches and the position of each mask are kept after the restart (step 23).
 8. The launcher closing or crashing with the menu open takes away only the panel (steps 24, 25).
 9. The frame budget holds in all three blocks: CPU at most 0.3 ms, GPU at most 0.5 ms, 90 fps, and no more missed frames with the menu open than closed (step 18).
 
