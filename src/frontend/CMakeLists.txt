@@ -2,8 +2,9 @@
 # shows whether the Varjo XR-4 and SimRacingXR run, registers the layer, starts the
 # bench with or without it and writes the run log (milestone M1; IF-09, IF-10,
 # IT-01), and srxr, the command-line launcher that starts a game with the layer
-# (milestone M2, first version of M8d; SR-09, SR-12 in part, IT-02). The ConfigEditor and
-# HeadsetMenu join them later on the same Dear ImGui setup.
+# (milestone M2, first version of M8d; SR-09, SR-12 in part, IT-02). The launcher
+# also draws the headset menu (M5, SR-19). The ConfigEditor joins them later on the same
+# Dear ImGui setup.
 #
 # Standalone (Windows, x64 MSVC):
 #   cmake -S src/frontend -B build/frontend -A x64 -DSRXR_BUILD_COMMIT=<sha> -DSRXR_BUILD_BRANCH=<branch>
@@ -15,7 +16,7 @@ cmake_minimum_required(VERSION 3.20)  # sets CMP0091 NEW, so CMAKE_MSVC_RUNTIME_
 project(SimRacingXRFrontend VERSION 0.1.0 LANGUAGES CXX)
 
 # Static C++ runtime (/MT, /MTd in Debug) for every target of a standalone build:
-# srxr_openxr, srxr_diagnostics, srxr_diagnostics_win, srxr_runlog, srxr_config, srxr_detection,
+# srxr_openxr, srxr_diagnostics, srxr_diagnostics_win, srxr_runlog, srxr_config, srxr_detection, srxr_panelshare,
 # srxr_launcher_logic, srxr_cli_logic, srxr_recenter_logic, srxr_menu_logic, srxr_test_mask_logic, srxr_imgui, SimRacingXR_Launcher and srxr. A launcher built with VS 17.10 or later against
 # the DLL runtime crashes in std::mutex when the rig has an older msvcp140.dll. Set
 # before any add_subdirectory or FetchContent, since each target takes the value it
@@ -93,10 +94,11 @@ srxr_frontend_warnings(srxr_cli_logic)
 # section (JsonValue from srxr_config, the launcher.json lookup from srxr_cli_logic), and
 # since M4 the Masks (rig.json) panel without its UI: RigMaskEditor (read, edit, clamp to
 # rig.schema.json, check as the layer does, write rig.json) and RigMaskPanelConfig (the
-# schema's limits and launcher.json's rigMaskPanel section). Builds anywhere, so unit
+# schema's limits and launcher.json's rigMaskPanel section), and RigMaskStore, which the
+# panel and the headset menu share (M5). Builds anywhere, so unit
 # tests link it on any platform.
 add_library(srxr_test_mask_logic STATIC Launcher/TestMaskFile.cpp Launcher/TestMaskPanelConfig.cpp
-    Launcher/RigMaskEditor.cpp Launcher/RigMaskPanelConfig.cpp)
+    Launcher/RigMaskEditor.cpp Launcher/RigMaskPanelConfig.cpp Launcher/RigMaskStore.cpp)
 target_include_directories(srxr_test_mask_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Launcher")
 target_link_libraries(srxr_test_mask_logic PUBLIC srxr_cli_logic srxr_launcher_logic)
 target_compile_features(srxr_test_mask_logic PUBLIC cxx_std_17)
@@ -116,12 +118,20 @@ target_compile_features(srxr_recenter_logic PUBLIC cxx_std_17)
 srxr_frontend_warnings(srxr_recenter_logic)
 
 # Portable: the headset menu without Windows or Dear ImGui (M5; SR-14, SR-19, UT-39):
-# launcher.json's headsetMenu section, which keys to register when, and what each key does.
+# launcher.json's headsetMenu section, which keys to register when, what each key does
+# (MenuModel, MenuSession) and when the picture is drawn and published (MenuPublisher).
+# srxr_panelshare is the launcher's side of IF-12, from src/varjo/HeadsetPanel.
+if(NOT TARGET srxr_panelshare)
+    add_subdirectory("${SRXR_SRC_DIR}/varjo/HeadsetPanel" "${CMAKE_CURRENT_BINARY_DIR}/headsetpanel")
+endif()
 add_library(srxr_menu_logic STATIC
+    HeadsetMenu/LayerState.cpp
     HeadsetMenu/MenuHotkey.cpp
-    HeadsetMenu/MenuModel.cpp)
+    HeadsetMenu/MenuModel.cpp
+    HeadsetMenu/MenuPublisher.cpp
+    HeadsetMenu/MenuSession.cpp)
 target_include_directories(srxr_menu_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/HeadsetMenu")
-target_link_libraries(srxr_menu_logic PUBLIC srxr_recenter_logic srxr_cli_logic srxr_launcher_logic)
+target_link_libraries(srxr_menu_logic PUBLIC srxr_panelshare srxr_recenter_logic srxr_cli_logic srxr_launcher_logic)
 target_compile_features(srxr_menu_logic PUBLIC cxx_std_17)
 srxr_frontend_warnings(srxr_menu_logic)
 
@@ -191,9 +201,11 @@ add_executable(SimRacingXR_Launcher WIN32
     Launcher/LauncherApp.cpp
     Launcher/BenchProcess.cpp
     Launcher/StatusWorker.cpp
-    Launcher/WinUtil.cpp)
+    Launcher/WinUtil.cpp
+    HeadsetMenu/HeadsetMenuWin.cpp
+    HeadsetMenu/MenuPictureWin.cpp)
 target_link_libraries(SimRacingXR_Launcher PRIVATE
-    srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_openxr srxr_diagnostics srxr_diagnostics_win srxr_imgui shell32 user32 advapi32)
+    srxr_menu_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_openxr srxr_diagnostics srxr_diagnostics_win srxr_imgui shell32 user32 advapi32)
 target_compile_definitions(SimRacingXR_Launcher PRIVATE
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
     SRXR_LAUNCHER_VERSION="${SimRacingXRFrontend_VERSION}"

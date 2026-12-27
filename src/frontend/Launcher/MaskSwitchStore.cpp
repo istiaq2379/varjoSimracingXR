@@ -51,7 +51,7 @@ bool MaskSwitchStore::refresh()
     return true;
 }
 
-bool MaskSwitchStore::toggle(MaskGroup group, std::string& error)
+bool MaskSwitchStore::readForChange(std::string& error)
 {
     if (file_.empty()) {
         error = "LOCALAPPDATA and the temp folder are both unset";
@@ -61,8 +61,36 @@ bool MaskSwitchStore::toggle(MaskGroup group, std::string& error)
         error = problems_.front() + " (try again; if it stays, fix or delete it)";  // refresh always says why
         return false;
     }
+    return true;
+}
+
+bool MaskSwitchStore::toggle(MaskGroup group, std::string& error)
+{
+    if (!readForChange(error)) {
+        return false;
+    }
     MaskSwitches next = switches_;
     maskswitch::toggle(next, group);
+    return write(next, error);
+}
+
+bool MaskSwitchStore::set(MaskGroup group, bool on, bool& changed, std::string& error)
+{
+    changed = false;
+    if (!readForChange(error)) {
+        return false;
+    }
+    if (isOn(switches_, group) == on) {
+        return true;
+    }
+    MaskSwitches next = switches_;
+    setOn(next, group, on);
+    changed = write(next, error);
+    return changed;
+}
+
+bool MaskSwitchStore::write(const MaskSwitches& next, std::string& error)
+{
     if (!writeFileAtomic(file_, switchesText(next), replace_, error)) {
         return false;
     }

@@ -57,6 +57,15 @@ LineKind kind(MenuLine line)
     return LineKind::Button;
 }
 
+void MenuModel::open(MenuLine selected)
+{
+    open_ = true;
+    selected_ = 0;
+    while (kMenuLines[selected_] != selected) {
+        ++selected_;  // kMenuLines has every line
+    }
+}
+
 MenuAction MenuModel::press(MenuKey key, const KnownSwitches& switches)
 {
     if (key == MenuKey::ToggleMenu) {

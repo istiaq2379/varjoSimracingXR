@@ -78,6 +78,10 @@ public:
     // - A position: Left is one step in the minus direction of the axis, Right one step plus.
     MenuAction press(MenuKey key, const KnownSwitches& switches);
 
+    // Opens it with this line selected, or closes it, without a key.
+    void open(MenuLine selected);
+    void close() { open_ = false; }
+
     bool isOpen() const { return open_; }
     MenuLine selected() const { return kMenuLines[selected_]; }
 

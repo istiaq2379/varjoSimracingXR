@@ -100,6 +100,25 @@ const char* segmentSlotLabel(config::MaskShape shape, int slot);  // "Facets", "
 int segmentSlot(const config::MaskConfig& mask, int slot);        // 0 outside
 void setSegmentSlot(config::MaskConfig& mask, int slot, int count);  // nothing outside
 
+// ---- Moving the whole layout ---------------------------------------------------------------
+
+// Moves are rounded only to 1 nm, which clears floating point noise (-0.35 + 0.01 is
+// written as -0.34) and keeps the masks' distances from each other, even for a position
+// written by hand with more digits than kMetreStep.
+inline constexpr double kMoveStepM = 1.0e-9;
+
+// Adds metres to position_m[axis] (0 x, 1 y, 2 z) of every mask of the active rig: its own
+// and those of all its wheels and button boxes, fitted or not and on or off, so the
+// layout holds when another wheel is fitted. Other rigs are left alone. All or nothing:
+// when one mask would leave the limits, nothing changes and error names that mask. False
+// too for a bad axis or number, no active rig, or a rig without masks.
+bool moveActiveRigMasks(config::RigConfig& config, int axis, double metres, const RigLimits& limits, std::string& error);
+
+// The mask whose position stands for the layout: the active rig's first own mask, else the
+// first of its wheels, else of its button boxes. It doesn't depend on what is fitted, so
+// changing the wheel doesn't change it. nullptr when the rig has no masks.
+const config::MaskConfig* layoutMask(const config::RigConfig& config);
+
 // ---- Clamping to the schema ----------------------------------------------------------------
 
 // Clamps every value of every rig to the schema's limits (position_m, rotation_deg, the
@@ -178,6 +197,10 @@ public:
     // nullopt: use the rig's value (the key is left out of the file).
     bool setSoftOverrideCm(std::optional<double> cm);
     bool setBlendOverridePercent(std::optional<double> percent);  // real_world x 100
+
+    // Every mask of the active rig (moveActiveRigMasks); the selection and its size model
+    // stay. False, with error set, when nothing moved.
+    bool moveAll(int axis, double metres, std::string& error);
 
     // The active rig.
     bool setRigSoftCm(double cm);

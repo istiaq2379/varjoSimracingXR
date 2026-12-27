@@ -209,6 +209,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
         auto app = std::make_unique<sf::LauncherApp>(hwnd, paths);
         app->setHeadlineFont(headline);
         gApp = app.get();
+        app->startHeadsetMenu(gDevice, gContext);
 
         const float clear[4] = {0.10f, 0.10f, 0.11f, 1.0f};
         bool done = false;
@@ -224,9 +225,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
             if (done) {
                 break;
             }
-            // Minimised or hidden: draw nothing, wake a few times a second.
+            // Also while nothing is drawn: the headset menu, and writes that are due.
+            app->tick(!gOccluded);
+            // Minimised or hidden: draw nothing, wake a few times a second and for each message
+            // (a hotkey, another window in front).
             if (gOccluded && gSwapChain->Present(0, DXGI_PRESENT_TEST) == DXGI_STATUS_OCCLUDED) {
-                Sleep(100);
+                sf::win::waitForMessage(app->idleWaitMs());
                 continue;
             }
             gOccluded = false;
@@ -250,6 +254,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
             gOccluded = hr == DXGI_STATUS_OCCLUDED;
         }
         gApp = nullptr;
+        app->releaseHotkeys();
         // app (and its status thread) end here, before ImGui and the device.
     }
 

@@ -34,6 +34,10 @@ public:
     // written: nothing is switched then.
     bool toggle(MaskGroup group, std::string& error);
 
+    // The same, to a given state. The file is only written when it holds the other one;
+    // changed says whether it was. True when the file holds the state wanted.
+    bool set(MaskGroup group, bool on, bool& changed, std::string& error);
+
     // False until a refresh or toggle has succeeded: switches() is then only the default, and
     // the game may hold another state.
     bool known() const { return known_; }
@@ -43,6 +47,9 @@ public:
     const std::filesystem::path& file() const { return file_; }
 
 private:
+    bool readForChange(std::string& error);
+    bool write(const MaskSwitches& next, std::string& error);
+
     std::filesystem::path file_;
     FileStateFn fileState_;
     ReadTextFn readText_;

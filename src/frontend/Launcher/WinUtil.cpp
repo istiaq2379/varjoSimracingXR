@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <shellapi.h>
+#include <tlhelp32.h>
 
 #include <cstdlib>
 #include <cstring>
@@ -271,9 +272,9 @@ static_assert(recenter::kModAlt == MOD_ALT && recenter::kModCtrl == MOD_CONTROL 
                   recenter::kModWin == MOD_WIN,
               "RecenterHotkey.h's modifier bits must be Windows' MOD_ values");
 
-bool registerHotkey(void* hwnd, int id, const recenter::Hotkey& hotkey, std::string& error)
+bool registerHotkey(void* hwnd, int id, const recenter::Hotkey& hotkey, std::string& error, bool repeats)
 {
-    if (RegisterHotKey(static_cast<HWND>(hwnd), id, hotkey.modifiers | MOD_NOREPEAT, hotkey.virtualKey) != 0) {
+    if (RegisterHotKey(static_cast<HWND>(hwnd), id, hotkey.modifiers | (repeats ? 0u : MOD_NOREPEAT), hotkey.virtualKey) != 0) {
         return true;
     }
     const DWORD code = GetLastError();
@@ -287,6 +288,41 @@ void unregisterHotkey(void* hwnd, int id)
 {
     UnregisterHotKey(static_cast<HWND>(hwnd), id);
 }
+
+std::string processExeName(unsigned long processId)
+{
+    if (const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId)) {
+        std::wstring path(1024, L'\0');
+        DWORD size = static_cast<DWORD>(path.size());
+        const bool ok = QueryFullProcessImageNameW(process, 0, path.data(), &size) != 0;
+        CloseHandle(process);
+        if (ok) {
+            path.resize(size);
+            return narrow(path.substr(path.find_last_of(L'\\') + 1));
+        }
+    }
+    std::string name;
+    const HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (list == INVALID_HANDLE_VALUE) {
+        return name;
+    }
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    for (BOOL more = Process32FirstW(list, &entry); more; more = Process32NextW(list, &entry)) {
+        if (entry.th32ProcessID == processId) {
+            name = narrow(std::wstring(entry.szExeFile));
+            break;
+        }
+    }
+    CloseHandle(list);
+    return name;
+}
+
+void waitForMessage(unsigned int milliseconds)
+{
+    MsgWaitForMultipleObjectsEx(0, nullptr, milliseconds, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+}
+
 bool openFolder(const std::filesystem::path& folder, std::string& error)
 {
     std::error_code ec;

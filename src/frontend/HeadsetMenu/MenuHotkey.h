@@ -73,6 +73,15 @@ void refuseRepeatedHotkey(MenuConfig& config, const std::optional<recenter::Hotk
 // file names for a game without one (then the exe srxr starts is the game itself).
 std::vector<std::string> gameProcesses(const cli::GameList& games);
 
+struct GameProcessesLoad {
+    std::vector<std::string> processes;
+    std::string error;  // why there are none; names the file
+};
+// gameProcesses of the launcher.json srxr would use: the first that exists, and a broken one
+// is refused, never skipped.
+GameProcessesLoad loadGameProcesses(const std::filesystem::path& dataRoot, const std::filesystem::path& exeDir,
+                                    const IsFileFn& isFile, const ReadTextFn& readText);
+
 struct KeysToRegister {
     bool menuKey = false;         // headsetMenu.hotkey
     bool navigationKeys = false;  // Up, Down, Left, Right and Enter

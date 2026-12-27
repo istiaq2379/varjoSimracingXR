@@ -2,7 +2,7 @@
 
 Owner: frontend-dev. Milestone M5; SR-14, SR-19, UT-39. The menu shown as a panel in the headset ([plan](../../../docs/plan/m5-locked-to-the-rig-and-menu.md), part B).
 
-**Not wired up yet.** Steps B1 and B2 are here: the settings and the menu's behaviour. The launcher doesn't register the keys or draw the panel until step B5.
+SimRacingXR_Launcher draws the menu and registers its keys; the layer only shows the picture ([HeadsetPanel](../../varjo/HeadsetPanel/README.md), IF-12). The launcher must stay open; minimised is fine.
 
 ## Keys
 
@@ -15,7 +15,28 @@ Owner: frontend-dev. Milestone M5; SR-14, SR-19, UT-39. The menu shown as a pane
 
 Lines: Cabin mask, Wheel mask, Button box mask, Recenter, Mask position X, Y and Z (all rig masks together; +X right, +Y up, +Z back), Close.
 
-The menu key is to be registered only while a game from `launcher.json` is in front (`games[].layerProcess`; without one, the exe srxr starts), and the other keys only while the menu is open as well.
+- The menu key is registered only while a game from `launcher.json` is in front (`games[].layerProcess`; without one, the exe srxr starts), and the other keys only while the menu is open as well. They are given back when another window comes to the front, the menu closes or the launcher ends.
+- Holding Left or Right repeats; the other keys act once per press.
+- When the game loses focus the menu stays open without its keys, and says so. When the game ends, it closes.
+- A key that another program has is reported in the launcher's window, and in the menu when it is open.
+
+## When the centre is needed
+
+The layer says in `%LOCALAPPDATA%\SimRacingXR\layer-state.json` whether it could restore the rig's centre; the launcher looks twice a second. While it says `needed`, the menu and the top of the launcher's window say "Sit in your driving position and press Ctrl+Alt+Home" (the recenter key), with the layer's reason.
+
+The menu also opens by itself then, on the Recenter line, once per game process and only when that game is in front. It closes when the centre is there, unless you closed and opened it with the key meanwhile. A file that is missing, damaged or of another version, or whose game no longer runs, is ignored.
+
+## What the lines do
+
+| Line | Does |
+| --- | --- |
+| Cabin, Wheel, Button box mask | Sets that switch in `mask-switches.cfg`, as the launcher's hotkeys do. Nothing is written when it is already so |
+| Recenter | The same request as the recenter hotkey |
+| Mask position X, Y, Z | Moves every mask of the active rig in `rig.json`, with those of all its wheels and button boxes, so another wheel keeps the alignment. If one mask would pass the limits of `rig.schema.json`, nothing moves |
+
+The position shown is that of the rig's first mask. The lines follow the files, also when they change in the window, with a hotkey or by hand (looked at once a second while the menu is open).
+
+A move and the window's Masks (rig.json) panel share one copy of the file, so neither overwrites the other. While a key repeats the file is written at most once per `rigMaskPanel.writeIntervalMs`, and the last position always. If someone else changed the file meanwhile, the menu reads it again and asks for the key press again; with an unwritten edit in the window, nothing is written until you choose Reload or Overwrite there.
 
 While `mask-switches.cfg` can't be read, the menu doesn't know the masks' state, and the mask lines do nothing.
 
@@ -42,5 +63,12 @@ While `mask-switches.cfg` can't be read, the menu doesn't know the masks' state,
 | --- | --- |
 | `MenuHotkey.{h,cpp}` | The `headsetMenu` section, refusing a hotkey used twice, and which keys to register when |
 | `MenuModel.{h,cpp}` | The lines, the selection, and the action each key gives. It carries nothing out |
+| `MenuSession.{h,cpp}` | The menu while the launcher runs: the keys wanted now, carrying out a press through `MenuActions`, and the texts shown |
+| `LayerState.{h,cpp}` | Reads layer-state.json, and its texts |
+| `MenuPublisher.{h,cpp}` | When to draw, and what the layer is told |
+| `MenuPictureWin.{h,cpp}` | Windows: Dear ImGui, in its own context, into the shared texture |
+| `HeadsetMenuWin.{h,cpp}` | Windows: registers the keys, watches the window in front and the game |
 
-Both are portable C++17 in the library `srxr_menu_logic`.
+The first five are portable C++17 in the library `srxr_menu_logic`. `LauncherApp` carries out the actions.
+
+The game must run on the graphics adapter the launcher uses, Windows' default one; the launcher's window shows its name and LUID. The launcher can't see whether the headset really shows the menu.

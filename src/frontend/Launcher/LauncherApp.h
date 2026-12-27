@@ -4,22 +4,25 @@
 //
 // Sections, top to bottom: Status, Layer registration, Bench, Recenter, Masks in games,
 // Layer mode (the layer's test-mask.cfg mode key, through TestMaskFile; M3), Masks (rig.json,
-// through RigMaskEditor; M4), Run log. The UI thread only draws and reacts to buttons and
-// hotkeys; the system status comes from StatusWorker.
+// through RigMaskStore; M4), Headset menu (its state; M5), Run log. The UI thread only draws
+// and reacts to buttons and hotkeys; the system status comes from StatusWorker.
+//
+// It also carries out the headset menu's actions (MenuActions), the same ones the window
+// and the hotkeys have.
 #pragma once
 
 #include "BenchProcess.h"
 #include "ConfigStore.h"
+#include "HeadsetMenuWin.h"
 #include "LauncherLogic.h"
-#include "RigMaskEditor.h"
 #include "RigMaskPanelConfig.h"
+#include "RigMaskStore.h"
 #include "MaskHotkeys.h"
 #include "MaskSwitchStore.h"
 #include "RecenterHotkey.h"
 #include "StatusWorker.h"
 #include "TestMaskFile.h"
 #include "TestMaskPanelConfig.h"
-
 
 #include <array>
 #include <cstdint>
@@ -30,6 +33,8 @@
 #include <vector>
 
 struct ImFont;
+struct ID3D11Device;
+struct ID3D11DeviceContext;
 
 namespace srxr::frontend {
 
@@ -42,14 +47,25 @@ struct BuildIdentity {
 };
 BuildIdentity buildIdentity();
 
-class LauncherApp {
+class LauncherApp : private menu::MenuActions {
 public:
     LauncherApp(void* hwnd, LauncherPaths paths);
-    ~LauncherApp();
+    ~LauncherApp() override;
     LauncherApp(const LauncherApp&) = delete;
     LauncherApp& operator=(const LauncherApp&) = delete;
 
     void setHeadlineFont(ImFont* font) { headlineFont_ = font; }
+
+    // Starts the headset menu on this device, which must be the graphics adapter the game
+    // uses and must outlive the app. Without it, or with a bad headsetMenu section, there is
+    // no menu and the rest works.
+    void startHeadsetMenu(ID3D11Device* device, ID3D11DeviceContext* context);
+
+    // Once per turn of the main loop, whether the window is drawn or not: keeps the headset
+    // menu up to date and writes rig.json when that is due.
+    void tick(bool windowDrawn);
+    // How long the main loop may sleep between ticks while nothing is drawn.
+    unsigned int idleWaitMs() const;
 
     // Draws the whole window into the current ImGui frame, filling the viewport.
     void draw();
@@ -78,6 +94,7 @@ private:
     // WM_HOTKEY ids: per window, so any fixed values that differ do.
     static constexpr int kRecenterHotkeyId = 1;
     static constexpr int kFirstMaskHotkeyId = 2;  // 2, 3, 4: cabin, wheel, button box
+    // 10 to 15: the headset menu's (HeadsetMenuWin::kFirstHotkeyId).
     static constexpr int maskHotkeyId(maskswitch::MaskGroup group) { return kFirstMaskHotkeyId + static_cast<int>(group); }
 
     void drawStatus(const StatusSnapshot& s);
@@ -87,6 +104,7 @@ private:
     void drawMasks();
     void drawTestMask();  // "Layer mode (test-mask.cfg)": the mode key only since M4
     void drawRigMasks();  // "Masks (rig.json)"
+    void drawHeadsetMenu();
     void drawRunLog(const StatusSnapshot& s);
     void startBench(const StatusSnapshot& s, LayerMode mode);
     void writeRunLog(const StatusSnapshot& s, const std::vector<std::string>& acceptedWarnings);
@@ -94,8 +112,18 @@ private:
     void registerMaskHotkeys(const std::filesystem::path& dataRoot);
     void readTestMaskFile();   // (re)reads test-mask.cfg into the sliders, dropping unwritten changes
     bool writeTestMaskFile();  // merges the sliders' values into test-mask.cfg now; false when it failed
-    void readRigFile();               // (re)reads rig.json into the editor, dropping unwritten changes
-    bool writeRigFile(bool overwrite);  // writes the editor's config now; overwrite: even if the file changed outside
+    void reloadRigFile();      // (re)reads rig.json into the editor, dropping unwritten changes
+    menu::MenuMessage writeRigIfDue();  // what the headset menu should say about it; empty: nothing
+    void refreshMenuFiles();   // picks up changes made to the menu's files outside the launcher
+    // toggleMaskGroup, or to a given state (then the bench gets its key only when that changed the file).
+    void switchMaskGroup(maskswitch::MaskGroup group, std::optional<bool> on);
+
+    // MenuActions: the headset menu.
+    menu::KnownSwitches switches() const override;
+    menu::MaskPosition maskPosition() const override;
+    menu::MenuMessage setMask(maskswitch::MaskGroup group, bool on) override;
+    menu::MenuMessage recenter() override;
+    menu::MenuMessage moveMasks(menu::Axis axis, double metres) override;
 
     void* hwnd_;
     LauncherPaths paths_;
@@ -166,22 +194,28 @@ private:
     std::string testMaskWriteError_;
     std::string testMaskInfo_;
 
+    // What the layer says about the rig's centre (layer-state.json, M5).
+    menu::LayerStateReader layerState_;
+    std::int64_t layerStateMs_ = 0;  // the next look at the file
+    std::string activeRecenterKey() const;  // empty: none
+
     // Masks (rig.json, M4): limits from rig.schema.json, ranges from launcher.json's
     // rigMaskPanel section, the config folder the layer reads (ConfigStore, no fallback),
-    // the editor and what the panel last read or wrote.
+    // and the file with its editor, which the headset menu uses too.
     rigmask::RigLimitsResult rigLimits_;
     rigmask::RigPanelConfigLoad rigPanel_;
-    rigmask::RigFileChecker rigChecker_;
     config::ConfigFolder rigFolder_;
-    std::filesystem::path rigFile_;  // <LOCALAPPDATA>\SimRacingXR\config\rig.json
-    std::optional<rigmask::RigMaskEditor> rigEditor_;
-    rigmask::RigFileRead rigRead_;   // state, error and comments of the last read (config moved to the editor)
-    rigmask::DiskState rigDisk_;     // the file as last read or written, for the changed-outside check
-    testmask::WriteThrottle rigThrottle_;
-    bool rigConflict_ = false;       // the file changed outside the panel: writes wait for Reload or Overwrite
+    std::optional<rigmask::RigMaskStore> rigStore_;  // <LOCALAPPDATA>\SimRacingXR\config\rig.json; nullopt: see the three above
+    bool rigDragging_ = false;             // a slider of the panel is held
     std::vector<std::string> rigNotices_;  // clamps of the last edit that had any
-    std::string rigWriteError_;
+    std::string rigError_;                 // Replace with defaults failed
     std::string rigInfo_;
+
+    // The headset menu (M5): launcher.json's headsetMenu section and its games.
+    menu::MenuConfig menuConfig_;
+    std::string menuOff_;  // why there is no menu
+    std::unique_ptr<menu::HeadsetMenuWin> menu_;
+    std::int64_t menuRefreshMs_ = 0;  // the next look at the files while the menu is open
 };
 
 }  // namespace srxr::frontend

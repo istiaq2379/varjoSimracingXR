@@ -279,6 +279,25 @@ std::vector<std::string> gameProcesses(const cli::GameList& games)
     return processes;
 }
 
+GameProcessesLoad loadGameProcesses(const std::filesystem::path& dataRoot, const std::filesystem::path& exeDir,
+                                    const IsFileFn& isFile, const ReadTextFn& readText)
+{
+    GameProcessesLoad load;
+    cli::GameListResult games;
+    const SectionLookup lookup = findLauncherSection("games", dataRoot, exeDir, isFile, readText, [&games](const std::string& text) {
+        games = cli::parseGameList(text);
+        return true;  // every launcher.json must have the games
+    });
+    if (!lookup.found) {
+        load.error = lookup.error;
+    } else if (!games.ok) {
+        load.error = pathToUtf8(lookup.source) + " is refused: " + games.error;
+    } else {
+        load.processes = gameProcesses(games.list);
+    }
+    return load;
+}
+
 bool operator==(const KeysToRegister& a, const KeysToRegister& b)
 {
     return a.menuKey == b.menuKey && a.navigationKeys == b.navigationKeys;

@@ -60,11 +60,21 @@ bool replaceFile(const std::filesystem::path& from, const std::filesystem::path&
 // Waits (Sleep). For a few milliseconds at most on the UI thread.
 void pauseMs(unsigned int milliseconds);
 
-// Registers a system-wide hotkey (RegisterHotKey with MOD_NOREPEAT): Windows then posts
-// WM_HOTKEY with this id to hwnd, whichever program has focus. Call both on the thread
-// that owns hwnd. The error says when the combination is already taken.
-bool registerHotkey(void* hwnd, int id, const recenter::Hotkey& hotkey, std::string& error);
+// Registers a system-wide hotkey (RegisterHotKey): Windows then posts WM_HOTKEY with this
+// id to hwnd, whichever program has focus; repeats: again and again while the key is
+// held (else MOD_NOREPEAT). Call both on the thread that owns hwnd. The error says when
+// the combination is already taken.
+bool registerHotkey(void* hwnd, int id, const recenter::Hotkey& hotkey, std::string& error, bool repeats = false);
 void unregisterHotkey(void* hwnd, int id);
+
+// The exe file name of a running process, e.g. "iRacingSim64DX11.exe"; empty when there is
+// none with this id. A process that doesn't let itself be opened (a game's anti-cheat) is
+// looked up in the process list.
+std::string processExeName(unsigned long processId);
+
+// Lets the thread sleep until a message comes or the time is over.
+void waitForMessage(unsigned int milliseconds);
+
 // Opens a folder in Explorer. Returns false and sets error on failure.
 bool openFolder(const std::filesystem::path& folder, std::string& error);
 // Puts UTF-8 text on the clipboard as Unicode text.

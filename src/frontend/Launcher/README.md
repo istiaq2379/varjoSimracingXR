@@ -80,6 +80,7 @@ SimRacingXR's own recenter. Its key is separate from the game's recenter key and
 | --- | --- |
 | **Recenter now** | Sends one recenter request, as the hotkey does. |
 | Hotkey | The active combination, `Ctrl+Alt+Home` by default. In red instead: why there is none. |
+| Centre | What the layer in the game says: restored, set, none saved yet, or what to do when it is needed (then also at the top of the window). See [HeadsetMenu](../HeadsetMenu/README.md). |
 | Last request at | Local time of the last request that was sent, and where it went. The launcher can't see whether it was applied. In red below it: the layer's request file could not be written, or the bench did not get its key, each on its own line. |
 
 **What it does today.** The launcher must stay open (minimised is fine).
@@ -170,7 +171,11 @@ Below the controls: how many masks the layer draws (amber when none: frames go u
 
 **At start** the panel reads rig.json. No file: the built-in default is shown (the layer uses it too) and the first change creates the file from it. A file that fails to load (not JSON, breaks the schema, a duplicate or unknown id): the error is shown with the field, nothing is editable, and **Replace with defaults** keeps the file as `rig.json.bak` and writes the shipped default; or fix it in an editor and press Reload from file. No `%LOCALAPPDATA%`: the panel says so (the layer then uses the M3 test box).
 
-### 8. Run log (IF-09, "Proof of a working change")
+### 8. Headset menu (M5, SR-14, SR-19)
+
+Shows the menu's key, whether the menu is open, the graphics adapter it is drawn on, and in red why there is no menu or which key can't be used. The menu, its keys and its settings: [HeadsetMenu](../HeadsetMenu/README.md). A refused `headsetMenu.hotkey` or a broken game list turns only the menu off.
+
+### 9. Run log (IF-09, "Proof of a working change")
 
 
 | Control | What it does |
@@ -193,13 +198,14 @@ For a pull request, copy the run log to `tests/results/runs/<branch with / as ->
 | `TestMaskFile.{h,cpp}` | test-mask.cfg: parse, merge, serialise, atomic write (replace behind a seam), the write throttle, the hole size model | Portable C++17, unit-testable (`srxr_test_mask_logic`) |
 | `TestMaskPanelConfig.{h,cpp}` | The `testMaskPanel` section of launcher.json: checks and the lookup | Portable C++17, unit-testable (`srxr_test_mask_logic`, uses `JsonValue` from `srxr_config` through `srxr_cli_logic`) |
 | `RigMaskEditor.{h,cpp}` | rig.json: read with the layer's checks, the editor (selection, hole size model, rounding, clamping to the schema), layer warnings, checked write with the changed-outside check, Replace with defaults | Portable C++17, unit-testable (`srxr_test_mask_logic`, uses `srxr_config`) |
+| `RigMaskStore.{h,cpp}` | rig.json as the window and the headset menu share it: reading it again, the write throttle, changes made outside | Portable C++17, unit-testable (`srxr_test_mask_logic`) |
 | `RigMaskPanelConfig.{h,cpp}` | Limits from rig.schema.json and the `rigMaskPanel` section of launcher.json: checks and the lookup | Portable C++17, unit-testable (`srxr_test_mask_logic`) |
 | `FileAccess.{h,cpp}` | Reading a file (also only its first bytes) and replacing one in one step, behind seams | Portable C++17, unit-testable (`srxr_launcher_logic`) |
 | `RecenterHotkey.{h,cpp}` | The recenter request file's path and text, the hotkey's text, and the `recenter` section of launcher.json | Portable C++17, unit-testable (`srxr_recenter_logic`) |
 | `LauncherSection.{h,cpp}` | Which launcher.json a section is taken from, for `recenter` and `maskHotkeys` | Portable C++17, unit-testable (`srxr_recenter_logic`) |
 | `MaskHotkeys.{h,cpp}` | The `maskHotkeys` section, its defaults, and refusing a hotkey used twice | Portable C++17, unit-testable (`srxr_recenter_logic`) |
 | `MaskSwitchFile.{h,cpp}` | The mask groups and the text of `mask-switches.cfg` | Portable C++17, unit-testable (`srxr_launcher_logic`) |
-| `MaskSwitchStore.{h,cpp}` | The state in `mask-switches.cfg` and the action that switches one group | Portable C++17, unit-testable (`srxr_launcher_logic`) |
+| `MaskSwitchStore.{h,cpp}` | The state in `mask-switches.cfg` and the actions that switch one group or set it | Portable C++17, unit-testable (`srxr_launcher_logic`) |
 | `StatusWorker.{h,cpp}` | The once-a-second status query on its own thread | Windows |
 | `BenchProcess.{h,cpp}` | Starting, quitting and force-stopping the bench | Windows |
 | `WinUtil.{h,cpp}` | UTF-8/UTF-16, environment, file times, atomic file replace, system hotkeys, Explorer, clipboard | Windows |
@@ -215,6 +221,6 @@ cmake -S src/frontend -B build/frontend -A x64 -DSRXR_BUILD_COMMIT=<short sha> -
 cmake --build build/frontend --config Release --target SimRacingXR_Launcher srxr_runlog
 ```
 
-The exe is `build/frontend/Release/SimRacingXR_Launcher.exe`, with `config\launcher.json` beside it (copied by srxr's build, which the launcher's build runs first); `srxr_runlog.exe` is in `build/frontend/diagnostics/Release/`. On other platforms the project builds only the portable libraries (`srxr_launcher_logic`, `srxr_cli_logic`, `srxr_recenter_logic`, `srxr_test_mask_logic`).
+The exe is `build/frontend/Release/SimRacingXR_Launcher.exe`, with `config\launcher.json` beside it (copied by srxr's build, which the launcher's build runs first); `srxr_runlog.exe` is in `build/frontend/diagnostics/Release/`. On other platforms the project builds only the portable libraries (`srxr_launcher_logic`, `srxr_cli_logic`, `srxr_recenter_logic`, `srxr_test_mask_logic`, `srxr_menu_logic`).
 
 Built this way (src/frontend as the top-level project), every target uses the static C++ runtime (`/MT`, `/MTd` in Debug), so both exes run on a rig whatever `msvcp140.dll` it has: a VS 17.10 or later build against the DLL runtime crashes in `std::mutex` with an older one. When tests/unit adds this folder, the runtime is left to it (`/MD`, matching GoogleTest).

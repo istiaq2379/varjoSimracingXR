@@ -245,6 +245,74 @@ void setSegmentSlot(MaskConfig& mask, int slot, int count)
     }
 }
 
+// ---- Moving the whole layout ---------------------------------------------------------------
+
+namespace {
+
+// Every mask of a rig: its own, then its wheels', then its button boxes'.
+std::vector<MaskConfig*> allMasks(RigProfile& rig)
+{
+    std::vector<MaskConfig*> out;
+    const auto add = [&out](std::vector<MaskConfig>& masks) {
+        for (MaskConfig& m : masks) {
+            out.push_back(&m);
+        }
+    };
+    add(rig.masks);
+    for (DeviceConfig& d : rig.wheels) {
+        add(d.masks);
+    }
+    for (DeviceConfig& d : rig.buttonBoxes) {
+        add(d.masks);
+    }
+    return out;
+}
+
+}  // namespace
+
+bool moveActiveRigMasks(RigConfig& config, int axis, double metres, const RigLimits& limits, std::string& error)
+{
+    if (axis < 0 || axis > 2 || !std::isfinite(metres)) {
+        error = "not a move";
+        return false;
+    }
+    RigProfile* rig = const_cast<RigProfile*>(config.activeRigProfile());
+    if (rig == nullptr) {
+        error = "active_rig names no rig";
+        return false;
+    }
+    const std::vector<MaskConfig*> masks = allMasks(*rig);
+    if (masks.empty()) {
+        error = "the rig has no masks";
+        return false;
+    }
+    const std::size_t k = static_cast<std::size_t>(axis);
+    std::vector<double> moved;
+    for (const MaskConfig* m : masks) {
+        const double to = roundTo(m->positionM[k] + metres, kMoveStepM);
+        if (!(to >= limits.positionM.min && to <= limits.positionM.max)) {
+            error = nameOr(m->name, m->id) + " would be outside " + json::formatNumber(limits.positionM.min) + " to " +
+                    json::formatNumber(limits.positionM.max) + " m";
+            return false;
+        }
+        moved.push_back(to);
+    }
+    for (std::size_t i = 0; i < masks.size(); ++i) {
+        masks[i]->positionM[k] = moved[i];
+    }
+    return true;
+}
+
+const MaskConfig* layoutMask(const RigConfig& config)
+{
+    const RigProfile* rig = config.activeRigProfile();
+    if (rig == nullptr) {
+        return nullptr;
+    }
+    const std::vector<MaskConfig*> masks = allMasks(const_cast<RigProfile&>(*rig));
+    return masks.empty() ? nullptr : masks.front();
+}
+
 // ---- Clamping ------------------------------------------------------------------------------
 
 namespace {
@@ -711,6 +779,12 @@ bool RigMaskEditor::setBlendOverridePercent(std::optional<double> percent)
     const RigConfig before = config_;
     m->realWorld = percent ? std::optional<double>(roundTo(*percent / 100.0, kShareStep)) : std::nullopt;
     return finish(before);
+}
+
+bool RigMaskEditor::moveAll(int axis, double metres, std::string& error)
+{
+    notices_.clear();
+    return moveActiveRigMasks(config_, axis, metres, limits_, error);
 }
 
 bool RigMaskEditor::setRigSoftCm(double cm)

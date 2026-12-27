@@ -7,6 +7,8 @@
 #include "misc/cpp/imgui_stdlib.h"
 
 #include <chrono>
+#include <cmath>
+#include <cstdio>
 #include <ctime>
 #include <fstream>
 #include <sstream>
@@ -95,6 +97,11 @@ void logBox(const char* id, const std::string& text, bool exists, const std::fil
 // replacing it. Fixed mechanics, not a setting; it runs on the UI thread, so it is short.
 constexpr unsigned int kMaskFileRecheckMs = 20;
 
+std::int64_t steadyMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 std::string localTimeText(std::time_t time)
 {
     std::tm local{};
@@ -130,7 +137,9 @@ LauncherApp::LauncherApp(void* hwnd, LauncherPaths paths)
       // One byte more than the limit, so a file that is too large is seen as such.
       maskStore_(maskswitch::switchesFilePath(win::dataRoot()), fileStateStd,
                  [](const std::filesystem::path& file) { return readTextFileUpTo(file, maskswitch::kMaxBytes + 1); },
-                 win::replaceFile, [] { win::pauseMs(kMaskFileRecheckMs); })
+                 win::replaceFile, [] { win::pauseMs(kMaskFileRecheckMs); }),
+      layerState_(menu::layerStatePath(win::dataRoot()), readWholeFile,
+                  [](std::uint32_t processId) { return !win::processExeName(processId).empty(); })
 {
     applyPaths();
 
@@ -149,11 +158,10 @@ LauncherApp::LauncherApp(void* hwnd, LauncherPaths paths)
                                                 rigLimits_.limits);
     }
     rigFolder_ = config::resolveConfigFolderFromSystem();
-    if (rigLimits_.ok && rigPanel_.ok && rigFolder_.ok && rigChecker_.ok()) {
-        rigFile_ = config::configFile(rigFolder_, config::kRigFileName);
-        rigEditor_.emplace(rigLimits_.limits);
-        rigThrottle_.setInterval(rigPanel_.config.writeIntervalMs);
-        readRigFile();
+    if (rigLimits_.ok && rigPanel_.ok && rigFolder_.ok) {
+        rigStore_.emplace(config::configFile(rigFolder_, config::kRigFileName), rigLimits_.limits, rigPanel_.config.writeIntervalMs,
+                          win::replaceFile);
+        reloadRigFile();
     }
 
     recenterFile_ = recenter::requestFilePath(root);
@@ -177,6 +185,10 @@ LauncherApp::LauncherApp(void* hwnd, LauncherPaths paths)
 LauncherApp::~LauncherApp()
 {
     releaseHotkeys();
+    menu_.reset();
+    if (rigStore_) {
+        rigStore_->flush();
+    }
 }
 
 // One by one: a key that can't be used turns off only itself.
@@ -211,6 +223,7 @@ void LauncherApp::applyPaths()
 
 void LauncherApp::draw()
 {
+    rigDragging_ = false;  // drawRigMasks says so again
     bench_.poll();
     const std::shared_ptr<const StatusSnapshot> snapshot = worker_.snapshot();
     const StatusSnapshot& s = *snapshot;
@@ -223,6 +236,15 @@ void LauncherApp::draw()
                                    ImGuiWindowFlags_NoBringToFrontOnFocus;
     ImGui::Begin("SimRacingXR Launcher", nullptr, flags);
 
+    if (menu::centreNeeded(layerState_.state())) {  // first, so it can't be missed
+        if (headlineFont_) {
+            ImGui::PushFont(headlineFont_);
+        }
+        wrappedColored(kAmber, menu::centreText(layerState_.state(), activeRecenterKey()));
+        if (headlineFont_) {
+            ImGui::PopFont();
+        }
+    }
     drawStatus(s);
     drawRegistration(s);
     drawBench(s);
@@ -230,6 +252,7 @@ void LauncherApp::draw()
     drawMasks();
     drawTestMask();
     drawRigMasks();
+    drawHeadsetMenu();
     drawRunLog(s);
 
     ImGui::Separator();
@@ -531,6 +554,15 @@ void LauncherApp::drawBench(const StatusSnapshot& s)
 
 bool LauncherApp::onHotkey(int id)
 {
+    if (menu::HeadsetMenuWin::isMenuHotkey(id)) {
+        if (menu_) {
+            if (!menu_->isOpen()) {
+                refreshMenuFiles();  // the first picture shows what the files hold
+            }
+            menu_->onHotkey(id);
+        }
+        return true;
+    }
     switch (id) {
     case kRecenterHotkeyId:
         requestRecenter();
@@ -587,6 +619,9 @@ void LauncherApp::requestRecenter()
 
 void LauncherApp::releaseHotkeys()
 {
+    if (menu_) {
+        menu_->release();
+    }
     if (recenterHotkeyActive_) {
         win::unregisterHotkey(hwnd_, kRecenterHotkeyId);
         recenterHotkeyActive_ = false;
@@ -617,6 +652,7 @@ void LauncherApp::drawRecenter()
             wrappedColored(kGrey, note);
         }
     }
+    wrapped(menu::centreText(layerState_.state(), activeRecenterKey()));
     if (!recenterInfo_.empty()) {
         wrapped(recenterInfo_);
     }
@@ -638,6 +674,11 @@ void LauncherApp::drawRecenter()
 
 void LauncherApp::toggleMaskGroup(maskswitch::MaskGroup group)
 {
+    switchMaskGroup(group, std::nullopt);
+}
+
+void LauncherApp::switchMaskGroup(maskswitch::MaskGroup group, std::optional<bool> on)
+{
     const std::string name = maskswitch::displayName(group);
     const std::string at = localTimeText(std::time(nullptr));
     maskInfo_.clear();
@@ -645,13 +686,17 @@ void LauncherApp::toggleMaskGroup(maskswitch::MaskGroup group)
     maskBenchError_.clear();
 
     std::string error;
-    if (maskStore_.toggle(group, error)) {
+    bool changed = true;
+    if (on ? maskStore_.set(group, *on, changed, error) : maskStore_.toggle(group, error)) {
         maskInfo_ = name + " switched " + (maskswitch::isOn(maskStore_.switches(), group) ? "on" : "off") + " for games at " + at + ".";
     } else {
         maskWriteError_ = name + " not switched for games at " + at + ". " + pathToUtf8(maskStore_.file()) + ": " + error + ".";
     }
 
     // The bench, when this launcher started one and it still runs: its own key for this mask.
+    if (on && !changed) {
+        return;
+    }
     bench_.poll();
     if (bench_.running()) {
         const char key = static_cast<char>('1' + static_cast<int>(group));
@@ -811,9 +856,7 @@ void LauncherApp::drawTestMask()
     if (changed) {
         testMaskThrottle_.changed();
     }
-    const std::int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                   std::chrono::steady_clock::now().time_since_epoch())
-                                   .count();
+    const std::int64_t nowMs = steadyMs();
     // A failed write stays pending and is tried again after the interval (the error stays shown).
     if (testMaskThrottle_.shouldWrite(nowMs, false)) {
         if (writeTestMaskFile()) {
@@ -833,46 +876,36 @@ void LauncherApp::drawTestMask()
 
 // ---- 7. Masks (rig.json, M4) --------------------------------------------------------------
 //
-// Edits %LOCALAPPDATA%\SimRacingXR\config\rig.json through RigMaskEditor (all decisions
-// there). The layer watches the file and applies a change while the game runs (its
+// Edits %LOCALAPPDATA%\SimRacingXR\config\rig.json through RigMaskStore and its
+// RigMaskEditor (all decisions there), which the headset menu uses too. The layer watches the file and applies a change while the game runs (its
 // live_reload_ms). Every write is the whole RigConfig, checked as the layer checks it.
 
-void LauncherApp::readRigFile()
+void LauncherApp::reloadRigFile()
 {
-    rigRead_ = rigmask::readRigFile(rigFile_, rigChecker_);
-    rigDisk_ = rigmask::DiskState{rigRead_.state != rigmask::FileState::Missing, rigRead_.text};
-    if (rigEditor_ && (rigRead_.state == rigmask::FileState::Loaded || rigRead_.state == rigmask::FileState::Missing)) {
-        rigEditor_->load(std::move(rigRead_.config));
-        rigNotices_ = rigEditor_->notices();
-    } else {
-        rigNotices_.clear();
-    }
-    rigRead_.config = config::RigConfig();
-    rigThrottle_.discard();
-    rigConflict_ = false;
-    rigWriteError_.clear();
+    rigStore_->reload();
+    rigNotices_ = rigStore_->editable() ? rigStore_->editor().notices() : std::vector<std::string>();
+    rigError_.clear();
     rigInfo_.clear();
 }
 
-bool LauncherApp::writeRigFile(bool overwrite)
+menu::MenuMessage LauncherApp::writeRigIfDue()
 {
-    const rigmask::RigWriteResult r = rigmask::writeRigFile(rigFile_, rigEditor_->config(), rigChecker_, win::replaceFile,
-                                                            overwrite ? nullptr : &rigDisk_);
-    if (r.conflict) {
-        rigConflict_ = true;
-        rigWriteError_ = r.error + ". Reload it (your unwritten changes are dropped) or overwrite it with the panel's values.";
-        return false;
+    using Outcome = rigmask::RigMaskStore::Outcome;
+    const bool failedBefore = !rigStore_->writeError().empty();
+    switch (rigStore_->writeIfDue(steadyMs(), rigDragging_)) {
+    case Outcome::Nothing:
+        break;
+    case Outcome::Written:
+        return failedBefore ? menu::MenuMessage{"The mask positions are saved now.", false} : menu::MenuMessage{};
+    case Outcome::Failed:
+        return {"The mask positions are not saved yet. See Masks (rig.json) in the launcher's window.", true};
+    case Outcome::Conflict:
+        return {"Not saved: rig.json was changed outside the launcher. Choose Reload or Overwrite in its window.", true};
+    case Outcome::ReadAgain:
+        rigNotices_.clear();
+        return {"rig.json was changed outside the launcher and has been read again. Press the key again.", true};
     }
-    if (!r.ok) {
-        rigWriteError_ = "Can't write " + pathToUtf8(rigFile_) + ": " + r.error + (r.refused ? "" : " (tried again after a moment)");
-        return false;
-    }
-    rigConflict_ = false;
-    rigWriteError_.clear();
-    rigDisk_ = rigmask::DiskState{true, r.text};
-    rigRead_.state = rigmask::FileState::Loaded;
-    rigRead_.hasComments = false;
-    return true;
+    return {};
 }
 
 void LauncherApp::drawRigMasks()
@@ -891,60 +924,61 @@ void LauncherApp::drawRigMasks()
         }
         return;
     }
-    if (!rigChecker_.ok()) {
-        wrappedColored(kRed, "Masks panel unavailable: can't check rig.json: " + rigChecker_.error());
+    if (rigStore_ && !rigStore_->ok()) {
+        wrappedColored(kRed, "Masks panel unavailable: can't check rig.json: " + rigStore_->checkerError());
         return;
     }
-    if (!rigFolder_.ok || !rigEditor_) {
+    if (!rigFolder_.ok || !rigStore_) {
         wrappedColored(kRed, "Masks panel unavailable: no config folder (" + rigFolder_.error +
                                  "). The layer has none either and cuts the M3 test box from test-mask.cfg.");
         return;
     }
+    rigmask::RigMaskStore& store = *rigStore_;
     ImGui::PushID("rigmasks");
 
     ImGui::Text("File:");
     ImGui::SameLine();
-    ImGui::TextColored(kGrey, "%s", pathToUtf8(rigFile_).c_str());
+    ImGui::TextColored(kGrey, "%s", pathToUtf8(store.file()).c_str());
     wrappedColored(kGrey, "The layer applies a change while the game runs, at its next check of the file (live_reload_ms), when "
                           "Mode is mask. The panel writes the whole file: comments in rig.json are lost. "
                           "Ranges: " + pathToUtf8(rigPanel_.source) + " (rigMaskPanel); limits: rig.schema.json.");
 
-    if (rigRead_.state == rigmask::FileState::Unreadable || rigRead_.state == rigmask::FileState::Refused) {
-        if (rigRead_.state == rigmask::FileState::Unreadable) {
-            wrappedColored(kRed, "rig.json can't be read: " + rigRead_.error);
+    if (!store.editable()) {
+        if (store.state() == rigmask::FileState::Unreadable) {
+            wrappedColored(kRed, "rig.json can't be read: " + store.readError());
         } else {
-            wrappedColored(kRed, "rig.json is refused: " + rigRead_.error);
+            wrappedColored(kRed, "rig.json is refused: " + store.readError());
             wrappedColored(kGrey, "The layer refuses it too and keeps the masks it had (at game start: the built-in default). "
                                   "Fix the field in an editor and press Reload, or replace the file with the default.");
             if (ImGui::Button("Replace with defaults")) {
-                const rigmask::RigReplaceResult r = rigmask::replaceRigWithDefaults(rigFile_, win::replaceFile);
+                const rigmask::RigReplaceResult r = rigmask::replaceRigWithDefaults(store.file(), win::replaceFile);
                 if (r.ok) {
-                    readRigFile();
+                    reloadRigFile();
                     rigInfo_ = "Replaced rig.json with the default" +
                                (r.backup.empty() ? std::string(".") : "; the old one is kept as " + pathToUtf8(r.backup) + ".");
                 } else {
-                    rigWriteError_ = "Can't replace rig.json: " + r.error;
+                    rigError_ = "Can't replace rig.json: " + r.error;
                 }
             }
             ImGui::SetItemTooltip("Keeps the current file as rig.json.bak, then writes the shipped default.");
             ImGui::SameLine();
         }
         if (ImGui::Button("Reload from file")) {
-            readRigFile();
+            reloadRigFile();
         }
-        if (!rigWriteError_.empty()) {
-            wrappedColored(kRed, rigWriteError_);
+        if (!rigError_.empty()) {
+            wrappedColored(kRed, rigError_);
         }
         ImGui::PopID();
         return;
     }
-    if (rigRead_.state == rigmask::FileState::Missing) {
+    if (store.state() == rigmask::FileState::Missing) {
         wrappedColored(kGrey, "No rig.json yet: the layer uses the built-in default (shown). Changing a value creates the file.");
-    } else if (rigRead_.hasComments) {
+    } else if (store.hasComments()) {
         wrappedColored(kAmber, "This rig.json has comments: they are lost at the first change written from here.");
     }
 
-    rigmask::RigMaskEditor& ed = *rigEditor_;
+    rigmask::RigMaskEditor& ed = store.editor();
     const rigmask::RigLimits& lim = rigLimits_.limits;
     const rigmask::RigPanelConfig& c = rigPanel_.config;
     const config::RigProfile* rig = ed.activeRig();
@@ -1139,33 +1173,25 @@ void LauncherApp::drawRigMasks()
     ImGui::PopItemWidth();
 
     if (ImGui::Button("Reload from file")) {
-        readRigFile();
+        reloadRigFile();
         changed = false;
     }
     ImGui::SetItemTooltip("Reads rig.json again (e.g. after editing it by hand), dropping changes not yet written.");
-    if (rigConflict_) {
+    if (store.conflict()) {
         ImGui::SameLine();
         if (ImGui::Button("Overwrite with the panel's values")) {
-            if (writeRigFile(true)) {
-                rigThrottle_.discard();
-            }
+            store.overwrite();
         }
     }
 
     // Throttled write: at most once per interval while a slider is held, once on release.
     // While the file changed outside the panel, nothing is written until Reload or Overwrite.
     if (changed) {
-        rigThrottle_.changed();
+        store.edited();
     }
-    const std::int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                   std::chrono::steady_clock::now().time_since_epoch())
-                                   .count();
-    if (!rigConflict_ && rigThrottle_.shouldWrite(nowMs, editing)) {
-        if (writeRigFile(false)) {
-            rigThrottle_.written(nowMs);
-        } else {
-            rigThrottle_.failed(nowMs);
-        }
+    rigDragging_ = editing;
+    if (menu::MenuMessage message = writeRigIfDue(); menu_ && !message.text.empty()) {
+        menu_->say(std::move(message));
     }
 
     // What the layer will draw.
@@ -1181,8 +1207,8 @@ void LauncherApp::drawRigMasks()
     for (const std::string& note : rigNotices_) {
         wrappedColored(kAmber, "Clamped to rig.schema.json: " + note);
     }
-    if (!rigWriteError_.empty()) {
-        wrappedColored(kRed, rigWriteError_);
+    if (!store.writeError().empty()) {
+        wrappedColored(kRed, store.writeError());
     }
     if (!rigInfo_.empty()) {
         wrappedColored(kAmber, rigInfo_);
@@ -1190,7 +1216,147 @@ void LauncherApp::drawRigMasks()
     ImGui::PopID();
 }
 
-// ---- 8. Run log ---------------------------------------------------------------
+// ---- 8. Headset menu (M5) --------------------------------------------------------------
+//
+// The menu itself is in ../HeadsetMenu. Here: starting it, its actions and its state.
+
+void LauncherApp::startHeadsetMenu(ID3D11Device* device, ID3D11DeviceContext* context)
+{
+    const std::filesystem::path root = win::dataRoot();
+    menuConfig_ = menu::loadMenuConfig(root, paths_.launcherDir, isFileStd, readTextFileStd);
+    menu::refuseRepeatedHotkey(menuConfig_, recenterConfig_.ok ? std::optional(recenterConfig_.hotkey) : std::nullopt, maskHotkeys_);
+    if (!menuConfig_.hotkey) {
+        menuOff_ = menuConfig_.error;
+        return;
+    }
+    menu::GameProcessesLoad games = menu::loadGameProcesses(root, paths_.launcherDir, isFileStd, readTextFileStd);
+    if (!games.error.empty()) {
+        menuOff_ = "no games: " + games.error;
+        return;
+    }
+    menu_ = std::make_unique<menu::HeadsetMenuWin>(hwnd_, device, context, menuConfig_, std::move(games.processes),
+                                                   static_cast<menu::MenuActions&>(*this));
+}
+
+std::string LauncherApp::activeRecenterKey() const
+{
+    return recenterHotkeyActive_ ? recenter::toString(recenterConfig_.hotkey) : std::string();
+}
+
+void LauncherApp::tick(bool windowDrawn)
+{
+    if (steadyMs() >= layerStateMs_) {
+        constexpr std::int64_t kLayerStatePeriodMs = 500;
+        layerStateMs_ = steadyMs() + kLayerStatePeriodMs;
+        layerState_.poll();
+        if (menu_) {
+            menu_->layerState(layerState_.state(), activeRecenterKey());
+        }
+    }
+    if (!windowDrawn) {
+        rigDragging_ = false;
+    }
+    if (menu_ && menu_->isOpen() && steadyMs() >= menuRefreshMs_) {
+        refreshMenuFiles();
+    }
+    if (rigStore_) {
+        if (menu::MenuMessage message = writeRigIfDue(); menu_ && !message.text.empty()) {
+            menu_->say(std::move(message));
+        }
+    }
+    if (menu_) {
+        menu_->update();
+    }
+}
+
+unsigned int LauncherApp::idleWaitMs() const
+{
+    // Fixed mechanics, not settings: short enough for a menu that follows the files and a
+    // write that is due, long enough to cost nothing when there is neither.
+    constexpr unsigned int kBusyMs = 20;
+    constexpr unsigned int kIdleMs = 100;
+    return (menu_ && menu_->isOpen()) || (rigStore_ && rigStore_->pending()) ? kBusyMs : kIdleMs;
+}
+
+void LauncherApp::refreshMenuFiles()
+{
+    constexpr std::int64_t kRefreshPeriodMs = 1000;  // as the window's Masks in games
+    menuRefreshMs_ = steadyMs() + kRefreshPeriodMs;
+    maskStore_.refresh();
+    if (rigStore_ && !rigDragging_ && rigStore_->refresh()) {
+        rigNotices_ = rigStore_->editable() ? rigStore_->editor().notices() : std::vector<std::string>();
+    }
+}
+
+menu::KnownSwitches LauncherApp::switches() const
+{
+    return maskStore_.known() ? menu::KnownSwitches(maskStore_.switches()) : std::nullopt;
+}
+
+menu::MaskPosition LauncherApp::maskPosition() const
+{
+    return rigStore_ ? rigStore_->position() : std::nullopt;
+}
+
+menu::MenuMessage LauncherApp::setMask(maskswitch::MaskGroup group, bool on)
+{
+    switchMaskGroup(group, on);
+    const std::string name = std::string(maskswitch::displayName(group)) + " mask";
+    if (!maskWriteError_.empty()) {
+        return {name + " not switched. See Masks in games in the launcher's window.", true};
+    }
+    return {name + (on ? " switched on." : " switched off."), false};
+}
+
+menu::MenuMessage LauncherApp::recenter()
+{
+    requestRecenter();
+    if (!recenterWriteError_.empty()) {
+        return {"Recenter not sent. See Recenter in the launcher's window.", true};
+    }
+    return {"Recenter sent at " + localTimeText(std::time(nullptr)) + ".", false};
+}
+
+menu::MenuMessage LauncherApp::moveMasks(menu::Axis axis, double metres)
+{
+    static constexpr const char* kDirections[3][2] = {{"left", "right"}, {"down", "up"}, {"forward", "back"}};
+    if (!rigStore_ || !rigStore_->ok()) {
+        return {"Masks not moved. See Masks (rig.json) in the launcher's window.", true};
+    }
+    std::string error;
+    if (!rigStore_->moveAll(static_cast<int>(axis), metres, error)) {
+        return {"Masks not moved: " + error + ".", true};
+    }
+    if (menu::MenuMessage message = writeRigIfDue(); !message.text.empty()) {
+        return message;
+    }
+    char distance[32];
+    std::snprintf(distance, sizeof(distance), "%.1f cm ", std::fabs(metres) * 100.0);
+    return {std::string("All masks moved ") + distance + kDirections[static_cast<int>(axis)][metres > 0.0 ? 1 : 0] + ".", false};
+}
+
+void LauncherApp::drawHeadsetMenu()
+{
+    if (!ImGui::CollapsingHeader("Headset menu", ImGuiTreeNodeFlags_DefaultOpen)) {
+        return;
+    }
+    if (!menu_) {
+        wrappedColored(kRed, "No headset menu: " + menuOff_);
+    } else {
+        ImGui::Text("Key: %s (%s)   Menu: %s", recenter::toString(*menuConfig_.hotkey).c_str(),
+                    menu_->keyRegistered() ? "a game is in front, so it works now" : "works while a game is in front",
+                    menu_->isOpen() ? "open" : "closed");
+        ImGui::TextColored(kGrey, "Graphics adapter: %s; the game must use the same one.", menu_->adapter().c_str());
+        for (const std::string& warning : menu_->warnings()) {
+            wrappedColored(kRed, warning);
+        }
+    }
+    for (const std::string& problem : menuConfig_.problems) {
+        wrappedColored(kAmber, problem);
+    }
+}
+
+// ---- 9. Run log ---------------------------------------------------------------
 
 void LauncherApp::writeRunLog(const StatusSnapshot& s, const std::vector<std::string>& acceptedWarnings)
 {
