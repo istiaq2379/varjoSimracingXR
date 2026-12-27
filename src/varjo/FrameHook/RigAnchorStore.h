@@ -13,8 +13,9 @@
 // the next restart; the session goes on with it.
 //
 // The same thread writes layer-state.json, where the launcher reads whether the masks have
-// their place (LayerState). Only when it differs from what was last written; a write that
-// fails is logged, and the next change tries again.
+// their place (LayerState) and whether the headset menu can be shown (MenuState). Only when
+// it differs from what was last written; a write that fails is logged, and the next change
+// tries again. In mode passthrough the store is there for this file alone.
 //
 // Threading: start() runs the writer; stop() writes what is still waiting, then joins it.
 // Without start (tests, FrameHookSettings::rigAnchorThread false) poll() writes. The thread
@@ -68,8 +69,15 @@ struct LayerState {
 };
 const char* toString(LayerState::Centre centre);
 
-// {"version": 1, "session": "running", "centre": "needed", "reason": "...", "process_id": 1234}
-std::string layerStateText(const LayerState& state, uint32_t processId);
+// Whether the layer can show the launcher's menu in this session.
+struct MenuState {
+    bool on = true;
+    char reason[256] = {};  // a full sentence for the driver; off only
+};
+
+// {"version": 1, "session": "running", "centre": "needed", "reason": "...", "menu": "on",
+//  "menu_reason": "", "process_id": 1234}, in one line.
+std::string layerStateText(const LayerState& state, uint32_t processId, const MenuState& menu = {});
 
 struct LayerStateFile {
     std::string pathForLog;
@@ -106,6 +114,10 @@ public:
     // What the launcher should read. The first two as trySave and save.
     bool tryReport(const LayerState& state) noexcept;
     void report(const LayerState& state) noexcept;
+    // The headset menu's part of the same file. Written with the session's first report, or
+    // at once while a session is reported as running.
+    bool tryReportMenu(const MenuState& menu) noexcept;
+    void reportMenu(const MenuState& menu) noexcept;
 
     void poll();  // writes what is waiting now, on this thread
 
@@ -122,12 +134,15 @@ private:
     std::mutex m_fileMutex;  // one file operation at a time; never taken on the frame path
 
     void writeAnchor(const detection::Pose& anchor);  // both under m_fileMutex
-    void writeState(const LayerState& state);
+    void writeState(const LayerState& state, const MenuState& menu);
+    void takeMenu(const MenuState& menu);  // under m_mutex
     std::string m_stateWritten;  // under m_fileMutex; empty: nothing yet, or the last write failed
 
-    std::mutex m_mutex;  // the next three
+    std::mutex m_mutex;  // the next five
     std::optional<detection::Pose> m_waiting;
     std::optional<LayerState> m_waitingState;
+    LayerState m_lastState;  // the latest report
+    MenuState m_menu;
     bool m_stopping = false;
     std::condition_variable m_wake;
     std::thread m_thread;

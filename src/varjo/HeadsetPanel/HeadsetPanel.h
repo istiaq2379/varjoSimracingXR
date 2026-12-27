@@ -136,6 +136,8 @@ public:
     void frameRefused(XrResult result) noexcept;
 
     const PanelStats& stats() const noexcept { return m_stats; }
+    // Why stats().on is false in this session, as a full sentence for the driver.
+    const PanelError& offReason() const noexcept { return m_offReason; }
 
 private:
     bool updatePicture() noexcept;  // true: the swapchain has a picture to show
@@ -174,6 +176,7 @@ private:
     XrFrameEndInfo m_frame{XR_TYPE_FRAME_END_INFO};
 
     PanelStats m_stats;
+    PanelError m_offReason;
     PanelError m_lastLogged;
     uint32_t m_linesLogged = 0;
     uint32_t m_openingsShown = 0;  // this session

@@ -280,6 +280,7 @@ LayerMode FrameHookLayer::configureMasking(PFN_xrGetInstanceProcAddr next, XrIns
 {
     clearMaskHooks();
     stopMaskWatcher();  // none runs here (teardown and stepAside join it); kept for safety
+    std::snprintf(m_noMasksReason, sizeof(m_noMasksReason), "Masking is set to off.");
     try {
         if (!m_settings.loadMaskSettings) {
             return LayerMode::PassThrough;  // no settings source (unit tests): M2's behaviour, no log lines
@@ -337,11 +338,13 @@ LayerMode FrameHookLayer::configureMasking(PFN_xrGetInstanceProcAddr next, XrIns
         if (missing != nullptr) {
             clearMaskHooks();
             m_log.writeOutsideFrame("Masking unavailable: %s not found downstream; frames pass through unchanged", missing);
+            std::snprintf(m_noMasksReason, sizeof(m_noMasksReason), "Masking can't start in this game: the headset software has no %s.", missing);
             return LayerMode::PassThrough;
         }
         if (!m_settings.makeMaskRenderer) {
             clearMaskHooks();
             m_log.writeOutsideFrame("Masking unavailable: no mask renderer in this build; frames pass through unchanged");
+            std::snprintf(m_noMasksReason, sizeof(m_noMasksReason), "Masking can't start in this game: this build has no mask renderer.");
             return LayerMode::PassThrough;
         }
         m_log.writeOutsideFrame(
@@ -352,6 +355,7 @@ LayerMode FrameHookLayer::configureMasking(PFN_xrGetInstanceProcAddr next, XrIns
         return LayerMode::Mask;
     } catch (...) {
         clearMaskHooks();
+        std::snprintf(m_noMasksReason, sizeof(m_noMasksReason), "Masking can't start in this game: setting it up failed.");
         noteCaughtException(EntryPoint::CreateApiLayerInstance);
         try {
             m_log.writeOutsideFrame("Mask settings failed with an exception; mode passthrough, frames pass through unchanged");
@@ -569,9 +573,9 @@ void FrameHookLayer::pollMaskSettings()
 
 PFN_xrVoidFunction FrameHookLayer::maskHook(const char* name) const
 {
-    // The session calls: for the masks, and in every mode for the headset menu.
+    // The session calls: for the masks, and in every mode for the launcher and its menu.
     const bool mask = m_mode.load(std::memory_order_acquire) == LayerMode::Mask;
-    if (name == nullptr || (!mask && !m_panelHooks.load(std::memory_order_acquire))) {
+    if (name == nullptr || (!mask && !m_sessionHooks.load(std::memory_order_acquire))) {
         return nullptr;
     }
     if (std::strcmp(name, "xrCreateSession") == 0 && m_nextCreateSession.load() != nullptr) {
@@ -580,7 +584,7 @@ PFN_xrVoidFunction FrameHookLayer::maskHook(const char* name) const
     if (std::strcmp(name, "xrDestroySession") == 0 && m_nextDestroySession.load() != nullptr) {
         return reinterpret_cast<PFN_xrVoidFunction>(&hookDestroySession);
     }
-    // The same: the panel must know which thread draws (ReleaseWatch.h).
+    // For the panel too, which must know which thread draws (ReleaseWatch.h); else nullptr here.
     if (std::strcmp(name, "xrReleaseSwapchainImage") == 0 && m_nextReleaseSwapchainImage.load() != nullptr) {
         return reinterpret_cast<PFN_xrVoidFunction>(&hookReleaseSwapchainImage);
     }
@@ -636,17 +640,18 @@ XrResult FrameHookLayer::createSession(XrInstance instance, const XrSessionCreat
             } catch (...) {
             }
         }
-        try {
-            std::lock_guard<std::mutex> lock(m_maskMutex);
-            if (m_mask->session == *session) {
-                reportCentre(false);  // also when masking fell back before there was a centre
-            }
-        } catch (...) {
-            noteCaughtException(EntryPoint::CreateSession);
-        }
+    }
+    std::optional<MenuState> menu;
+    try {
+        menu = startPanelSession(instance, *createInfo, *session);
+    } catch (...) {
+        menu.emplace();
+        menu->on = false;
+        std::snprintf(menu->reason, sizeof(menu->reason), "The headset menu can't start in this game: setting it up failed.");
+        noteCaughtException(EntryPoint::CreateSession);
     }
     try {
-        startPanelSession(instance, *createInfo, *session);
+        tellLauncherAtStart(*session, menu);
     } catch (...) {
         noteCaughtException(EntryPoint::CreateSession);
     }
@@ -788,6 +793,13 @@ XrResult FrameHookLayer::destroySession(XrSession session)
     try {
         if (session != XR_NULL_HANDLE && session == m_panelSession.load(std::memory_order_acquire)) {
             endPanelSession(true);
+        }
+    } catch (...) {
+        noteCaughtException(EntryPoint::DestroySession);
+    }
+    try {
+        if (session != XR_NULL_HANDLE) {
+            endPlainSession(session);
         }
     } catch (...) {
         noteCaughtException(EntryPoint::DestroySession);

@@ -55,7 +55,7 @@ The game's frame and the masks go on in every case. The log says why the panel i
 | `Headset menu hidden: ...` | The launcher was killed or crashed with the menu open, or its shared memory is refused (another version, a value out of range) | When a launcher publishes good values |
 | `Headset menu hidden until the launcher makes a new picture: ...` | The texture can't be used: gone, on another graphics adapter, or not the size or format announced | With the next texture |
 | `Headset menu left out: ...` | The game's frame already has as many layers as the runtime takes | When a frame has room |
-| `Headset menu off for this session: ...` | OpenXR or the graphics device failed, the runtime refused the frame with the panel, or the game ends its frames on another thread than it draws on | With the game's next OpenXR session |
+| `Headset menu off for this session: ...` | OpenXR or the graphics device failed, the runtime refused the frame with the panel, or the game ends its frames on another thread than it draws on | With the game's next OpenXR session. Until then `menu` in `layer-state.json` is `off`, so the launcher doesn't take keys for a menu nobody sees |
 
 No launcher at all is normal and isn't logged. Neither is a launcher that exits normally: it closes the menu first.
 

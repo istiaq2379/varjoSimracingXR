@@ -80,11 +80,12 @@ struct FrameHookSettings {
     bool maskSwitchThread = true;
 
     // Where the rig's centre is kept between runs (RigAnchorStore.h): called once when the
-    // game's instance is created, mode mask only. Empty, or one without both functions: the
+    // game's instance is created; only mode mask reads or writes it. Empty, or one without both functions: the
     // centre isn't kept (what a test gets unless it sets one).
     std::function<RigAnchorFile()> rigAnchorFile;
-    // Where the launcher reads whether the masks have their place (LayerState), called with
-    // rigAnchorFile and only when that gave a file. Empty: it isn't told.
+    // Where the launcher reads whether the masks have their place and the headset menu can be
+    // shown (LayerState, MenuState), in every mode but off. Called with rigAnchorFile and
+    // only when that gave a file. Empty: it isn't told.
     std::function<LayerStateFile()> layerStateFile;
     // How long the runtime may leave a STAGE space unlocated before the launcher is told
     // that the centre is needed, and a recenter request is taken in the game's space instead.

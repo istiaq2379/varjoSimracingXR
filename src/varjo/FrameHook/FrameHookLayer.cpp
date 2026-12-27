@@ -702,6 +702,20 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
     }
     const int64_t after = m_clock();
 
+    // The menu went off in this session: the launcher must stop taking keys for it. Off is
+    // for good, so this runs once, or again next frame when a lock was busy.
+    if (panelLock.owns_lock() && !m_menuOffTold.load(std::memory_order_relaxed) && !m_panel->stats().on) {
+        try {
+            MenuState menu;
+            menu.on = false;
+            std::snprintf(menu.reason, sizeof(menu.reason), "%s", m_panel->offReason().text);
+            panelLock.unlock();
+            tellMenuOff(menu);
+        } catch (...) {
+            noteCaughtException(EntryPoint::EndFrame);
+        }
+    }
+
     if (XR_FAILED(result)) {
         return result;
     }
@@ -776,6 +790,11 @@ void FrameHookLayer::teardown(XrInstance instance, XrResult destroyResult)
         }
         try {
             endPanelSession(false);
+        } catch (...) {
+            noteCaughtException(EntryPoint::DestroyInstance);
+        }
+        try {
+            endPlainSession(XR_NULL_HANDLE);
         } catch (...) {
             noteCaughtException(EntryPoint::DestroyInstance);
         }

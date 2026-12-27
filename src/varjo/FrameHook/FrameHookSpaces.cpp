@@ -27,7 +27,8 @@
 //
 // The headset menu (every mode but off): HeadsetPanel.h has the calls and their order. All
 // of them run under m_panelMutex, which xrEndFrame only tries. The mask code never takes
-// it, and the panel's code never takes the mask lock.
+// it, and the panel's code never takes the mask lock: xrEndFrame tells the launcher that the
+// menu is off (tellMenuOff) after it let go of m_panelMutex.
 
 #include "FrameHookMasking.h"
 
@@ -143,6 +144,7 @@ XrResult XRAPI_CALL hookCreateReferenceSpace(XrSession session, const XrReferenc
 void FrameHookLayer::clearSpaceHooks() noexcept
 {
     m_panelHooks.store(false, std::memory_order_release);
+    m_sessionHooks.store(false, std::memory_order_release);
     m_nextPollEvent.store(nullptr, std::memory_order_release);
     m_nextCreateReferenceSpace.store(nullptr, std::memory_order_release);
     m_nextEnumerateReferenceSpaces.store(nullptr, std::memory_order_release);
@@ -156,18 +158,26 @@ void FrameHookLayer::configureSpaces(PFN_xrGetInstanceProcAddr next, XrInstance 
     try {
         const bool mask = mode == LayerMode::Mask;
         bool panel = preparePanel();
-        if (panel && !mask) {
+        startRigAnchorStore(mask);
+        bool store = false;
+        {
+            std::lock_guard<std::mutex> lock(m_maskMutex);
+            store = m_rigAnchorStore != nullptr;
+        }
+        if (!mask && (panel || store)) {
             m_nextCreateSession.store(resolveSpaces<PFN_xrCreateSession>(next, instance, "xrCreateSession"));
             m_nextDestroySession.store(resolveSpaces<PFN_xrDestroySession>(next, instance, "xrDestroySession"));
             if (m_nextCreateSession.load() == nullptr || m_nextDestroySession.load() == nullptr) {
                 panel = false;
+                store = false;
                 m_log.writeOutsideFrame("Headset menu unavailable: xrCreateSession or xrDestroySession not found downstream");
             }
         }
-        if (!mask && !panel) {
+        if (!mask && !panel && !store) {
             return;
         }
-        if (!mask) {
+        m_sessionHooks.store(!mask, std::memory_order_release);
+        if (!mask && panel) {
             // Passed on at once; only the thread is noted. Missing: the thread check says unknown.
             m_nextReleaseSwapchainImage.store(resolveSpaces<PFN_xrReleaseSwapchainImage>(next, instance, "xrReleaseSwapchainImage"));
         }
@@ -189,9 +199,6 @@ void FrameHookLayer::configureSpaces(PFN_xrGetInstanceProcAddr next, XrInstance 
             m_log.writeOutsideFrame("Headset menu on: the session calls, xrReleaseSwapchainImage and xrPollEvent are hooked too; the launcher is looked for every %.1f s",
                 static_cast<double>(m_settings.panelLookupIntervalNs) / 1.0e9);
         }
-        if (mask) {
-            startRigAnchorStore();
-        }
     } catch (...) {
         // Masking goes on without STAGE, and there is no menu.
         noteCaughtException(EntryPoint::CreateApiLayerInstance);
@@ -201,7 +208,9 @@ void FrameHookLayer::configureSpaces(PFN_xrGetInstanceProcAddr next, XrInstance 
 
 bool FrameHookLayer::preparePanel()
 {
+    m_panelMissing = panel::PanelError{};
     if (!m_settings.makePanelShareOs || !m_settings.makePanelPicture) {
+        m_panelMissing.set("this build has no menu");
         return false;
     }
     if (m_panel) {
@@ -211,7 +220,8 @@ bool FrameHookLayer::preparePanel()
     std::unique_ptr<panel::PanelShareOs> os = m_settings.makePanelShareOs(error);
     std::unique_ptr<panel::PanelPicture> picture = os ? m_settings.makePanelPicture() : nullptr;
     if (!os || !picture) {
-        m_log.writeOutsideFrame("Headset menu unavailable: %s", error.text[0] != '\0' ? error.text : "this build or platform has none");
+        m_panelMissing.set("%s", error.text[0] != '\0' ? error.text : "this build or platform has no menu");
+        m_log.writeOutsideFrame("Headset menu unavailable: %s", m_panelMissing.text);
         return false;
     }
     panel::PanelOptions options;
@@ -226,7 +236,7 @@ bool FrameHookLayer::preparePanel()
     return true;
 }
 
-void FrameHookLayer::startRigAnchorStore()
+void FrameHookLayer::startRigAnchorStore(bool mask)
 {
     if (!m_settings.rigAnchorFile) {
         return;  // no file (unit tests unless they set one)
@@ -236,6 +246,9 @@ void FrameHookLayer::startRigAnchorStore()
         return;
     }
     LayerStateFile state = m_settings.layerStateFile ? m_settings.layerStateFile() : LayerStateFile{};
+    if (!mask && !state.write) {
+        return;
+    }
     auto store = std::make_unique<RigAnchorStore>(std::move(file), std::move(state), [this](const std::string& line) { m_log.writeOutsideFrame("%s", line.c_str()); });
     if (m_settings.rigAnchorThread) {
         std::string error = "the layer's DLL can't be kept loaded";
@@ -490,8 +503,9 @@ void FrameHookLayer::noteFrameForLauncher(XrTime displayTime, bool masked, uint3
     MaskSession& m = *m_mask;
     // Got as far as the centre or the mesh: with those, this frame would have its masks.
     constexpr uint32_t kMaskable = UnmaskedReason::RigNotLocated | UnmaskedReason::CentreNeeded | UnmaskedReason::NoMasks;
-    // Says nothing about the game: tracking is lost, or the layer was busy.
-    constexpr uint32_t kNoAnswer = UnmaskedReason::ViewsInvalid | UnmaskedReason::LockBusy;
+    // Says nothing about the game: tracking is lost, the layer was busy, or there is no 3D
+    // view now (the game is loading, or nobody wears the headset).
+    constexpr uint32_t kNoAnswer = UnmaskedReason::ViewsInvalid | UnmaskedReason::LockBusy | UnmaskedReason::NoProjectionLayer;
     if (masked || (reasons & kMaskable) != 0) {
         m.unmaskableNs = 0;
     } else if ((reasons & kNoAnswer) == 0) {
@@ -501,8 +515,6 @@ void FrameHookLayer::noteFrameForLauncher(XrTime displayTime, bool masked, uint3
         if (m.reported.centre != LayerState::Centre::Off) {  // then fixed, so mixed causes don't rewrite the file every frame
             if ((reasons & (UnmaskedReason::ViewCount | UnmaskedReason::LocateNotStereo)) != 0) {
                 m.unmaskableReason = "Masking is off in this game: it draws more than one picture per eye (quad views or foveated rendering).";
-            } else if ((reasons & UnmaskedReason::NoProjectionLayer) != 0) {
-                m.unmaskableReason = "Masking is off for now: the game shows no 3D view.";
             } else if ((reasons & UnmaskedReason::TooManyLayers) != 0) {
                 m.unmaskableReason = "Masking is off in this game: it shows too many layers at once.";
             } else {
@@ -779,17 +791,26 @@ bool FrameHookLayer::writeStageNote(const StageNote& note, bool onFramePath)
 
 // --- The headset menu ---------------------------------------------------------------------------
 
-void FrameHookLayer::startPanelSession(XrInstance instance, const XrSessionCreateInfo& createInfo, XrSession session)
+std::optional<MenuState> FrameHookLayer::startPanelSession(XrInstance instance, const XrSessionCreateInfo& createInfo, XrSession session)
 {
+    MenuState menu;
     std::lock_guard<std::mutex> lock(m_panelMutex);
-    if (!m_panel || !m_panelHooks.load() || m_panelSession.load() != XR_NULL_HANDLE) {
-        return;  // a second session while one runs has no menu
+    if (m_panelSession.load() != XR_NULL_HANDLE) {
+        return std::nullopt;  // a second session while one runs has no menu
+    }
+    if (!m_panel || !m_panelHooks.load()) {
+        menu.on = false;
+        std::snprintf(menu.reason, sizeof(menu.reason), "The headset menu can't start in this game: %.180s.", m_panelMissing.text);
+        return menu;
     }
     XrResult result = XR_SUCCESS;
     m_panelView = createOwnSpace(session, XR_REFERENCE_SPACE_TYPE_VIEW, result);
     if (m_panelView == XR_NULL_HANDLE) {
         m_log.writeOutsideFrame("Headset menu off for this session: the VIEW space could not be created (XrResult %d)", static_cast<int>(result));
-        return;
+        menu.on = false;
+        std::snprintf(menu.reason, sizeof(menu.reason), "The headset menu can't start in this game: the VIEW space could not be created (XrResult %d).",
+            static_cast<int>(result));
+        return menu;
     }
     panel::PanelSessionDesc desc;
     desc.picture.nativeDevice = d3d11DeviceOf(createInfo);
@@ -809,10 +830,65 @@ void FrameHookLayer::startPanelSession(XrInstance instance, const XrSessionCreat
     m_panelLogWaits = false;
     if (!on) {
         destroyOwnSpace(m_panelView, true);
-        return;
+        menu.on = false;
+        std::snprintf(menu.reason, sizeof(menu.reason), "%s", m_panel->offReason().text);
+        return menu;
     }
     m_panelSession.store(session, std::memory_order_release);
     m_log.writeOutsideFrame("Headset menu ready: the runtime takes %u layers", desc.maxLayerCount);
+    return menu;
+}
+
+void FrameHookLayer::tellLauncherAtStart(XrSession session, const std::optional<MenuState>& menu)
+{
+    std::lock_guard<std::mutex> lock(m_maskMutex);
+    if (!m_rigAnchorStore) {
+        return;
+    }
+    const bool mask = m_mode.load(std::memory_order_acquire) == LayerMode::Mask;
+    if (mask ? m_mask->session != session : m_plainSession != XR_NULL_HANDLE) {
+        return;  // a second session while one runs: the file stays about the first
+    }
+    // The menu first: it is written with the centre, as one text.
+    if (menu) {
+        m_menuOffTold.store(!menu->on, std::memory_order_relaxed);
+        m_rigAnchorStore->reportMenu(*menu);
+    }
+    if (mask) {
+        reportCentre(false);  // also when masking fell back before there was a centre
+        return;
+    }
+    m_plainSession = session;
+    LayerState state;
+    state.running = true;
+    state.centre = LayerState::Centre::Off;
+    state.reason = m_noMasksReason;
+    m_rigAnchorStore->report(state);
+}
+
+void FrameHookLayer::tellMenuOff(const MenuState& menu)
+{
+    std::unique_lock<std::mutex> lock(m_maskMutex, std::try_to_lock);
+    if (lock.owns_lock() && (!m_rigAnchorStore || m_rigAnchorStore->tryReportMenu(menu))) {
+        m_menuOffTold.store(true, std::memory_order_relaxed);
+    }
+}
+
+// XR_NULL_HANDLE: whichever it is; its instance was destroyed.
+void FrameHookLayer::endPlainSession(XrSession session)
+{
+    std::lock_guard<std::mutex> lock(m_maskMutex);
+    if (m_plainSession == XR_NULL_HANDLE || (session != XR_NULL_HANDLE && session != m_plainSession)) {
+        return;
+    }
+    m_plainSession = XR_NULL_HANDLE;
+    if (m_rigAnchorStore) {
+        LayerState state;
+        state.centre = LayerState::Centre::Off;
+        state.reason = m_noMasksReason;
+        m_rigAnchorStore->report(state);
+        m_rigAnchorStore->poll();  // now, as in endRigCentre
+    }
 }
 
 void FrameHookLayer::endPanelSession(bool sessionExists)

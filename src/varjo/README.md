@@ -223,18 +223,21 @@ SR-04, SR-11; UT-12, UT-15, IT-05. The recenter key sets the centre once. After 
 | Any or none, and the layer has no STAGE | None until the recenter key, in every session | `needed` |
 | Good, but STAGE isn't located for 3 s (`stageWaitNs`) | None until it is located, or until the recenter key | `needed`, then `restored` or `set` |
 | Missing (never set up) or no config folder, and there is STAGE | Where `box_anchor` says, as in M4 | `default` |
+| Any, but masking can't start, or the mode is passthrough | None | `off` |
 
 After a recenter it is `set`.
 
-When masking can't work, `centre` is `off`, because a recenter wouldn't help: once masking has turned itself off for the session, or when no frame could be masked for 3 s (`maskOffWaitNs`), for example because the game draws quad views. `reason` says which. It goes back to the real state with the first frame that can be masked again. Frames without valid head tracking don't count.
+When masking can't work, `centre` is `off`, because a recenter wouldn't help: once masking has turned itself off for the session, or when no frame could be masked for 3 s (`maskOffWaitNs`), for example because the game draws quad views. `reason` says which. It goes back to the real state with the first frame that can be masked again. Frames without valid head tracking or without a 3D view (the game is loading, or nobody wears the headset) don't count.
 
-**The files.** `%LOCALAPPDATA%\SimRacingXR\config\rig-anchor.json` holds the centre in STAGE. Only the layer writes it, after each recenter, on its own thread and in one step. A damaged file is refused with a log line and left as it is until the next recenter. `%LOCALAPPDATA%\SimRacingXR\layer-state.json` tells the launcher how it stands; it is written when it changes and at session end:
+**The files.** `%LOCALAPPDATA%\SimRacingXR\config\rig-anchor.json` holds the centre in STAGE. Only the layer writes it, after each recenter, on its own thread and in one step. A damaged file is refused with a log line and left as it is until the next recenter. `%LOCALAPPDATA%\SimRacingXR\layer-state.json` tells the launcher how it stands, in modes mask and passthrough; it is written at session start, when it changes and at session end:
 
 ```
-{"version": 1, "session": "running", "centre": "needed", "reason": "The saved rig centre can't be read.", "process_id": 1234}
+{"version": 1, "session": "running", "centre": "needed", "reason": "The saved rig centre can't be read.", "menu": "on", "menu_reason": "", "process_id": 1234}
 ```
 
-`version` is 1. `session` is `running` or `ended`. `centre` is `restored`, `set`, `needed`, `default` or `off`. `reason` is empty unless `centre` is `needed` or `off`, and leaves out what to do: the launcher adds that, with the real key. A game that crashes leaves `running` behind, so check that `process_id` still runs. Only mode mask writes it, not mode passthrough.
+`version` is 1. `session` is `running` or `ended`. `centre` is `restored`, `set`, `needed`, `default` or `off`. `reason` is empty unless `centre` is `needed` or `off`, and leaves out what to do: the launcher adds that, with the real key. A game that crashes leaves `running` behind, so check that `process_id` still runs. In mode passthrough `centre` is `off`: `Masking is set to off.`, or why masking couldn't start.
+
+`menu` is `on` or `off`: whether the layer can show the headset menu in this session. `menu_reason` is a full sentence when it is `off`, else empty. `off` means that the menu couldn't start, that the runtime refused it, or that the game ends its frames on another thread than it draws on ([HeadsetPanel/README.md](HeadsetPanel/README.md)). It then stays `off` until the session ends, and the launcher must not take keys for the menu. A menu that is only left out of some frames stays `on`.
 
 **Without STAGE** the centre is held in the game's space. When the runtime reports a recentre and says how far the space moved (`XrEventDataReferenceSpaceChangePending`, `poseInPreviousSpace`; OpenXR 1.1, section 7.1), the centre is moved back by as much. When the game goes on in another space of the same type, the centre is carried over with the two spaces' offsets. When the layer can't work out how far the space moved, there are no masks until the recenter key, and `centre` is `needed`. This centre isn't saved, because the game's space starts somewhere else each time.
 

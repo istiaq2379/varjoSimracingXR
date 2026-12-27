@@ -91,6 +91,8 @@
 // start; the masks then follow it instead of box_anchor, also through a recentre of the
 // headset. A damaged file or no STAGE means no masks until the next request, and the
 // launcher is told in layer-state.json. The layer sees those in the events the game polls (xrPollEvent).
+// That file is written in mode passthrough too, with the centre "off", and also says
+// whether the headset menu can be shown in this session.
 //
 // The headset menu (M5; SR-19, IF-12; HeadsetPanel.h): in every mode but off, xrEndFrame adds
 // the launcher's menu as one more layer to the frame it submits, the masked copy or the
@@ -339,7 +341,7 @@ private:
     void clearSpaceHooks() noexcept;
     PFN_xrVoidFunction spaceHook(const char* name) const;  // the hook to hand out for name, or nullptr
     bool preparePanel();                                   // true: this layer has a headset menu
-    void startRigAnchorStore();
+    void startRigAnchorStore(bool mask);  // mask false: only when there is a layer-state.json to write
     void stopRigAnchorStore() noexcept;           // writes what is waiting and joins; safe when there is none
     bool listReferenceSpaces(XrSession session);  // to the log; true: STAGE is among them
     XrSpace createOwnSpace(XrSession session, XrReferenceSpaceType type, XrResult& result);
@@ -359,7 +361,13 @@ private:
     void moveCentreWithStage(const SpaceChange& change);
     void noteStage(const std::optional<detection::Pose>& stage, bool announced);
     bool writeStageNote(const StageNote& note, bool onFramePath);  // false: the log was busy
-    void startPanelSession(XrInstance instance, const XrSessionCreateInfo& createInfo, XrSession session);
+    // on false: this session has no menu, and why. Empty: another session has it.
+    std::optional<MenuState> startPanelSession(XrInstance instance, const XrSessionCreateInfo& createInfo, XrSession session);
+    // The launcher's first word of a new session, then the menu going off (xrEndFrame, after
+    // it let go of m_panelMutex), then the end of a session in mode passthrough.
+    void tellLauncherAtStart(XrSession session, const std::optional<MenuState>& menu);
+    void tellMenuOff(const MenuState& menu);
+    void endPlainSession(XrSession session);
     void endPanelSession(bool sessionExists);
     // Whether the panel may use the game's immediate context on this thread (ReleaseWatch.h).
     bool panelThreadAllowed(const XrFrameEndInfo& frame);
@@ -495,11 +503,18 @@ private:
     LayerLog m_log;
 
     // Below m_log, which both write to until they are gone.
-    std::unique_ptr<RigAnchorStore> m_rigAnchorStore;  // under m_maskMutex; mode mask only
+    std::unique_ptr<RigAnchorStore> m_rigAnchorStore;  // under m_maskMutex
+    // Mode passthrough: the session layer-state.json is about (under m_maskMutex), and why
+    // there are no masks (written at instance creation only).
+    XrSession m_plainSession = XR_NULL_HANDLE;
+    char m_noMasksReason[160] = {};
+    std::atomic<bool> m_menuOffTold{false};  // the launcher knows that this session's menu is off
 
     // The headset menu. m_panelMutex is held through the downstream xrEndFrame; that hook
     // only tries it, session start and end wait for it. Never taken with the mask lock held.
+    std::atomic<bool> m_sessionHooks{false};  // mode passthrough: the session calls are hooked
     std::atomic<bool> m_panelHooks{false};  // this instance has the menu and its hooks
+    panel::PanelError m_panelMissing;       // why it has none; written at instance creation
     panel::PanelXrFunctions m_panelXr;      // written at instance creation, before the hooks are handed out
     std::mutex m_panelMutex;
     std::atomic<XrSession> m_panelSession{XR_NULL_HANDLE};  // written under the lock; the session with the menu

@@ -116,6 +116,7 @@ bool HeadsetPanel::startSession(const PanelSessionDesc& desc) noexcept
 {
     endSession(false);
     m_stats = PanelStats{};
+    m_offReason = PanelError{};
     m_lastLogged = PanelError{};
     m_linesLogged = 0;
     m_openingsShown = 0;
@@ -131,6 +132,7 @@ bool HeadsetPanel::startSession(const PanelSessionDesc& desc) noexcept
         return true;
     }
     log("Headset menu off for this session: %s", error.text);
+    m_offReason.set("The headset menu can't start in this game: %s.", error.text);
     return false;
 }
 
@@ -168,6 +170,7 @@ void HeadsetPanel::hide() noexcept
 void HeadsetPanel::drop(const char* cause) noexcept
 {
     log("Headset menu off for this session: %s", cause);
+    m_offReason.set("The headset menu is off in this game: %s.", cause);
     endSession(true);
 }
 
@@ -177,6 +180,7 @@ void HeadsetPanel::turnOff(const char* cause) noexcept
         return;
     }
     log("Headset menu off for this session: %s", cause);
+    m_offReason.set("The headset menu is off in this game: %s.", cause);
     hide();
     m_stats.on = false;
 }

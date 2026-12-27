@@ -186,11 +186,12 @@ std::string escaped(const char* text)
 }
 }  // namespace
 
-std::string layerStateText(const LayerState& state, uint32_t processId)
+std::string layerStateText(const LayerState& state, uint32_t processId, const MenuState& menu)
 {
     const bool explain = state.centre == LayerState::Centre::Needed || state.centre == LayerState::Centre::Off;
     return std::string("{\"version\": 1, \"session\": \"") + (state.running ? "running" : "ended") + "\", \"centre\": \"" + toString(state.centre) +
-           "\", \"reason\": \"" + (explain ? escaped(state.reason) : "") + "\", \"process_id\": " + std::to_string(processId) + "}\n";
+           "\", \"reason\": \"" + (explain ? escaped(state.reason) : "") + "\", \"menu\": \"" + (menu.on ? "on" : "off") + "\", \"menu_reason\": \"" +
+           (menu.on ? "" : escaped(menu.reason)) + "\", \"process_id\": " + std::to_string(processId) + "}\n";
 }
 
 LayerStateFile systemLayerStateFile()
@@ -282,6 +283,7 @@ bool RigAnchorStore::tryReport(const LayerState& state) noexcept
             return false;
         }
         m_waitingState = state;
+        m_lastState = state;
         lock.unlock();
         m_wake.notify_one();
         return true;
@@ -296,6 +298,44 @@ void RigAnchorStore::report(const LayerState& state) noexcept
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             m_waitingState = state;
+            m_lastState = state;
+        }
+        m_wake.notify_one();
+    } catch (...) {
+        // Locking failed: the launcher keeps the last state.
+    }
+}
+
+void RigAnchorStore::takeMenu(const MenuState& menu)
+{
+    m_menu = menu;
+    if (m_lastState.running) {
+        m_waitingState = m_lastState;
+    }
+}
+
+bool RigAnchorStore::tryReportMenu(const MenuState& menu) noexcept
+{
+    try {
+        std::unique_lock<std::mutex> lock(m_mutex, std::try_to_lock);
+        if (!lock.owns_lock()) {
+            return false;
+        }
+        takeMenu(menu);
+        lock.unlock();
+        m_wake.notify_one();
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+void RigAnchorStore::reportMenu(const MenuState& menu) noexcept
+{
+    try {
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            takeMenu(menu);
         }
         m_wake.notify_one();
     } catch (...) {
@@ -308,25 +348,27 @@ void RigAnchorStore::poll()
     std::lock_guard<std::mutex> file(m_fileMutex);
     std::optional<detection::Pose> anchor;
     std::optional<LayerState> state;
+    MenuState menu;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         anchor.swap(m_waiting);
         state.swap(m_waitingState);
+        menu = m_menu;
     }
     if (anchor) {
         writeAnchor(*anchor);
     }
     if (state) {
-        writeState(*state);
+        writeState(*state, menu);
     }
 }
 
-void RigAnchorStore::writeState(const LayerState& state)
+void RigAnchorStore::writeState(const LayerState& state, const MenuState& menu)
 {
     if (!m_stateFile.write) {
         return;
     }
-    std::string text = layerStateText(state, thisProcessId());
+    std::string text = layerStateText(state, thisProcessId(), menu);
     if (text == m_stateWritten) {
         return;
     }
@@ -336,7 +378,7 @@ void RigAnchorStore::writeState(const LayerState& state)
         return;
     }
     m_stateWritten.clear();
-    m_sink("The launcher isn't told about the rig centre: " + m_stateFile.pathForLog + " not written (" + error + ")");
+    m_sink("The launcher isn't told about the rig centre and the headset menu: " + m_stateFile.pathForLog + " not written (" + error + ")");
 }
 
 void RigAnchorStore::writeAnchor(const detection::Pose& anchor)
