@@ -4,7 +4,7 @@ Owner: varjo-xr4-integration-dev. Design, IDs and rules are in the [V-model plan
 
 ## FrameHook: the OpenXR API layer
 
-`FrameHook/` and `MaskRenderer/` build `SimRacingXR_Layer.dll` and its manifest `SimRacingXR_Layer.json`, side by side in the build output. By default (mode passthrough) the layer passes every OpenXR call through unchanged. Mode mask cuts the masks from rig.json, live (see M4 below), or the M3 test box when there is no config folder (see M3). It times the game's `xrWaitFrame` and `xrEndFrame` and writes one summary line a second to `%LOCALAPPDATA%\SimRacingXR\logs\SimRacingXR_Layer.log`.
+`FrameHook/` and `MaskRenderer/` build `SimRacingXR_Layer.dll` and its manifest `SimRacingXR_Layer.json`, side by side in the build output. By default (mode passthrough) the layer passes the game's own calls through unchanged; the launcher's menu, when it is open, is added to the frame (see [HeadsetPanel](HeadsetPanel/README.md)). Mode mask cuts the masks from rig.json, live (see M4 below), or the M3 test box when there is no config folder (see M3). It times the game's `xrWaitFrame` and `xrEndFrame` and writes one summary line a second to `%LOCALAPPDATA%\SimRacingXR\logs\SimRacingXR_Layer.log`.
 
 Build on Windows (Visual Studio 2022, x64):
 
@@ -86,7 +86,7 @@ If the file has a bad line, the layer refuses the whole file and uses the defaul
 | Key | Values | Default | Meaning |
 | --- | --- | --- | --- |
 | `mode` | `off`, `passthrough`, `mask` | `passthrough` | `off`: the layer hooks nothing for this instance, not even the timing. `passthrough`: M2's behaviour. `mask`: cut the box |
-| `box_anchor` | `reference_space`, `first_head_pose` | `reference_space` | The space the box pose is in (see below) |
+| `box_anchor` | `reference_space`, `first_head_pose` | `reference_space` | The space the box pose is in, until the rig has a centre (see below) |
 | `box_center_m` | x, y, z (metres) | 0, -0.35, -0.5 | Box centre: +X right, +Y up, -Z forward. Live |
 | `box_size_m` | width, height, depth (metres, > 0, at most 5) | 0.6, 0.35, 0.4 | Full box sizes. Live. Sizes above 5 m are refused, so a bad file can't cover the whole view |
 | `box_rotation_deg` | yaw, pitch, roll (degrees, any finite value) | 0, 0, 0 | About +Y, +X and +Z, applied in that order. Live |
@@ -97,7 +97,7 @@ If the file has a bad line, the layer refuses the whole file and uses the defaul
 
 Keys marked Live follow the file while the game runs. All the others are read once, at instance creation.
 
-These are bootstrap settings: `test-mask.cfg` (`live_reload_ms` included), the `SRXR_MASK_*` variables, the live box's and rig.json's log rate limit (one line a second, `maskReloadLogIntervalNs` in `FrameHookSettings.cpp`), the mesh upload's byte budget per frame (256 KiB, `maskUploadBytesPerFrame` in `FrameHookSettings.cpp`), and the renderer's fixed count of four GPU timing queries in flight (`kTimingSlots` in `D3D11MaskRenderer.cpp`). They have no JSON Schema yet. ConfigLoader exists since M4 and the masks already come from rig.json through it; these settings move into pipeline.json (`render.route`), games.json and diagnostics.json, with their schemas, when frontend-dev adds those files (IF-06). The plan's rule, a new setting needs a schema change, is met then.
+These are bootstrap settings: `test-mask.cfg` (`live_reload_ms` included), the `SRXR_MASK_*` variables, the live box's and rig.json's log rate limit (one line a second, `maskReloadLogIntervalNs` in `FrameHookSettings.cpp`), the mesh upload's byte budget per frame (256 KiB, `maskUploadBytesPerFrame` in `FrameHookSettings.cpp`), the wait before the launcher is told that STAGE isn't located (3 s, `stageWaitNs` there), the headset menu's lookup interval (1 s, `panelLookupIntervalNs` there), and the renderer's fixed count of four GPU timing queries in flight (`kTimingSlots` in `D3D11MaskRenderer.cpp`). They have no JSON Schema yet. ConfigLoader exists since M4 and the masks already come from rig.json through it; these settings move into pipeline.json (`render.route`), games.json and diagnostics.json, with their schemas, when frontend-dev adds those files (IF-06). The plan's rule, a new setting needs a schema change, is met then.
 
 ### Live box (the launcher's sliders)
 
@@ -140,6 +140,8 @@ Some frames simply can't be masked. These go down unchanged without ending maski
 | `lock_busy` | The mask lock was busy (see below) |
 | `image_not_waited` | The game released an image the layer didn't see it wait on |
 | `swapchain_untracked` | The layer lost track of which image is released (too many acquired, or a failed release) |
+| `rig_not_located` | The rig has a centre, but the runtime doesn't say where STAGE is |
+| `centre_needed` | A saved centre can't be used, and the recenter key hasn't been pressed yet |
 | `no_masks` | The mesh in use is empty: every rig.json mask is off or refused (M4) |
 
 The mask lock is held while the mask is drawn. Acquire, wait and release take it normally: they run on the game's render thread, which is also where the draw runs. xrLocateViews, xrEndFrame and the summary line only try it. A miss leaves that frame unmasked (or puts off the summary to the next second) and counts in `lock misses`.
@@ -178,13 +180,13 @@ If the box shows black instead of passthrough, the runtime is ignoring alpha: ch
 - The first frame of a session (and the first after the game changes its swapchain layout) is not masked. The layout is learned from each xrEndFrame, and the image may not be written after its release.
 - D3D11 only. D3D12 and DXVK (Vulkan) games log the cause and pass through. They come in M14 and M15.
 - One session and one stereo projection layer (the game's first). More than 16 swapchains, or more than 16 composition layers in a frame, are passed through unmasked.
-- rig.json's masks sit in rig space, which is the game's reference space (or the first head pose with `box_anchor = first_head_pose`) until Anchoring, and from the driver's head after a recenter request (below); wheel masks don't turn with the wheel until RigKinematics. With the test box (no config folder) only its centre, size and rotation are live.
+- Wheel masks don't turn with the wheel until RigKinematics. With the test box (no config folder) only its centre, size and rotation are live.
 - A rig.json mask whose soft edge would make a torus tube reach its axis is refused (rig.json's own check covers only `minor_radius_m + margin_m`).
 - Edges are hard unless a mask has a soft edge, and then they step in rings (no anti-aliasing within a ring).
 
 ### Watcher threads and the DLL
 
-Once a watcher thread (live box above, recenter or mask switches below) is about to start, the DLL stays loaded until the game's process ends, even if the OpenXR loader unloads it. This keeps a thread from waking in unloaded code, which would crash the game, when OpenXR is dropped without `xrDestroyInstance`. If the DLL can't be kept loaded, none of the threads starts and the log says so: the box stays as it was read, recenter is off, and the mask switches are read only when the game creates its OpenXR instance.
+Once a watcher thread (live box above, recenter, rig centre or mask switches below) is about to start, the DLL stays loaded until the game's process ends, even if the OpenXR loader unloads it. This keeps a thread from waking in unloaded code, which would crash the game, when OpenXR is dropped without `xrDestroyInstance`. If the DLL can't be kept loaded, none of the threads starts and the log says so: the box stays as it was read, recenter is off, a new centre is only written when the game closes OpenXR, and the mask switches are read only when the game creates its OpenXR instance.
 
 ### Recenter requests (the launcher's hotkey)
 
@@ -192,10 +194,9 @@ In mode mask, the launcher's recenter hotkey puts the masks (rig.json's, or the 
 
 - **The signal is a file.** On each press the launcher replaces `%LOCALAPPDATA%\SimRacingXR\config\recenter.request` in one step. The layer reads no keyboard, and it doesn't depend on the game's own recenter key.
 - **What counts as a request.** The layer checks the file's write time and size every 250 ms, and takes any change as one request. It never reads the content. A file that is already there when the game creates its OpenXR instance isn't a request. Neither is a missing or deleted file, or one that comes back unchanged. A file that appears for the first time is one. Several presses between two checks count as one. The number in the log counts since the game started, also when the game makes a new OpenXR instance and the log starts again.
-- **Where the masks go.** Your head's position and turn at that moment take the place of the masks' anchor, for either `box_anchor`. Each mask keeps its `position_m` (the test box its `box_center_m`) offset from there, the whole rig moves as one, and it stays level however you tilt your head. So sit in your driving position and look straight ahead when you press. Both eyes of a frame use the same anchor.
+- **Where the masks go.** Your head's position and turn at that moment become the rig's centre, for either `box_anchor`. Each mask keeps its `position_m` (the test box its `box_center_m`) offset from there, the whole rig moves as one, and it stays level however you tilt your head. So sit in your driving position and look straight ahead when you press. Both eyes of a frame use the same anchor.
 - **When it applies.** Usually within about 250 ms. If no frame can be masked (tracking lost, a loading screen), the request waits for the next one that can, however long that takes; press again if the masks then land wrong. Nothing moves once masking has turned itself off for the session.
-- **Per session.** A new session starts from the configured `box_anchor` again. A rig.json change doesn't move the anchor. Requests the layer saw before the session started aren't applied. One made in the last 250 ms before it can still be.
-- **The game's own recenter.** If the game's recenter moves its reference space afterwards, the masks move with that space, so press the launcher's key again.
+- **Kept.** The centre is saved and used again at the next start (see below). A rig.json change doesn't move it. Requests the layer saw before the session started aren't applied. One made in the last 250 ms before it can still be.
 - **How it runs.** A small thread does the checks. It starts when the game creates its OpenXR instance and is joined when the instance is destroyed. In mode mask, each frame reads the request count once, without waiting. If the thread can't start, the log says so and the rest of the layer works as before.
 - **Settings.** The period is `recenterPollMs` in `bootstrapFrameHookSettings` (0 turns recenter off). It is a bootstrap value like the others there, and moves to a config file with them.
 
@@ -204,7 +205,49 @@ The log then shows:
 ```
 Recenter requests on: a change of C:\Users\...\config\recenter.request is one request, checked every 250 ms
 Recenter request 1 received; the masks move in front of the driver with the next frame that can be masked, if masking is on
-Masks recentered on the driver: position 0.021, -0.043, 0.110 m, yaw -3.2 deg in the game's space
+Masks recentered on the driver: position 0.021, -0.043, 0.110 m, yaw -3.2 deg in the game's space, held in STAGE
+```
+
+### The rig's centre (M5)
+
+SR-04, SR-11; UT-12, UT-15, IT-05. The recenter key sets the centre once. After that the masks stay on the rig, through a recentre in the game or in Varjo Base, and at the next game start nothing has to be pressed. Code: `FrameHook/FrameHookSpaces.cpp`, `FrameHook/RigAnchorStore.h`.
+
+**Held in STAGE.** STAGE is OpenXR's name for a space fixed in the room. The layer makes its own at session start. Once per frame, before the first mask draw, it asks where STAGE is in the space the game draws in, and works out the rig from that. When tracking drops for a moment, the masks stay where they were. When a recentre happens during the drop, they are left out until STAGE is located again.
+
+**What a game start does**, in mode mask:
+
+| `rig-anchor.json` | Masks | `centre` in `layer-state.json` |
+| --- | --- | --- |
+| Good, and there is STAGE | At the saved centre, as soon as STAGE is located. Never anywhere else first | `restored` |
+| There, but not usable: damaged, or the layer has no STAGE | None until the recenter key | `needed` |
+| Good, but STAGE isn't located for 3 s (`stageWaitNs`) | None until it is located | `needed`, then `restored` |
+| Missing (never set up), or no config folder | Where `box_anchor` says, as in M4 | `default` |
+
+After a recenter it is `set`.
+
+**The files.** `%LOCALAPPDATA%\SimRacingXR\config\rig-anchor.json` holds the centre in STAGE. Only the layer writes it, after each recenter, on its own thread and in one step. A damaged file is refused with a log line and left as it is until the next recenter. `%LOCALAPPDATA%\SimRacingXR\layer-state.json` tells the launcher how it stands; it is written when it changes and at session end:
+
+```
+{"version": 1, "session": "running", "centre": "needed", "reason": "The saved rig centre can't be read. ...", "process_id": 1234}
+```
+
+`session` is `running` or `ended`; `reason` is empty unless `centre` is `needed`. A game that crashes leaves `running` behind, so check that `process_id` still runs. Only sessions with masking write it: not mode passthrough, nor a session where masking couldn't start.
+
+**Without STAGE** the centre is held in the game's space. When the runtime reports a recentre and says how far the space moved (`XrEventDataReferenceSpaceChangePending`, `poseInPreviousSpace`; OpenXR 1.1, section 7.1), the centre is moved back by as much. When it doesn't say, the masks move along and the log asks for the recenter key. This centre isn't saved, because the game's space starts somewhere else each time.
+
+**Limits.**
+
+- If STAGE itself moves (a new room setup in Varjo Base), the masks move with it: press the recenter key once. The log shows it.
+- While STAGE isn't located, a press of the recenter key waits.
+
+**The log**, for IT-05. A recentre writes one line with STAGE before and after it. If the game's space moved and STAGE didn't, the two differ by the new origin:
+
+```
+Reference spaces the runtime offers: VIEW, LOCAL, STAGE
+Rig centre: held in STAGE, the saved one at -1.334, 0.200, 0.831 m yaw -125.0 deg
+STAGE in the game's space: 0.134, -0.000, -2.232 m yaw -30.0 deg
+Reference space change: LOCAL (type 2), new origin in the old one -0.562, 0.100, -1.826 m yaw -80.0 deg | STAGE in the game's space: before ..., after ...
+STAGE jumped in the game's space without a reference space change event: before ..., after ...
 ```
 
 ### Mask switches (the launcher's on/off switches)

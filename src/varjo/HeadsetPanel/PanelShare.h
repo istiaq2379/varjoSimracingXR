@@ -122,7 +122,7 @@ struct PanelContent {
 // What the layer reads.
 struct PanelState {
     PanelContent content;
-    uint32_t openCount = 0;  // goes up at each opening, so closing and opening between two frames still counts
+    uint32_t openCount = 0;  // goes up at each opening, also from one launcher to the next, so an opening between two frames still counts
     PanelProcess launcher;
 };
 

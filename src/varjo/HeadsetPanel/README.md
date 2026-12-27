@@ -2,7 +2,21 @@
 
 Owner: varjo-xr4-integration-dev. Milestone M5; SR-19, SR-11, SR-07, SR-08, IF-12, UT-38, IT-18. The launcher's menu shown as a panel in the headset ([plan](../../../docs/plan/m5-locked-to-the-rig-and-menu.md), part B).
 
-**Not wired up yet.** The layer DLL doesn't contain this code until FrameHook calls it, and the launcher doesn't draw the menu until step B5.
+FrameHook makes the calls, in `FrameHook/FrameHookSpaces.cpp` and in xrEndFrame (`FrameHookLayer.cpp`), in modes mask and passthrough. In mode off there is no panel.
+
+- **Lock.** One mutex is held through the downstream xrEndFrame. That hook only tries it; when it is busy (a session is starting or ending), the frame goes down without the panel.
+- **Refused frames.** The panel goes on top of whichever frame the layer submits, the masked one or the game's own. If the runtime refuses it, the same frame goes down without the panel, and only if that is refused too does the mask's own retry send the game's frame. So a refused panel doesn't turn masking off, and a refused mask doesn't turn the panel off.
+- **Setting.** `panelLookupIntervalNs` in `FrameHook/FrameHookSettings.cpp` (1 s): how often the layer looks for a launcher while there is none. It is a bootstrap value like the others there.
+
+## The game's immediate context in xrEndFrame
+
+`D3D11PanelPicture` copies the picture on the game's `ID3D11DeviceContext` inside xrEndFrame. **The OpenXR specification does not guarantee that this is safe.** What OpenXR 1.1 says:
+
+- Section 12.12 (`XR_KHR_D3D11_enable`) has no rule about the immediate context: neither which calls the runtime uses it in, nor when the application must keep off it.
+- For Vulkan, sections 12.24.2 and 12.25.3 (Concurrency) do list xrEndFrame, with xrBeginFrame, xrAcquireSwapchainImage and xrReleaseSwapchainImage, as calls in which the runtime may use the application's queue. D3D11 has no such list.
+- Section 10.4 (Frame Submission, xrEndFrame) only asks that access to the session by other xrBeginFrame and xrEndFrame calls is synchronized. It says nothing about the graphics context.
+
+D3D11 itself allows one thread at a time on an immediate context. So the copy is safe while no other thread uses the context, as when the game calls xrEndFrame on its render thread. A game that ends its frames on one thread while it renders on another could break that, and the layer can't see it. Check this in each game with the menu open (IT-18). The copy runs only in frames with a new picture, so nothing is drawn while the launcher isn't running.
 
 | File | What | Used by |
 | --- | --- | --- |

@@ -43,8 +43,9 @@ public:
     // Safe to call when stopped or twice.
     void stop();
 
-    // printf-style. Never blocks; drops the line when stopped, busy or full.
-    void write(const char* format, ...)
+    // printf-style. Never blocks; drops the line when stopped, busy or full, and returns
+    // false then, so a line that matters can be tried again at the next frame.
+    bool write(const char* format, ...)
 #if defined(__GNUC__) || defined(__clang__)
         __attribute__((format(printf, 2, 3)))
 #endif
@@ -67,7 +68,7 @@ private:
         char text[kLineBytes] = {};
     };
 
-    void enqueue(bool waitForLock, const char* format, va_list args);
+    bool enqueue(bool waitForLock, const char* format, va_list args);
     void writerLoop();
 
     std::vector<Line> m_queue;  // ring buffer, sized in the constructor

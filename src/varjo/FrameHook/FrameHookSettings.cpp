@@ -1,6 +1,8 @@
 #include "FrameHookSettings.h"
 
 #include "D3D11MaskRenderer.h"
+#include "D3D11PanelPicture.h"
+#include "PanelShareWin.h"
 
 #include <cstdlib>
 #include <system_error>
@@ -52,6 +54,13 @@ FrameHookSettings bootstrapFrameHookSettings()
     settings.maskSwitchesFile = &systemMaskSwitchesFile;
     settings.maskSwitchPollMs = 250;          // as recenter
     settings.maskSwitchThread = true;
+    settings.rigAnchorFile = &systemRigAnchorFile;
+    settings.layerStateFile = &systemLayerStateFile;
+    settings.stageWaitNs = 3000000000;
+    settings.rigAnchorThread = true;
+    settings.makePanelShareOs = [](panel::PanelError& error) { return panel::makeWindowsPanelShareOs(error); };
+    settings.makePanelPicture = &panel::makeD3D11PanelPicture;
+    settings.panelLookupIntervalNs = 1000000000;  // a launcher started after the game shows its menu within a second
     return settings;
 }
 }  // namespace srxr

@@ -152,7 +152,9 @@ bool PanelShareWriter::start(PanelError& error) noexcept
     m_block->flags.store(0, kRelaxed);
     endWrite(odd);
     m_open = false;
-    m_openCount = 0;
+    // Goes on from the launcher before: the layer may have seen that one's menu open and no
+    // frame since, and must see this one's opening as a new one. New memory holds 0.
+    m_openCount = m_block->openCount.load(kRelaxed);
     return true;
 }
 

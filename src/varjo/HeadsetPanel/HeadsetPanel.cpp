@@ -297,7 +297,7 @@ const XrFrameEndInfo* HeadsetPanel::addToFrame(const XrFrameEndInfo& frame, cons
 }
 
 XrResult submitWithPanel(PFN_xrEndFrame next, XrSession session, const XrFrameEndInfo& frame, const XrFrameEndInfo* withPanel,
-    HeadsetPanel& panel) noexcept
+    HeadsetPanel& panel)
 {
     if (withPanel == nullptr || withPanel == &frame) {
         return next(session, &frame);

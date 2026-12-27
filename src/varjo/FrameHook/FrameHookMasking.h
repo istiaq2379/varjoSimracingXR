@@ -11,16 +11,34 @@
 #include "MaskGeometry.h"
 #include "MaskMath.h"
 #include "MaskRenderer.h"
+#include "RigAnchor.h"
+#include "SpaceWatch.h"
 
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace srxr
 {
+// The game's ID3D11Device from the session's graphics binding, or nullptr. otherBinding,
+// when given, gets the structure type of another graphics API's binding.
+void* d3d11DeviceOf(const XrSessionCreateInfo& createInfo, int* otherBinding = nullptr) noexcept;
+
+// Where STAGE was found in the game's space, for the log (IT-05).
+struct FrameHookLayer::StageNote {
+    enum class Kind { Located, Change, Jump };  // the first time in a space; around an announced change; a step no event announced
+    Kind kind = Kind::Located;
+    SpaceChange change;                     // Change only
+    std::optional<detection::Pose> before;  // empty: not located
+    std::optional<detection::Pose> after;   // a Change waits for this before it is written
+};
+
 struct FrameHookLayer::MaskSession {
     static constexpr uint32_t kMaxSwapchains = 16;  // swapchains tracked per session; more are passed through unmasked
     static constexpr uint32_t kMaxAcquired = 8;     // images one swapchain may hold acquired at once
+    static constexpr uint32_t kMaxStageNotes = 8;   // notes waiting for the log
+    static constexpr uint32_t kSessionStageNotes = 64;  // a bound on what a runtime can put in one session's log
     static constexpr uint32_t kMaxLayers = 16;      // composition layers in one masked frame; more: the frame goes unmasked
 
     struct Swapchain {
@@ -74,14 +92,54 @@ struct FrameHookLayer::MaskSession {
     // The latest stereo views the game located, in the previous projection layer's space.
     bool viewsValid = false;
     uint64_t viewsSerial = 0;  // the frame they were located in
+    XrTime viewsTime = 0;      // the display time they were located for
     XrSpace viewSpace = XR_NULL_HANDLE;
     detection::Pose eyePose[2];
     mask::Fov eyeFov[2];
 
-    // Anchor space to the game's reference space (BoxAnchor). Identity for ReferenceSpace,
-    // until a recenter request puts it at the driver's head.
+    // Where the masks are in the game's space: box_anchor's place until the rig has a
+    // centre, from then on the rig's pose, new each frame. Latched by the first eye of each
+    // frame (latchRigCentre), so both eyes of a frame use the same one.
+    uint64_t anchorSerial = 0;  // the frame it was latched in; 0: not yet
+    bool anchorReady = false;   // this frame has one; false: the rig has a centre, but STAGE isn't located
     bool anchorSet = false;
     detection::Pose anchor;
+
+    // The rig's centre (FrameHookSpaces.cpp), held in STAGE, or without it in the game's space.
+    XrSpace stage = XR_NULL_HANDLE;  // the layer's own
+    detection::RigAnchor rig;
+    bool centreLoaded = false;        // it came from rig-anchor.json
+    // Why a saved centre can't be used: no masks until a recenter. nullptr: there is none, or it is in use.
+    const char* centreNeeded = nullptr;
+    XrTime unlocatedSince = 0;        // the display time from which on STAGE wasn't located; 0: it is
+    LayerState reported;              // what the store last took for the launcher
+    bool saveCentre = false;          // a new one the store hasn't taken yet
+    uint32_t recenterWaitLogged = 0;  // the request the log said is waiting for STAGE
+    XrSpace centreSpace = XR_NULL_HANDLE;        // the game's space the next three are about
+    bool gameSpaceKnown = false;                 // gameSpace has been looked up
+    std::optional<GameSpace> gameSpace;          // empty: not a reference space the layer saw created
+    std::optional<detection::Pose> stageInGame;  // as last located
+    uint64_t changesHandled = 0;                 // of m_spaces
+    uint32_t spaceChanges = 0;                   // changes reached this session
+    StageNote stageNotes[kMaxStageNotes];        // oldest first
+    uint32_t stageNoteCount = 0;
+    uint32_t stageNotesTotal = 0;
+
+    void addStageNote(const StageNote& note)
+    {
+        if (stageNoteCount < kMaxStageNotes && stageNotesTotal < kSessionStageNotes) {
+            stageNotes[stageNoteCount++] = note;
+            ++stageNotesTotal;
+        }
+    }
+    void dropFirstStageNote()
+    {
+        for (uint32_t i = 1; i < stageNoteCount; ++i) {
+            stageNotes[i - 1] = stageNotes[i];
+        }
+        --stageNoteCount;
+    }
+
     uint32_t recenterHandled = 0;  // the layer's request count this session has acted on; set at session start
     uint32_t recenters = 0;        // anchors set by a request, this session
 
@@ -145,10 +203,29 @@ struct FrameHookLayer::MaskSession {
         reportedSwapchainOverflow = false;
         viewsValid = false;
         viewsSerial = 0;
+        viewsTime = 0;
         viewSpace = XR_NULL_HANDLE;
         projectionSpace = XR_NULL_HANDLE;
+        anchorSerial = 0;
+        anchorReady = false;
         anchorSet = false;
         anchor = detection::identityPose();
+        stage = XR_NULL_HANDLE;
+        rig = detection::RigAnchor{};
+        centreLoaded = false;
+        centreNeeded = nullptr;
+        unlocatedSince = 0;
+        reported = LayerState{};
+        saveCentre = false;
+        recenterWaitLogged = 0;
+        centreSpace = XR_NULL_HANDLE;
+        gameSpaceKnown = false;
+        gameSpace.reset();
+        stageInGame.reset();
+        changesHandled = 0;
+        spaceChanges = 0;
+        stageNoteCount = 0;
+        stageNotesTotal = 0;
         recenterHandled = 0;
         recenters = 0;
         boxSerial = 0;

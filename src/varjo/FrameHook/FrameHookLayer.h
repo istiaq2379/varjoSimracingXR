@@ -61,7 +61,8 @@
 // goes down unchanged and its reason shows in the mask summary line ("unmasked
 // because"). The mask lock is held through a draw, so xrLocateViews, xrEndFrame and the
 // summary only try it: a miss leaves that frame unmasked and counts a lock miss.
-// In modes passthrough (the default) and off none of these calls is hooked.
+// In modes passthrough (the default) and off none of these calls is hooked, except the
+// session calls in mode passthrough for the headset menu (below).
 //
 // Live box (M3): in mode mask the box's centre, size and rotation follow test-mask.cfg
 // while the game runs, so the launcher's sliders move the hole without a restart. A
@@ -79,11 +80,22 @@
 // lost.
 //   In mode mask the release hook compares the count with the one its session has handled,
 // at the same once-per-frame point where it latches the live box. When they differ, the
-// box's anchor becomes the head pose of that frame's views, yaw only, for either box_anchor,
+// rig's centre becomes the head pose of that frame's views, yaw only, for either box_anchor,
 // so both eyes of a frame always use one anchor. A request made while no frame can be masked
 // (tracking lost, say) waits for the next that can; several between two frames move the box
 // once. Requests counted before a session starts are not applied to it, and each session
-// starts from the configured anchor.
+// starts from the saved centre, or without one from the configured anchor.
+//
+// The rig's centre (M5; SR-04, IF-04; FrameHookSpaces.cpp): a recenter request sets it. With
+// a STAGE space it is held there, kept in rig-anchor.json and read again at the next session
+// start; the masks then follow it instead of box_anchor, also through a recentre of the
+// headset. A saved centre that can't be used means no masks until the next request, and the
+// launcher is told in layer-state.json. The layer sees those in the events the game polls (xrPollEvent).
+//
+// The headset menu (M5; SR-19, IF-12; HeadsetPanel.h): in every mode but off, xrEndFrame adds
+// the launcher's menu as one more layer to the frame it submits, the masked copy or the
+// game's own. A frame the runtime refuses goes down again without the menu first, and only
+// then without the mask, so neither is blamed for the other.
 //
 // Mask switches (SR-01): a MaskSwitchWatcher runs the same way beside it. It reads the
 // launcher's mask-switches.cfg when the instance is created and again when it changes, and
@@ -133,11 +145,14 @@
 
 #include "FrameHookSettings.h"
 #include "FrameTimer.h"
+#include "HeadsetPanel.h"
 #include "LayerLog.h"
 #include "LiveMaskBox.h"
 #include "MaskSwitchWatcher.h"
 #include "MaskSwitches.h"
 #include "RecenterWatcher.h"
+#include "RigAnchorStore.h"
+#include "SpaceWatch.h"
 
 namespace srxr
 {
@@ -165,7 +180,8 @@ public:
     XrResult endFrame(XrSession session, const XrFrameEndInfo* frameEndInfo);
     XrResult destroyInstance(XrInstance instance);
 
-    // The calls hooked in mode mask only (FrameHookMasking.cpp).
+    // The calls hooked in mode mask only (FrameHookMasking.cpp), but for the two session
+    // calls, which the headset menu needs in every mode.
     XrResult createSession(XrInstance instance, const XrSessionCreateInfo* createInfo, XrSession* session);
     XrResult destroySession(XrSession session);
     XrResult createSwapchain(XrSession session, const XrSwapchainCreateInfo* createInfo, XrSwapchain* swapchain);
@@ -175,6 +191,10 @@ public:
     XrResult releaseSwapchainImage(XrSwapchain swapchain, const XrSwapchainImageReleaseInfo* releaseInfo);
     XrResult locateViews(XrSession session, const XrViewLocateInfo* viewLocateInfo, XrViewState* viewState, uint32_t viewCapacityInput,
         uint32_t* viewCountOutput, XrView* views);
+    // FrameHookSpaces.cpp. The first in mode mask and with the headset menu, the second in
+    // mode mask only. Both only look at what goes by; the game gets it unchanged.
+    XrResult pollEvent(XrInstance instance, XrEventDataBuffer* eventData);
+    XrResult createReferenceSpace(XrSession session, const XrReferenceSpaceCreateInfo* createInfo, XrSpace* space);
 
     // The entry points, for counting and reporting caught exceptions.
     enum class EntryPoint : uint32_t {
@@ -192,6 +212,8 @@ public:
         ReleaseSwapchainImage,
         LocateViews,
         WaitSwapchainImage,
+        PollEvent,
+        CreateReferenceSpace,
     };
     // Counts a caught exception; the first in each entry point is reported once. Never throws.
     void noteCaughtException(EntryPoint where) noexcept;
@@ -233,7 +255,12 @@ public:
         uint64_t meshUploadRestarts = 0;
         uint32_t meshVertices = 0;
         uint32_t meshIndices = 0;
-        uint32_t recenters = 0;  // times a recenter request moved the box's anchor, this session
+        uint32_t recenters = 0;  // times a recenter request set the rig's centre, this session
+        // The rig's centre (FrameHookSpaces.cpp), this session.
+        bool stageSpace = false;    // held in the layer's own STAGE space; false: in the game's space
+        bool centreSet = false;     // by a recenter request or from the file; false: the masks sit where box_anchor says
+        bool centreLoaded = false;  // it was read from rig-anchor.json at session start
+        uint32_t spaceChanges = 0;  // reference space changes (recentres) whose time a frame has reached
     };
     // Why a frame went down unmasked (bits; named in the mask summary line).
     struct UnmaskedReason {
@@ -250,7 +277,9 @@ public:
             ImageNotWaited = 1u << 9,      // released an image the layer didn't see waited
             SwapchainUntracked = 1u << 10, // which image is released is unknown (too many acquired, a failed release)
             NoMasks = 1u << 11,            // the mesh in use is empty (every rig.json mask off or refused)
-            Count = 12,
+            RigNotLocated = 1u << 12,      // the rig has a centre, but the runtime doesn't say where STAGE is
+            CentreNeeded = 1u << 13,       // a saved centre can't be used: no masks until a recenter request
+            Count = 14,
         };
     };
     static const char* unmaskedReasonName(uint32_t bit);
@@ -283,8 +312,41 @@ public:
     // FrameHookSettings::maskSwitchThread false. Never call it on the frame path.
     void pollMaskSwitches();
 
+    // Writes a new rig centre that is still waiting to rig-anchor.json now. The writer thread
+    // does this by itself; for FrameHookSettings::rigAnchorThread false. Never call it on
+    // the frame path.
+    void pollRigAnchor();
+
+    // The headset menu in this session, for the log and for tests. All zero without one.
+    panel::PanelStats panelStats();
+
 private:
-    struct MaskSession;  // FrameHookMasking.cpp
+    struct MaskSession;  // FrameHookMasking.h
+    struct StageNote;    // the same
+
+    // FrameHookSpaces.cpp: the rig's centre in STAGE, and the headset menu.
+    void configureSpaces(PFN_xrGetInstanceProcAddr next, XrInstance instance, LayerMode mode) noexcept;  // after configureMasking
+    void clearSpaceHooks() noexcept;
+    PFN_xrVoidFunction spaceHook(const char* name) const;  // the hook to hand out for name, or nullptr
+    bool preparePanel();                                   // true: this layer has a headset menu
+    void startRigAnchorStore();
+    void stopRigAnchorStore() noexcept;           // writes what is waiting and joins; safe when there is none
+    bool listReferenceSpaces(XrSession session);  // to the log; true: STAGE is among them
+    XrSpace createOwnSpace(XrSession session, XrReferenceSpaceType type, XrResult& result);
+    void destroyOwnSpace(XrSpace& space, bool sessionExists) noexcept;
+    std::optional<detection::Pose> locate(XrSpace space, XrSpace base, XrTime time) const;
+    // The next seven: the caller holds the mask lock.
+    void startRigCentre(XrSession session, bool stageListed);
+    void endRigCentre(bool sessionExists);
+    LayerState centreState() const;  // what the launcher should read now, STAGE's wait included
+    void latchRigCentre();  // once per frame, before the first draw: where the masks are
+    void moveCentreBack(const SpaceChange& change);
+    void noteStage(const std::optional<detection::Pose>& stage, bool announced);
+    bool writeStageNote(const StageNote& note, bool onFramePath);  // false: the log was busy
+    void startPanelSession(XrInstance instance, const XrSessionCreateInfo& createInfo, XrSession session);
+    void endPanelSession(bool sessionExists);
+    // xrEndFrame, holding m_panelMutex: frame itself, or a copy with the menu.
+    const XrFrameEndInfo* addPanel(const XrFrameEndInfo& frame, XrSession session, int64_t nowNs);
 
     bool startLog(const XrInstanceCreateInfo& info);  // false: setup failed, step aside
     // Mask settings and the mask hooks' downstream functions; returns the mode in effect. Never throws.
@@ -297,8 +359,8 @@ private:
     void stopMaskWatcher() noexcept;  // joins the watcher threads; safe when none runs
     // The hook to hand out for name in mode mask, or nullptr.
     PFN_xrVoidFunction maskHook(const char* name) const;
-    void startMaskSession(XrInstance instance, const XrSessionCreateInfo& createInfo, XrSession session);
-    void endMaskSession(const char* why);  // takes the mask lock
+    void startMaskSession(XrInstance instance, const XrSessionCreateInfo& createInfo, XrSession session, bool stageListed);
+    void endMaskSession(const char* why, bool sessionExists);  // takes the mask lock
     void registerSwapchain(XrSession session, const XrSwapchainCreateInfo& createInfo, XrSwapchain swapchain);
     // xrReleaseSwapchainImage: draws into the oldest acquired image if it was waited;
     // true when the layer tracks that image. afterRelease pops it once the release
@@ -394,7 +456,30 @@ private:
     std::mutex m_maskSwitchMutex;  // m_maskSwitchWatcher itself; never per frame
     std::unique_ptr<MaskSwitchWatcher> m_maskSwitchWatcher;
 
+    // M5 (FrameHookSpaces.cpp). The functions are resolved and cleared with the mask hooks'.
+    std::atomic<PFN_xrPollEvent> m_nextPollEvent{nullptr};
+    std::atomic<PFN_xrCreateReferenceSpace> m_nextCreateReferenceSpace{nullptr};
+    std::atomic<PFN_xrEnumerateReferenceSpaces> m_nextEnumerateReferenceSpaces{nullptr};
+    std::atomic<PFN_xrDestroySpace> m_nextDestroySpace{nullptr};
+    std::atomic<PFN_xrLocateSpace> m_nextLocateSpace{nullptr};
+    std::atomic<PFN_xrGetSystemProperties> m_nextGetSystemProperties{nullptr};
+    SpaceWatch m_spaces;  // what the game's calls said; has its own lock
+
     LayerLog m_log;
+
+    // Below m_log, which both write to until they are gone.
+    std::unique_ptr<RigAnchorStore> m_rigAnchorStore;  // under m_maskMutex; mode mask only
+
+    // The headset menu. m_panelMutex is held through the downstream xrEndFrame; that hook
+    // only tries it, session start and end wait for it. Never taken with the mask lock held.
+    std::atomic<bool> m_panelHooks{false};  // this instance has the menu and its hooks
+    panel::PanelXrFunctions m_panelXr;      // written at instance creation, before the hooks are handed out
+    std::mutex m_panelMutex;
+    std::atomic<XrSession> m_panelSession{XR_NULL_HANDLE};  // written under the lock; the session with the menu
+    XrSpace m_panelView = XR_NULL_HANDLE;                   // the layer's own VIEW space in it
+    uint64_t m_panelChangesHandled = 0;                     // of m_spaces
+    bool m_panelLogWaits = false;                           // off the frame path: its log lines may wait
+    std::unique_ptr<panel::HeadsetPanel> m_panel;           // made with the first instance that has it, then kept
 };
 
 // The process-wide layer behind the exported entry points. Created on first use

@@ -43,10 +43,10 @@
 // the frame unmasked (or defers the summary) and counts a lock miss. The frame serial
 // advances outside the lock, so a missed xrEndFrame never lets an old draw count.
 //
-// Recenter. A request from the launcher (RecenterWatcher.h) only raises a counter; the
-// first draw of a frame, where the live box is latched too, sees it and moves the anchor to
-// the head pose of the views this frame is drawn with. The anchor never changes between the
-// two eyes of a frame. The mask switches (FrameHookLayer::maskSwitches) don't touch the test
+// Recenter and the rig's centre are in FrameHookSpaces.cpp. A request from the launcher
+// (RecenterWatcher.h) only raises a counter; the first eye released in a frame sees it and
+// puts the rig's centre at the head pose of the views this frame is drawn with. The anchor
+// never changes between the two eyes of a frame. The mask switches (FrameHookLayer::maskSwitches) don't touch the test
 // box: it belongs to no group.
 //
 // Errors (SR-11): anything that stops the mask from being right turns masking off for
@@ -66,7 +66,6 @@
 #include "MaskSettingsWatcher.h"
 #include "RigMasks.h"
 
-#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -121,14 +120,6 @@ uint64_t handleKey(Handle handle)
     static_assert(sizeof(Handle) <= sizeof(key), "handles fit 64 bits");
     std::memcpy(&key, &handle, sizeof(handle));
     return key;
-}
-
-detection::Pose toPose(const XrPosef& pose)
-{
-    detection::Pose out;
-    out.orientation = {pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w};
-    out.position = {pose.position.x, pose.position.y, pose.position.z};
-    return out;
 }
 
 bool sameRect(const XrRect2Di& a, const XrRect2Di& b)
@@ -253,6 +244,20 @@ Pfn resolveMask(PFN_xrGetInstanceProcAddr next, XrInstance instance, const char*
 }
 }  // namespace
 
+void* d3d11DeviceOf(const XrSessionCreateInfo& createInfo, int* otherBinding) noexcept
+{
+    for (auto* item = static_cast<const XrBaseInStructure*>(createInfo.next); item != nullptr; item = item->next) {
+        if (item->type == XR_TYPE_GRAPHICS_BINDING_D3D11_KHR) {
+            return reinterpret_cast<const GraphicsBindingD3D11*>(item)->device;
+        }
+        if (otherBinding != nullptr && (item->type == XR_TYPE_GRAPHICS_BINDING_D3D12_KHR || item->type == XR_TYPE_GRAPHICS_BINDING_VULKAN_KHR ||
+                                           item->type == XR_TYPE_GRAPHICS_BINDING_OPENGL_WIN32_KHR)) {
+            *otherBinding = static_cast<int>(item->type);
+        }
+    }
+    return nullptr;
+}
+
 // --- Setup ------------------------------------------------------------------------------
 
 void FrameHookLayer::clearMaskHooks() noexcept
@@ -268,6 +273,7 @@ void FrameHookLayer::clearMaskHooks() noexcept
     m_nextReleaseSwapchainImage.store(nullptr, std::memory_order_release);
     m_nextLocateViews.store(nullptr, std::memory_order_release);
     m_nextEnumerateEnvironmentBlendModes.store(nullptr, std::memory_order_release);
+    clearSpaceHooks();
 }
 
 LayerMode FrameHookLayer::configureMasking(PFN_xrGetInstanceProcAddr next, XrInstance instance) noexcept
@@ -515,7 +521,9 @@ void FrameHookLayer::pollMaskSettings()
 
 PFN_xrVoidFunction FrameHookLayer::maskHook(const char* name) const
 {
-    if (m_mode.load(std::memory_order_acquire) != LayerMode::Mask || name == nullptr) {
+    // The session calls: for the masks, and in every mode for the headset menu.
+    const bool mask = m_mode.load(std::memory_order_acquire) == LayerMode::Mask;
+    if (name == nullptr || (!mask && !m_panelHooks.load(std::memory_order_acquire))) {
         return nullptr;
     }
     if (std::strcmp(name, "xrCreateSession") == 0 && m_nextCreateSession.load() != nullptr) {
@@ -523,6 +531,9 @@ PFN_xrVoidFunction FrameHookLayer::maskHook(const char* name) const
     }
     if (std::strcmp(name, "xrDestroySession") == 0 && m_nextDestroySession.load() != nullptr) {
         return reinterpret_cast<PFN_xrVoidFunction>(&hookDestroySession);
+    }
+    if (!mask) {
+        return nullptr;
     }
     if (std::strcmp(name, "xrCreateSwapchain") == 0 && m_nextCreateSwapchain.load() != nullptr) {
         return reinterpret_cast<PFN_xrVoidFunction>(&hookCreateSwapchain);
@@ -557,22 +568,35 @@ XrResult FrameHookLayer::createSession(XrInstance instance, const XrSessionCreat
     if (XR_FAILED(result) || createInfo == nullptr || session == nullptr) {
         return result;
     }
+    bool stageListed = false;
     try {
-        startMaskSession(instance, *createInfo, *session);
+        stageListed = listReferenceSpaces(*session);
     } catch (...) {
         noteCaughtException(EntryPoint::CreateSession);
+    }
+    if (m_mode.load(std::memory_order_acquire) == LayerMode::Mask) {
         try {
-            std::lock_guard<std::mutex> lock(m_maskMutex);
-            if (m_mask->session == *session) {
-                maskFallback("setting up the mask failed with an exception", false);
-            }
+            startMaskSession(instance, *createInfo, *session, stageListed);
         } catch (...) {
+            noteCaughtException(EntryPoint::CreateSession);
+            try {
+                std::lock_guard<std::mutex> lock(m_maskMutex);
+                if (m_mask->session == *session) {
+                    maskFallback("setting up the mask failed with an exception", false);
+                }
+            } catch (...) {
+            }
         }
+    }
+    try {
+        startPanelSession(instance, *createInfo, *session);
+    } catch (...) {
+        noteCaughtException(EntryPoint::CreateSession);
     }
     return result;
 }
 
-void FrameHookLayer::startMaskSession(XrInstance instance, const XrSessionCreateInfo& createInfo, XrSession session)
+void FrameHookLayer::startMaskSession(XrInstance instance, const XrSessionCreateInfo& createInfo, XrSession session, bool stageListed)
 {
     std::lock_guard<std::mutex> lock(m_maskMutex);
     MaskSession& m = *m_mask;
@@ -584,20 +608,11 @@ void FrameHookLayer::startMaskSession(XrInstance instance, const XrSessionCreate
     m.session = session;
     m.state = MaskState::Armed;
     m.recenterHandled = m_recenterRequests.load(std::memory_order_acquire);  // earlier requests are not this session's
+    m.changesHandled = m_spaces.changeCount();                               // nor are earlier recentres
 
     // The game's D3D11 device, from the graphics binding in the create info's chain.
-    void* device = nullptr;
     int otherBinding = 0;
-    for (auto* item = static_cast<const XrBaseInStructure*>(createInfo.next); item != nullptr; item = item->next) {
-        if (item->type == XR_TYPE_GRAPHICS_BINDING_D3D11_KHR) {
-            device = reinterpret_cast<const GraphicsBindingD3D11*>(item)->device;
-            break;
-        }
-        if (item->type == XR_TYPE_GRAPHICS_BINDING_D3D12_KHR || item->type == XR_TYPE_GRAPHICS_BINDING_VULKAN_KHR ||
-            item->type == XR_TYPE_GRAPHICS_BINDING_OPENGL_WIN32_KHR) {
-            otherBinding = static_cast<int>(item->type);
-        }
-    }
+    void* const device = d3d11DeviceOf(createInfo, &otherBinding);
     if (device == nullptr) {
         char cause[160];
         if (otherBinding != 0) {
@@ -692,6 +707,7 @@ void FrameHookLayer::startMaskSession(XrInstance instance, const XrSessionCreate
         m_rigMasks ? "rig.json" : "the test box", counts.masks, counts.refused, counts.shells, desc.vertexCount, desc.indexCount,
         desc.vertexCapacity > desc.vertexCount ? desc.vertexCapacity : desc.vertexCount,
         desc.indexCapacity > desc.indexCount ? desc.indexCapacity : desc.indexCount, toString(s.anchor), s.forceAlphaOne ? "true" : "false");
+    startRigCentre(session, stageListed);
 }
 
 XrResult FrameHookLayer::destroySession(XrSession session)
@@ -707,7 +723,14 @@ XrResult FrameHookLayer::destroySession(XrSession session)
             ours = m_mask->session != XR_NULL_HANDLE && m_mask->session == session;
         }
         if (ours) {
-            endMaskSession("the game destroyed it");  // before the session's swapchains go
+            endMaskSession("the game destroyed it", true);  // before the session's swapchains go
+        }
+    } catch (...) {
+        noteCaughtException(EntryPoint::DestroySession);
+    }
+    try {
+        if (session != XR_NULL_HANDLE && session == m_panelSession.load(std::memory_order_acquire)) {
+            endPanelSession(true);
         }
     } catch (...) {
         noteCaughtException(EntryPoint::DestroySession);
@@ -715,7 +738,7 @@ XrResult FrameHookLayer::destroySession(XrSession session)
     return next(session);
 }
 
-void FrameHookLayer::endMaskSession(const char* why)
+void FrameHookLayer::endMaskSession(const char* why, bool sessionExists)
 {
     std::lock_guard<std::mutex> lock(m_maskMutex);
     MaskSession& m = *m_mask;
@@ -725,6 +748,7 @@ void FrameHookLayer::endMaskSession(const char* why)
     if (m.renderer) {
         m.renderer->endSession();
     }
+    endRigCentre(sessionExists);
     m_log.writeOutsideFrame("Masking session ended (%s): %llu frames masked, %llu passed through unchanged, state %s%s%s", why,
         static_cast<unsigned long long>(m.maskedFrames), static_cast<unsigned long long>(m.unmaskedFrames), stateName(m.state),
         m.cause[0] != '\0' ? ": " : "", m.cause);
@@ -758,6 +782,10 @@ FrameHookLayer::MaskStatus FrameHookLayer::maskStatus()
     status.lockMisses = m_mask->lockMisses.load();
     status.unmaskedReasons = m_mask->sessionReasons.load();
     status.recenters = m_mask->recenters;
+    status.stageSpace = m_mask->stage != XR_NULL_HANDLE;
+    status.centreSet = m_mask->rig.isSet();
+    status.centreLoaded = m_mask->centreLoaded;
+    status.spaceChanges = m_mask->spaceChanges;
     std::snprintf(status.cause, sizeof(status.cause), "%s", m_mask->cause);
     status.meshUploads = m_mask->meshUploads;
     status.meshUploadRestarts = m_mask->uploadRestarts;
@@ -1051,7 +1079,15 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
         noteUnmasked(UnmaskedReason::ViewsStale);
         return true;
     }
-    if (!m.anchorSet) {
+    // Where the masks are this frame, decided once, by its first eye. Before the mesh, so the
+    // recenter key also works while every mask is off.
+    if (m.anchorSerial != frame) {
+        m.anchorSerial = frame;
+        latchRigCentre();
+    }
+    if (!m.anchorReady) {
+        // No mask is better than one in the wrong place.
+        noteUnmasked(m.rig.isSet() ? UnmaskedReason::RigNotLocated : UnmaskedReason::CentreNeeded);
         return true;
     }
 
@@ -1130,25 +1166,13 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
         return true;
     }
 
-    // The live box and the anchor, decided once per frame by its first draw, so both eyes
-    // always see the same ones. A publish in progress keeps the previous box for this whole frame; the
-    // next frame reads again. Never waits or allocates.
+    // The live box, decided once per frame by its first draw, so both eyes always see the
+    // same one. A publish in progress keeps the previous box for this whole frame; the next
+    // frame reads again. Never waits or allocates.
     if (m.boxSerial != frame) {
         MaskBoxValues box;
         if (m_liveBox.tryRead(box)) {
             std::memcpy(m.liveFromStart.m, box.liveFromStart, sizeof(m.liveFromStart.m));
-        }
-        // A recenter request since the last masked frame: the box's anchor becomes the head
-        // pose of this frame's views (valid and fresh, checked above), level.
-        const uint32_t requests = m_recenterRequests.load(std::memory_order_acquire);
-        if (requests != m.recenterHandled) {
-            m.recenterHandled = requests;
-            m.anchor = mask::levelHeadPose(m.eyePose[0], m.eyePose[1]);
-            m.anchorSet = true;
-            ++m.recenters;
-            const float yawDeg = 2.0f * std::atan2(m.anchor.orientation.y, m.anchor.orientation.w) * 180.0f / 3.14159265f;
-            m_log.write("Masks recentered on the driver: position %.3f, %.3f, %.3f m, yaw %.1f deg in the game's space", m.anchor.position.x,
-                m.anchor.position.y, m.anchor.position.z, yawDeg);
         }
         m.boxSerial = frame;
     }
@@ -1271,12 +1295,13 @@ XrResult FrameHookLayer::locateViews(XrSession session, const XrViewLocateInfo* 
         }
         m.viewsValid = true;
         m.viewsSerial = m.serial.load();
+        m.viewsTime = viewLocateInfo->displayTime;
         m.viewSpace = viewLocateInfo->space;
         for (int e = 0; e < 2; ++e) {
             m.eyePose[e] = toPose(views[e].pose);
             m.eyeFov[e] = {views[e].fov.angleLeft, views[e].fov.angleRight, views[e].fov.angleUp, views[e].fov.angleDown};
         }
-        if (!m.anchorSet && m.state != MaskState::FellBack) {
+        if (!m.anchorSet && !m.rig.isSet() && m.state != MaskState::FellBack) {
             // BoxAnchor::FirstHeadPose: the box sits relative to this first head pose, level.
             m.anchor = mask::levelHeadPose(m.eyePose[0], m.eyePose[1]);
             m.anchorSet = true;
@@ -1318,6 +1343,10 @@ const char* FrameHookLayer::unmaskedReasonName(uint32_t bit)
         return "image_not_waited";
     case UnmaskedReason::SwapchainUntracked:
         return "swapchain_untracked";
+    case UnmaskedReason::RigNotLocated:
+        return "rig_not_located";
+    case UnmaskedReason::CentreNeeded:
+        return "centre_needed";
     default:
         return "?";
     }

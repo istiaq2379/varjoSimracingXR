@@ -64,12 +64,13 @@ void LayerLog::stop()
     }
 }
 
-void LayerLog::write(const char* format, ...)
+bool LayerLog::write(const char* format, ...)
 {
     va_list args;
     va_start(args, format);
-    enqueue(false, format, args);
+    const bool queued = enqueue(false, format, args);
     va_end(args);
+    return queued;
 }
 
 void LayerLog::writeOutsideFrame(const char* format, ...)
@@ -80,11 +81,11 @@ void LayerLog::writeOutsideFrame(const char* format, ...)
     va_end(args);
 }
 
-void LayerLog::enqueue(bool waitForLock, const char* format, va_list args)
+bool LayerLog::enqueue(bool waitForLock, const char* format, va_list args)
 {
     if (!running()) {
         m_dropped.fetch_add(1, std::memory_order_relaxed);
-        return;
+        return false;
     }
 
     Line line;
@@ -96,18 +97,19 @@ void LayerLog::enqueue(bool waitForLock, const char* format, va_list args)
         lock.lock();
     } else if (!lock.try_lock()) {
         m_dropped.fetch_add(1, std::memory_order_relaxed);
-        return;
+        return false;
     }
     // m_stopping is checked under the lock: once stop() has begun, no line is queued
     // that the writer would never write.
     if (m_stopping || m_count == m_queue.size()) {
         m_dropped.fetch_add(1, std::memory_order_relaxed);
-        return;
+        return false;
     }
     m_queue[(m_head + m_count) % m_queue.size()] = line;
     m_count++;
     lock.unlock();
     m_wake.notify_one();
+    return true;
 }
 
 void LayerLog::writerLoop()

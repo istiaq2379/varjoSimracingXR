@@ -81,6 +81,10 @@ const char* entryPointName(FrameHookLayer::EntryPoint where) noexcept
         return "xrLocateViews";
     case FrameHookLayer::EntryPoint::WaitSwapchainImage:
         return "xrWaitSwapchainImage";
+    case FrameHookLayer::EntryPoint::PollEvent:
+        return "xrPollEvent";
+    case FrameHookLayer::EntryPoint::CreateReferenceSpace:
+        return "xrCreateReferenceSpace";
     }
     return "an entry point";
 }
@@ -177,6 +181,7 @@ FrameHookLayer::~FrameHookLayer()
     stopMaskWatcher();
     stopRecenterWatcher();
     stopMaskSwitchWatcher();
+    stopRigAnchorStore();
 }
 
 XrResult FrameHookLayer::negotiate(const XrNegotiateLoaderInfo* loaderInfo, const char* layerName, XrNegotiateApiLayerRequest* request)
@@ -287,7 +292,8 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
             return result;
         }
         // The mode and the test box (MaskSettings.h), read once here. Mode off: hook nothing.
-        if (configureMasking(next, *instance) == LayerMode::Off) {
+        const LayerMode mode = configureMasking(next, *instance);
+        if (mode == LayerMode::Off) {
             m_log.writeOutsideFrame("Mode off: the layer steps aside for this instance; every call passes straight through");
             m_log.stop();
             stepAside("SimRacingXR layer: mode off in the mask settings; stepping aside, every call passes straight through\n");
@@ -296,6 +302,7 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
             m_mode.store(LayerMode::Off, std::memory_order_release);
             return result;
         }
+        configureSpaces(next, *instance, mode);  // never throws: at worst no STAGE and no headset menu
         startRecenterWatcher();  // never throws: without it there is only no recenter
         startMaskSwitchWatcher();  // never throws either: at worst every mask counts as on
         m_instance.store(*instance, std::memory_order_release);
@@ -455,6 +462,7 @@ void FrameHookLayer::stepAside(const char* cause) noexcept
     m_nextDestroyInstance.store(nullptr, std::memory_order_release);
     clearMaskHooks();
     stopMaskWatcher();
+    stopRigAnchorStore();
     m_instance.store(XR_NULL_HANDLE, std::memory_order_release);
     reportOutsideLog(cause);
 #if defined(_WIN32)
@@ -477,7 +485,8 @@ void FrameHookLayer::noteCaughtException(EntryPoint where) noexcept
     const char* format = "Caught an exception in %s; the downstream result stands, later ones are counted in the summary line";
     try {
         if (where == EntryPoint::WaitFrame || where == EntryPoint::EndFrame || where == EntryPoint::AcquireSwapchainImage ||
-            where == EntryPoint::ReleaseSwapchainImage || where == EntryPoint::LocateViews || where == EntryPoint::WaitSwapchainImage) {
+            where == EntryPoint::ReleaseSwapchainImage || where == EntryPoint::LocateViews || where == EntryPoint::WaitSwapchainImage ||
+            where == EntryPoint::PollEvent) {
             // On the game's frame thread: only queue the line, never wait. OutputDebugString
             // is left out here because it can stall the frame (a debugger or DebugView holds
             // it). The frame hooks exist only while the log runs, and a dropped line still
@@ -577,7 +586,9 @@ XrResult FrameHookLayer::getInstanceProcAddr(XrInstance instance, const char* na
     } else if (std::strcmp(name, "xrDestroyInstance") == 0 && m_nextDestroyInstance.load(std::memory_order_acquire) != nullptr) {
         *function = reinterpret_cast<PFN_xrVoidFunction>(&hookDestroyInstance);
     } else if (const PFN_xrVoidFunction hook = maskHook(name)) {
-        *function = hook;  // mode mask only
+        *function = hook;  // mode mask, and the session calls for the headset menu
+    } else if (const PFN_xrVoidFunction other = spaceHook(name)) {
+        *function = other;
     }
     return result;
 }
@@ -632,8 +643,27 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
         }
     }
 
+    // The headset menu, on top of whichever frame that is. The lock is held through the
+    // downstream call, because the frame may point into the panel. A busy lock costs this
+    // frame its menu.
+    std::unique_lock<std::mutex> panelLock;
+    const XrFrameEndInfo* withPanel = submit;
+    if (submit != nullptr && session != XR_NULL_HANDLE && session == m_panelSession.load(std::memory_order_acquire)) {
+        try {
+            panelLock = std::unique_lock<std::mutex>(m_panelMutex, std::try_to_lock);
+            if (panelLock.owns_lock() && session == m_panelSession.load(std::memory_order_acquire)) {
+                withPanel = addPanel(*submit, session, entered);
+            }
+        } catch (...) {
+            noteCaughtException(EntryPoint::EndFrame);
+            withPanel = submit;
+        }
+    }
+
+    // A frame refused with the menu goes down again without it, so what comes back here is
+    // the masked frame's own result, and the retry below blames only the mask.
     const int64_t before = m_clock();
-    XrResult result = next(session, submit);
+    XrResult result = withPanel == submit ? next(session, submit) : panel::submitWithPanel(next, session, *submit, withPanel, *m_panel);
     if (submit != frameEndInfo && (result == XR_ERROR_VALIDATION_FAILURE || result == XR_ERROR_ENVIRONMENT_BLEND_MODE_UNSUPPORTED ||
                                    result == XR_ERROR_LAYER_INVALID)) {
         // Errors the masked submission itself can cause. Send the game's own frame (a
@@ -729,7 +759,12 @@ void FrameHookLayer::teardown(XrInstance instance, XrResult destroyResult)
     if (instance != XR_NULL_HANDLE && instance == m_instance.load(std::memory_order_acquire)) {
         // A session the game didn't destroy went with its instance: drop the mask's GPU resources.
         try {
-            endMaskSession("its instance was destroyed");
+            endMaskSession("its instance was destroyed", false);
+        } catch (...) {
+            noteCaughtException(EntryPoint::DestroyInstance);
+        }
+        try {
+            endPanelSession(false);
         } catch (...) {
             noteCaughtException(EntryPoint::DestroyInstance);
         }
@@ -746,6 +781,7 @@ void FrameHookLayer::teardown(XrInstance instance, XrResult destroyResult)
         // Before the log stops: the watchers write to it.
         stopRecenterWatcher();
         stopMaskSwitchWatcher();
+        stopRigAnchorStore();
         // Stop the writer before returning: the loader may unload this DLL right after.
         try {
             m_log.writeOutsideFrame("OpenXR instance destroyed (%s); layer idle", XR_SUCCEEDED(destroyResult) ? "ok" : "the runtime returned an error");

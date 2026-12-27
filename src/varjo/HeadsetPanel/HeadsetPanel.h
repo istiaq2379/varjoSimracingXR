@@ -175,7 +175,8 @@ private:
 // without it; if that goes through, the panel was the cause and frameRefused is called.
 // Returns the result of the last frame sent, so the masks' own handling of a refused frame
 // goes on as it does without a panel. Errors a panel can't cause (session or instance lost,
-// session not running, call order, time) are returned without a second try.
+// session not running, call order, time) are returned without a second try. Not noexcept:
+// what a next layer throws goes to the caller, whose hook keeps it from the game.
 XrResult submitWithPanel(PFN_xrEndFrame next, XrSession session, const XrFrameEndInfo& frame, const XrFrameEndInfo* withPanel,
-    HeadsetPanel& panel) noexcept;
+    HeadsetPanel& panel);
 }  // namespace srxr::panel

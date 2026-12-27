@@ -3,11 +3,15 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 
 #include "MaskRenderer.h"
 #include "MaskSettings.h"
 #include "RigMasks.h"
 #include "MaskSwitchWatcher.h"
+#include "PanelPicture.h"
+#include "PanelShare.h"
+#include "RigAnchorStore.h"
 #include "ModulePin.h"
 #include "RecenterWatcher.h"
 
@@ -72,7 +76,29 @@ struct FrameHookSettings {
     // FrameHookLayer::pollMaskSwitches() for one check.
     bool maskSwitchThread = true;
 
-    // Called before a watcher thread starts (recenter, mask switches, live box); false: it
+    // Where the rig's centre is kept between runs (RigAnchorStore.h): called once when the
+    // game's instance is created, mode mask only. Empty, or one without both functions: the
+    // centre isn't kept (what a test gets unless it sets one).
+    std::function<RigAnchorFile()> rigAnchorFile;
+    // Where the launcher reads whether the masks have their place (LayerState), called with
+    // rigAnchorFile and only when that gave a file. Empty: it isn't told.
+    std::function<LayerStateFile()> layerStateFile;
+    // How long the runtime may leave a STAGE space unlocated before the launcher is told
+    // that the centre is needed. The masks are not drawn meanwhile either way.
+    int64_t stageWaitNs = 0;
+    // true: a thread writes each new centre. false: no thread; a test calls
+    // FrameHookLayer::pollRigAnchor().
+    bool rigAnchorThread = true;
+
+    // The headset menu (HeadsetPanel.h, SR-19), in every mode but off. Each is called once,
+    // when the first instance is created. Either one empty: no menu, and none of its hooks
+    // (what a test gets unless it sets both).
+    std::function<std::unique_ptr<panel::PanelShareOs>(panel::PanelError& error)> makePanelShareOs;
+    std::function<std::unique_ptr<panel::PanelPicture>()> makePanelPicture;
+    // The least time between two looks for the launcher while there is none; 0: every frame.
+    int64_t panelLookupIntervalNs = 0;
+
+    // Called before a watcher thread starts (recenter, mask switches, live box, rig centre); false: it
     // doesn't start (ModulePin.h).
     // Not called for a watcher without a thread. A test sets its own to make it fail.
     bool (*pinModule)() noexcept = &pinThisModule;
@@ -88,6 +114,8 @@ struct FrameHookSettings {
 // times a second, and the mask switches from systemMaskSwitchesFile (mask-switches.cfg in
 // the same folder), checked as often. Replace with values read
 // through IF-06 once frontend-dev's ConfigLoader lands.
+// The headset menu is the Windows and D3D11 one, and the launcher is looked for once a second.
+// The rig's centre is kept in rig-anchor.json beside rig.json (systemRigAnchorFile).
 // The mask settings come from loadMaskSettingsFromSystem (MaskSettings.h), the live
 // reload watches systemMaskSettingsFile with one box log line a second at most, and
 // the renderer comes from makeD3D11MaskRenderer (nullptr off Windows), and the masks

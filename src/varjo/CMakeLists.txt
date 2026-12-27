@@ -62,8 +62,8 @@ if(NOT TARGET srxr_detection)
 endif()
 
 # HeadsetPanel: the launcher's menu as a panel in the headset (M5, SR-19, IF-12, UT-38).
-# srxr_panelshare, the part the launcher uses too, has its own CMakeLists.txt. Not in the
-# layer DLL yet: the hook-up in FrameHook links srxr_headsetpanel to srxr_framehook.
+# srxr_panelshare, the part the launcher uses too, has its own CMakeLists.txt.
+# FrameHook adds the panel to the frame it submits.
 if(NOT TARGET srxr_panelshare)
     add_subdirectory(HeadsetPanel)
 endif()
@@ -100,6 +100,7 @@ add_library(srxr_framehook STATIC
     FrameHook/FrameHookLayer.cpp
     FrameHook/FrameHookMasking.cpp
     FrameHook/FrameHookSettings.cpp
+    FrameHook/FrameHookSpaces.cpp
     FrameHook/FrameTimer.cpp
     FrameHook/LayerLog.cpp
     FrameHook/LayerMasks.cpp
@@ -110,6 +111,7 @@ add_library(srxr_framehook STATIC
     FrameHook/MaskSwitchWatcher.cpp
     FrameHook/ModulePin.cpp
     FrameHook/RecenterWatcher.cpp
+    FrameHook/RigAnchorStore.cpp
     MaskRenderer/D3D11MaskRenderer.cpp
     MaskRenderer/MaskFormats.cpp)
 target_include_directories(srxr_framehook PUBLIC
@@ -121,7 +123,7 @@ target_compile_definitions(srxr_framehook PUBLIC
     SRXR_LAYER_NAME="${SRXR_LAYER_NAME}")
 set_target_properties(srxr_framehook PROPERTIES POSITION_INDEPENDENT_CODE ON)
 find_package(Threads REQUIRED)
-target_link_libraries(srxr_framehook PUBLIC Threads::Threads srxr_detection srxr_config)
+target_link_libraries(srxr_framehook PUBLIC Threads::Threads srxr_detection srxr_config srxr_headsetpanel)
 if(MSVC)
     target_compile_options(srxr_framehook PRIVATE /W4 /permissive-)
 else()
