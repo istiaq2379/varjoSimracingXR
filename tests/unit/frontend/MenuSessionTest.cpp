@@ -524,11 +524,11 @@ TEST_F(MenuSessionTest, UT39_AGameThatCantShowTheMenuClosesItAndTakesNoKeysForIt
     openMenu();  // with the key, which keeps it open through anything else
     session.layerState(noMenu(Centre::Set), kRecenterKey);
     EXPECT_FALSE(session.isOpen());
-    EXPECT_FALSE(session.wantedKeys().navigationKeys);
+    expectKeys(false, false);  // the menu key too stays with the game
     for (int i = 0; i < 3; ++i) {
         session.press(MenuKey::ToggleMenu);
         EXPECT_FALSE(session.isOpen());
-        EXPECT_FALSE(session.wantedKeys().navigationKeys);
+        expectKeys(false, false);
         for (const MenuKey key : {MenuKey::Up, MenuKey::Down, MenuKey::Left, MenuKey::Right, MenuKey::Enter}) session.press(key);
         session.layerState(noMenu(Centre::Set), kRecenterKey);
     }
@@ -537,6 +537,7 @@ TEST_F(MenuSessionTest, UT39_AGameThatCantShowTheMenuClosesItAndTakesNoKeysForIt
     // The game's next session can.
     session.layerState(layerState(Centre::Set), kRecenterKey);
     EXPECT_FALSE(session.isOpen());
+    expectKeys(true, false);
     openMenu();
     expectKeys(true, true);
 }
