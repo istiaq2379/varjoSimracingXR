@@ -1,7 +1,7 @@
 # Detection subsystem (model-algorithm-dev), IF-02 to IF-05.
-# Today: MaskGeometry (meshes for the mask volumes, UT-08) and the shared math types
-# in Math/RigMath.h. WheelInput, WheelCalibration, RigKinematics, Anchoring, HandMask
-# and PoseFilter follow as their milestones come.
+# Today: MaskGeometry (meshes for the mask volumes, UT-08), Anchoring (the rig's place in
+# the room, UT-11, UT-12) and the shared math types in Math/RigMath.h. WheelInput,
+# WheelCalibration, RigKinematics, HandMask and PoseFilter follow as their milestones come.
 #
 # Plain C++17 with no OpenXR, Varjo, D3D or third-party headers, so CI unit-tests it
 # without a headset. Builds on its own (cmake -S src/detection -B build/detection) or
@@ -16,8 +16,10 @@ if(NOT CMAKE_CXX_STANDARD)
 endif()
 
 add_library(srxr_detection STATIC
+    Anchoring/RigAnchor.cpp
     MaskGeometry/MaskGeometry.cpp)
 target_include_directories(srxr_detection PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/Anchoring"
     "${CMAKE_CURRENT_SOURCE_DIR}/Math"
     "${CMAKE_CURRENT_SOURCE_DIR}/MaskGeometry")
 target_compile_features(srxr_detection PUBLIC cxx_std_17)
