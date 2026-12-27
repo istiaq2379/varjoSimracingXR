@@ -3,7 +3,7 @@
 Milestone M5. Two parts that share the launcher's hotkeys but can land apart:
 
 - **A. Rig anchor.** The existing recenter key (Ctrl+Alt+Home) moves the rig masks, the centre is kept after a restart, and a Varjo recentre should not move the masks. No marker on the rig.
-- **B. Menu in the headset.** Pressing I in iRacing (OpenXR mode) shows SimRacingXR's own interface as a panel in the headset; pressing it again hides it. First version: masks on or off, recenter, and moving each mask by itself or all together.
+- **B. Menu in the headset.** Pressing Shift+Down in iRacing (OpenXR mode) shows SimRacingXR's own interface as a panel in the headset; pressing it again hides it. First version: masks on or off, recenter, and moving each mask by itself or all together.
 
 Serves SR-01, SR-04, SR-07, SR-11, SR-14, SR-19; IF-04, IF-08, IF-12; UT-11, UT-12, UT-15, UT-38, UT-39; IT-05, IT-18, ST-04.
 
@@ -85,12 +85,12 @@ Rules for the layer:
 
 | Key | Does | Taken from the game |
 | --- | --- | --- |
-| I | Opens and closes the menu | While iRacing is in front |
+| Shift+Down | Opens and closes the menu | While iRacing is in front |
 | Up, Down | Choose a line | Only while the menu is open |
 | Left, Right | Change the value or switch | Only while the menu is open |
 | Enter | Press the button on that line | Only while the menu is open |
 
-Outside iRacing every key types as usual: the launcher registers them only while iRacing's window is in front, and gives them back when it isn't. The key is `headsetMenu.hotkey` in `launcher.json`, like the recenter key. A key without Ctrl, Alt or Win is refused today, so this section alone allows one.
+Outside iRacing every key types as usual: the launcher registers them only while iRacing's window is in front, and gives them back when it isn't. The key is `headsetMenu.hotkey` in `launcher.json`, like the recenter key. A key without Ctrl, Alt or Win is refused elsewhere; this section alone allows one.
 
 The menu also opens by itself, on the Recenter line, when the layer says a centre is needed: once per game process, and only while that game is in front. It closes when the centre is there or masking turns out to be off, unless the person closed and opened it meanwhile.
 
@@ -98,14 +98,14 @@ The menu also opens by itself, on the Recenter line, when the layer says a centr
 
 Mouse and wheel buttons are not in the first version. Wheel buttons come with M8c.
 
-### The I key in iRacing
+### The menu key in iRacing
 
-Decided on 27 December 2026: the menu key is I. iRacing's keyboard page lists I as Ignition by default, but on this rig Ignition is on a wheel or joystick button instead. On a rig that still has the default, two things follow:
+Decided on 27 December 2026: the menu key is Shift+Down (it was I at first, iRacing's default ignition key and a letter that chat then couldn't type).
 
-- **While the launcher owns the key**, Windows doesn't send it to iRacing as a normal key press. iRacing may read the keyboard another way (raw input or DirectInput) and still see it, so opening the menu could switch the engine off. IT-18 confirms on this rig, in a test session, that I no longer touches the ignition.
-- **Chat:** the letter i can't be typed in iRacing's chat while the key is registered. This applies on this rig too.
+- **While the launcher owns the key**, Windows doesn't send it to iRacing as a normal key press. iRacing may read the keyboard another way (raw input or DirectInput) and still see Shift, Down or both. IT-18 checks that opening the menu does nothing in the game.
+- **The menu uses Down itself.** Down alone chooses a line; Shift+Down only opens or closes. If Shift is let go first, the Down still held doesn't move the selection.
 
-The fix there is to move Ignition in iRacing's options, or to pick another menu key.
+If iRacing does react to it, change its binding there, or pick another menu key.
 
 ### Cost
 
@@ -115,7 +115,7 @@ A 1024 x 768 panel at 4 bytes a pixel is about 3 MB per image, so roughly 9 MB f
 
 | Step | Owner | Files | What | Tests |
 | --- | --- | --- | --- | --- |
-| B1 | frontend-dev | new `HeadsetMenu/MenuHotkey`, `launcher.json`, its schema | `headsetMenu` section: hotkey (I), panel size, distance and height | UT-39 |
+| B1 | frontend-dev | new `HeadsetMenu/MenuHotkey`, `launcher.json`, its schema | `headsetMenu` section: hotkey (Shift+Down), panel size, distance and height | UT-39 |
 | B2 | frontend-dev | new `HeadsetMenu/MenuModel` | The lines, the selection and what each key does, with no Windows or ImGui code | UT-39 |
 | B3 | varjo-xr4-integration-dev, agreed with frontend-dev | new shared header | IF-12: the shared memory block and the texture's name, with a version number | UT-38 |
 | B4 | varjo-xr4-integration-dev | new `src/varjo/HeadsetPanel/` | Open the texture, own swapchain, quad layer, fall back without the panel | UT-38 |

@@ -19,7 +19,7 @@
 **Step 6: Anchoring and hand masks**
 
 - [ ] Anchoring against stage space or a spatial anchor, with one-key recentring saved
-- [ ] First HeadsetMenu, opened with I in iRacing ([plan](../plan/m5-locked-to-the-rig-and-menu.md))
+- [ ] First HeadsetMenu, opened with Shift+Down in iRacing ([plan](../plan/m5-locked-to-the-rig-and-menu.md))
 - [ ] HandMask capsules from the hand joints, with the fallback wheel and hand volume
 - [ ] PoseFilter on hand poses
 - [ ] Tests: UT-11 to UT-13, UT-21, UT-38, UT-39
@@ -59,7 +59,7 @@
 | UT-20 | WheelCalibration | Fit 12 rim points with 1 mm noise | Centre within 1 mm, axis within 0.2° | Not run |
 | UT-21 | PoseFilter | Still pose with jitter, then a fast move | Jitter cut at rest; lag under 1 frame at speed | Not run |
 | UT-38 | HeadsetPanel | Open, update and close the menu, then stop the launcher, keep the texture busy, and have the runtime refuse the frame | Quad added only while open; the game's frame always goes down; masks unaffected | Pass |
-| UT-39 | HeadsetMenu | Read good and refused `headsetMenu` sections; press each key with the menu open and closed | Plain I accepted here only; keys other than the menu key do nothing while it is closed; each press does one thing | Pass |
+| UT-39 | HeadsetMenu | Read good and refused `headsetMenu` sections; press each key with the menu open and closed | A key without Ctrl, Alt or Win accepted here only; the Down of Shift+Down doesn't move the selection; keys other than the menu key do nothing while it is closed; each press does one thing | Pass |
 
 ### Integration tests
 
@@ -69,4 +69,4 @@
 | IT-05 | IF-04 | Centre key pressed, then recentre in Varjo Base | Mask doesn’t move | Not run |
 | IT-06 | IF-02 | Hands on and off the wheel, on the bench and in iRacing | Capsules follow the hands; fallback volume when tracking drops | Not run |
 | IT-07 | IF-06 | Calibrate on the bench, then start iRacing | Same mask placement in the game | Not run |
-| IT-18 | IF-12 | In an iRacing test session, open the menu with I, switch a mask, recenter, move one mask and then all of them, then close it; type in chat; check the ignition; close the launcher with the menu open | Each action shows in the headset; the other masks stay put when one is moved; the engine keeps running; frame budget held; the game carries on when the launcher stops | Not run |
+| IT-18 | IF-12 | In an iRacing test session, open the menu with Shift+Down, switch a mask, recenter, move one mask and then all of them, then close it; type in chat; check that the menu key does nothing in the game; close the launcher with the menu open | Each action shows in the headset; the other masks stay put when one is moved; the game doesn't react to the menu key; frame budget held; the game carries on when the launcher stops | Not run |

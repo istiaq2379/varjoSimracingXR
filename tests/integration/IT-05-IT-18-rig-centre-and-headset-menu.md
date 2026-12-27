@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | IT-05 (IF-04) | "Centre key pressed, then recentre in Varjo Base. Pass when: mask doesn't move" |
-| IT-18 (IF-12) | "In an iRacing test session, open the menu with I, switch a mask, recenter, move one mask and then all of them, then close it; type in chat; check the ignition; close the launcher with the menu open. Pass when: each action shows in the headset; the other masks stay put when one is moved; the engine keeps running; frame budget held; the game carries on when the launcher stops" |
+| IT-18 (IF-12) | "In an iRacing test session, open the menu with Shift+Down, switch a mask, recenter, move one mask and then all of them, then close it; type in chat; check that the menu key does nothing in the game; close the launcher with the menu open. Pass when: each action shows in the headset; the other masks stay put when one is moved; the game doesn't react to the menu key; frame budget held; the game carries on when the launcher stops" |
 | Also checks | SR-04 (centre kept after a restart, 5 mm), SR-19 (menu), SR-07 (frame time), SR-11 (the game goes on after a fault) |
 | Not covered | ST-04 (headset off and on is only recorded here), and whether the centre survives a restart of Varjo Base or the PC |
 | Status | Not run |
@@ -49,7 +49,7 @@
    - **Layer mode**: `mask`.
    - **Masks (rig.json)**: `test_box`, `rim` and `buttons` all ticked. (Cabin is `test_box`, wheel is `rim`, button box is `buttons`.)
    - **Masks in games**: Cabin, Wheel and Button box all ticked.
-   - **Headset menu**: `Key: I`, no red line. Screenshot this section.
+   - **Headset menu**: `Key: Shift+Down`, no red line. Screenshot this section.
 
 ## At every start
 
@@ -72,7 +72,7 @@
 
 Stay stationary in the pits, **engine running**, in neutral.
 
-10. **Ignition.** Press `I`. A panel opens in front of you, a little below eye height. **The engine must keep running.** Press `I` again: the panel closes and the engine still runs. Do this three times. If the engine stops, write it down and go on.
+10. **The menu key.** Press `Shift+Down` (the Down arrow). A panel opens in front of you, a little below eye height, with **Cabin mask**, the first line, selected. **Nothing else in iRacing may react.** Press `Shift+Down` again: the panel closes. Do this three times, once letting go of Shift before Down: the first line must still be selected. If iRacing reacts, write down what it does and go on.
 11. **Choose lines.** Open the menu. Up and Down move through Cabin mask, Wheel mask, Button box mask, Recenter, Mask to move, Left / right, Down / up, Forward / back and Close. Turn your head: the panel stays where it opened. Screenshot: `03-menu.png`.
 12. **Masks off, one at a time.** The ring on the wheel is inside the big box, so turn the box off first.
     - Cabin mask, Enter: the big box goes; the ring and the button box patch stay.
@@ -88,8 +88,8 @@ Stay stationary in the pits, **engine running**, in neutral.
     - Turn the Cabin mask back on and choose `Hands and wheel (the M3 test box)`. Move it one step and back: only the big box moves.
     - Choose `All masks`, the last choice. Move one step and back: all three move together.
 15. **Do the keys also reach iRacing while the menu is open?** Write down anything in iRacing that reacted to the arrows or Enter.
-16. **Menu closed: the keys belong to the game again.** Close it with the Close line. Open iRacing's text chat, type `test`, move with Left and Right, and send with Enter: all must work. Then try the letter `i` in chat: it should open the menu instead of typing. That is a known limit; write down what happens.
-17. **Outside iRacing.** Alt+Tab to Notepad with the sim still running, and type `iii`. It must type normally and open no menu. Do the same in a search box of the iRacing UI.
+16. **Menu closed: the keys belong to the game again.** Close it with the Close line. Open iRacing's text chat, type `test`, move with Left and Right, and send with Enter: all must work.
+17. **Outside iRacing.** Alt+Tab to Notepad with the sim still running, type two lines of text, and press `Shift+Down` on the first. It must select text as usual and open no menu. Do the same in a search box of the iRacing UI.
 
 ### Frame time
 
@@ -117,7 +117,7 @@ Don't restart Varjo Base. Leave the launcher as it is.
 22. **The masks must appear at the same place on your real wheel** as in `04-end.png`, straight away and nowhere else first. The button box mask is still off. The launcher's **Recenter** section says `Centre: restored from the last time.` Screenshot: `06-restart.png`.
 23. Open the menu: Button box mask is Off, and each mask on Mask to move has the three position numbers of step 19. Turn the Button box mask on for a moment: the patch is where you moved it, 2 cm to the left. Turn it off again.
 24. **Close the launcher with the menu open.** Alt+Tab to the launcher, leaving the menu open, and close its window. The panel goes; the game and the masks carry on.
-25. **The same after a crash.** Start the launcher, click into iRacing, and press `I` to open the menu. End `SimRacingXR_Launcher.exe` in Task Manager (Details, End task). The panel goes; the game and the masks carry on. Drive one lap.
+25. **The same after a crash.** Start the launcher, click into iRacing, and press `Shift+Down` to open the menu. End `SimRacingXR_Launcher.exe` in Task Manager (Details, End task). The panel goes; the game and the masks carry on. Drive one lap.
 26. Quit iRacing, then: `Copy-Item "$l\SimRacingXR_Layer.log" "$t\s2"`. Start the launcher again.
 
 ## Part E: sessions 3 and 4, a damaged and a missing centre
@@ -208,20 +208,20 @@ You only need to send the logs; I check these. Numbers and paths are shown as `.
 
 **IT-18 passes when:**
 
-4. The menu opens and closes with I, and each action shows in the headset: every group off and on, recenter, and moving one mask while the others stay put (steps 10 to 14).
-5. The engine keeps running through every press of I (step 10).
-6. With the menu closed, arrows and Enter work in iRacing; outside iRacing, I types normally (steps 16, 17).
+4. The menu opens and closes with Shift+Down, and each action shows in the headset: every group off and on, recenter, and moving one mask while the others stay put (steps 10 to 14).
+5. iRacing doesn't react to Shift+Down, and opening never moves the selection (step 10).
+6. With the menu closed, arrows and Enter work in iRacing; outside iRacing, Shift+Down works as usual (steps 16, 17).
 7. The switches and the position of each mask are kept after the restart (step 23).
 8. The launcher closing or crashing with the menu open takes away only the panel (steps 24, 25).
 9. The frame budget holds in all three blocks: CPU at most 0.3 ms, GPU at most 0.5 ms, 90 fps, and no more missed frames with the menu open than closed (step 18).
 
-**Recorded, not pass or fail:** iRacing's own recentre and the headset off and on (step 9), keys that also reach iRacing (step 15), the letter `i` in chat (step 16), the missing file (step 31), and the run log's result and `hook_cpu_ms_p99`.
+**Recorded, not pass or fail:** iRacing's own recentre and the headset off and on (step 9), keys that also reach iRacing (step 15), the missing file (step 31), and the run log's result and `hook_cpu_ms_p99`.
 
 **When something fails:**
 
 - The masks move, aren't kept, or show in a wrong place; the panel is missing while the launcher says the menu is open; frames are too slow: **varjo-xr4-integration-dev**, with the layer log and screenshots.
 - A key does nothing or the wrong thing, a key isn't given back, the menu shows a wrong value, or it doesn't open by itself: **frontend-dev**, with the launcher's screenshot and the log.
-- The engine stops on I: first check that Ignition isn't on `I` in iRacing's options. If it isn't, frontend-dev.
+- iRacing reacts to Shift+Down: first look for a binding on Down or Shift+Down in iRacing's options. If there is none, frontend-dev.
 
 ## What to send back
 
@@ -235,12 +235,12 @@ You only need to send the logs; I check these. Numbers and paths are shown as `.
 | How you recentred in Varjo Base; did the cockpit move? (7, 8) | |
 | Did the hole move? About how far? (7, 8) | |
 | iRacing's own recentre; headset off and on: did the hole move? (9) | |
-| Engine kept running on every I? Where is Ignition mapped? (10) | |
+| Did iRacing react to Shift+Down? First line still selected? (10) | |
 | Cabin, Wheel, Button box: each off and on? (12) | |
 | Recenter from the menu; X, Y, Z moved the right way? (13, 14) | |
 | Did iRacing react to arrows or Enter with the menu open? (15) | |
 | Menu closed: arrows and Enter in chat? Letter i? (16) | |
-| I in Notepad and in the iRacing UI (17) | |
+| Shift+Down in Notepad and in the iRacing UI (17) | |
 | fps and stutter: closed / open / open with keys (18) | |
 | Position numbers at the end, and after the restart (19, 23) | |
 | Restart: masks at the same place, no key pressed? (22) | |
@@ -258,7 +258,7 @@ You only need to send the logs; I check these. Numbers and paths are shown as `.
 | IT-05: 2. Restart | not run |
 | IT-05: 3. Damaged file | not run |
 | IT-18: 4. Menu actions | not run |
-| IT-18: 5. Ignition | not run |
+| IT-18: 5. The menu key in the game | not run |
 | IT-18: 6. Keys given back | not run |
 | IT-18: 7. Settings kept | not run |
 | IT-18: 8. Launcher stops | not run |
