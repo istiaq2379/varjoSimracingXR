@@ -10,7 +10,7 @@ When you sit in a VR sim rig, you lose sight of your own hands and controls. The
 - The masks stay locked to the rig. You set the centre once with one key, and they don't drift when you move your head or recentre.
 - iRacing keeps running at 90 FPS with the best image quality, and the game image is never blacked out or frozen, even if tracking fails.
 - It runs on an XR-4 without a Varjo Base Pro license.
-- It works in iRacing first, then Le Mans Ultimate and Assetto Corsa EVO, and later Assetto Corsa and RaceRoom.
+- It works in iRacing first, then Le Mans Ultimate, Assetto Corsa EVO and EA Sports WRC. RaceRoom with DXVK comes after those, and Assetto Corsa may follow later.
 - You calibrate once on the bench and reuse that calibration in every game.
 - It installs once, switches on or off per game, and runs alongside SimHub and Crew Chief.
 - Every setting lives in JSON files, so changes need no rebuild.

@@ -21,7 +21,9 @@ Each interface below gets its own integration test.
 | IF-07 | pipeline.json and the Pipeline module | Which components run and how they connect | IT-13 |
 | IF-08 | Front end and configuration | Desktop editor and headset menu write JSON; the layer picks up changes. The launcher asks for a recenter by replacing `recenter.request` in the config folder; any change of its write time or size is one request. It switches the cabin, wheel and button box masks by replacing `mask-switches.cfg` in the same folder; `cabin`, `wheel` and `button_box` are each `on` or `off`, a missing file or key means on, and a file over 4096 bytes is refused | IT-14 |
 | IF-09 | Diagnostics and every subsystem | Log lines, counters and timestamps, memory and frame-time samples, Tracy zones, crash records, the run health summary. LayerDispatch runs each layer entry point inside CrashReporter's guard, and the bench installs CrashReporter at start | IT-09, IT-16 |
-| IF-10 | OpenXR integration and Varjo integration | The layer links the src/openxr library and asks GameProfiles once, in xrCreateApiLayerInstance, with the executable name: on or off, and the route. If the answer is off or the call fails, the layer steps aside; there are no per-frame calls. GameQuirks gives the game's swapchain format, sRGB, depth and view configuration. The installer registers the DLL and the manifest the src/varjo build generates, which is the single source of the layer name and its enable and disable variables; registration reads it and never repeats them | IT-02, IT-11, IT-15 |
+| IF-10 | OpenXR integration and Varjo integration | The layer links the src/openxr library and asks GameProfiles once, in xrCreateApiLayerInstance, with the executable name: on or off, and the route. If the answer is off or the call fails, the layer steps aside; there are no per-frame calls. GameQuirks gives the game's graphics API, swapchain format, sRGB, depth and view configuration. The installer registers the DLL and the manifest the src/varjo build generates, which is the single source of the layer name and its enable and disable variables; registration reads it and never repeats them | IT-02, IT-11, IT-15 |
+| IF-11 | Button mapping and the layer (M8c) | Keyboard, wheel (DirectInput) and button box (HID) presses become named actions, such as recenter or a mask on or off, outside the game process; each action reaches the layer the way the recenter key does | IT-17 |
+| IF-13 | Varjo native SDK camera stream and detection, during setup only (M7b) | One camera picture per eye with its lens data and head pose goes in; a static mask comes out | IT-19 |
 
 ### Configuration
 
@@ -32,7 +34,7 @@ Everything tunable lives in JSON files in %LOCALAPPDATA%\\SimRacingXR\\config, e
 | rig.json | Mask primitives (wheel rim, hub, button box, footwell), sizes and margins | Detection | On save |
 | calibration.json | Anchor pose, hub centre and axis, rim radius, rotation range | Detection | On save |
 | pipeline.json | Which components run and how they connect: angle source, anchor source, mask sources, filters, render route | All four | Next session start |
-| input.json | Wheel device and axis, centre key and other bindings, button box mapping | Detection, front end | On save |
+| input.json | Wheel device and axis, centre key and other bindings, button box mapping; later, which key or button triggers each action (SR-18) | Detection, front end | On save |
 | games.json | Each game on or off by executable name, its quirks, and a route that overrides the render route in pipeline.json for that game | OpenXR integration | Next game start |
 | diagnostics.json | Mode (production or development), log level, log size cap, counters and timestamps on or off, CSV rate, Tracy on or off, crash dump type (small or with data), how many dumps to keep, output folder | Diagnostics | On save; crash settings at next start |
 

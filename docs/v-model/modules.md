@@ -4,25 +4,28 @@
 
 ## Module design
 
-Twenty-five modules, grouped by subsystem; the integration layer's modules are split by owner into OpenXR integration and Varjo integration. Everything outside the integration layer is plain C++ with no headset dependency, so CI can unit-test it; only LayerDispatch, FrameHook, MaskRenderer and BenchHost touch OpenXR and Varjo. Unit tests use GoogleTest through CTest. Render tests use the WARP software D3D11 device, so they run without a GPU or headset.
+Twenty-eight modules, grouped by subsystem; the integration layer's modules are split by owner into OpenXR integration and Varjo integration. Everything outside the integration layer is plain C++ with no headset dependency, so CI can unit-test it; only LayerDispatch, FrameHook, MaskRenderer and BenchHost touch OpenXR and Varjo. Unit tests use GoogleTest through CTest. Render tests use the WARP software D3D11 device, so they run without a GPU or headset.
 
 | Subsystem | Module | Responsibility | Design rule | Tests |
 | --- | --- | --- | --- | --- |
 | Front end | ConfigEditor | Desktop app that edits every JSON file | Forms built from the JSON Schemas | UT-22 |
 | Front end | HeadsetMenu | Menu inside the headset for calibration and races | Drawn by the layer on a quad layer; same forms as ConfigEditor | IT-14 |
 | Front end | Calibration | Keyboard, pinch and gizmo editing of masks | Hit tests in rig space with steering applied; one action per key | UT-09, UT-10 |
+| Front end | SetupGuide (M8b) | Leads through the one-time setup and says which saved parts are ready | Saves after each step; owns no mask code, it calls Calibration, OutlineFinder and the centre key; the check is plain C++ | UT-41, IT-20 |
+| Front end | ButtonMapping (M8c) | Turns key, wheel button and button box presses into named actions | Actions kept separate from the inputs that trigger them; mapping in input.json; runs outside the game process and never blocks the input from the game | UT-37 |
 | Detection | WheelInput | Steering angle from the G Pro through DirectInput | Raw axis normalised to −1 to 1 and clamped; device and axis from input.json | UT-07 |
 | Detection | WheelCalibration | Hub centre, axis and rim radius from rim points | Plane fit, circle fit, then least-squares refinement | UT-20 |
 | Detection | RigKinematics | Wheel pose from calibration and steering angle | Hub follows the rim, so the \~20° tilt carries over; angle × rotation range | UT-04, UT-05, UT-06 |
 | Detection | Anchoring | Rig pose and the centre key | Stored against a marker, anchor or stage space, never local space | UT-11, UT-12 |
 | Detection | HandMask | Capsules from hand joints | Fallback volume when joints are invalid | UT-13 |
 | Detection | PoseFilter | Smooths marker and hand poses | One Euro filter, settings in pipeline.json | UT-21 |
+| Detection | OutlineFinder (M7b) | Wheel or button box outline from a loaded picture, and where that part is in the camera picture | Runs once during setup and saves a static mask; says so when it isn't sure; pictures come in through IF-13, so it tests without a headset | UT-40 |
 | Detection | MaskGeometry | Meshes for mask volumes | Grow masks by inflating sizes and radii, never by pushing faces out | UT-08 |
 | Varjo integration | LayerDispatch | Loader negotiation and the dispatch chain; hands the hooked calls to FrameHook; enables the extensions the layer needs | Written from the OpenXR loader spec, with OpenXR-Layer-Template as a reference; calls the layer doesn't hook go straight to the next layer; if its own setup fails, it steps aside | UT-24 |
 | Varjo integration | FrameHook | What the layer does in the hooked calls: off, pass-through, masking | Any error falls back to pass-through | UT-15 |
-| Varjo integration | MaskRenderer | Draws the masks for the chosen route | Alpha in the game frame or a passthrough mesh, picked in pipeline.json | UT-14 |
+| Varjo integration | MaskRenderer | Draws the masks for the chosen route | Alpha in the game frame or a passthrough mesh, picked in pipeline.json; one class per graphics API behind one interface: D3D11 first, then D3D12, and Vulkan only when a game needs it (SR-17) | UT-14 |
 | OpenXR integration | GameProfiles | Per-game enable list and route | From games.json, matched by executable name; asked once per game start, never per frame | UT-17 |
-| OpenXR integration | GameQuirks | What differs per game: swapchain format and sRGB, depth submitted, view configuration, OpenComposite | From games.json, behind GameProfiles; no game-specific code anywhere else | UT-17 |
+| OpenXR integration | GameQuirks | What differs per game: graphics API, swapchain format and sRGB, depth submitted, view configuration, OpenComposite | From games.json, behind GameProfiles; no game-specific code anywhere else | UT-17 |
 | Varjo integration | BenchHost | The bench app’s own OpenXR session | Same subsystems and config as the layer | UT-23, IT-01 |
 | Diagnostics | Logger | Text log, and the run health summary at session end | spdlog, async, rotating files with a size cap; info and up in production, down to trace in development; the last lines kept in a fixed ring for the crash record; summary computed from the run's samples | UT-16 |
 | Diagnostics | Sampler | Memory and frame-time samples, CSV writer | Sampling costs under 0.05 ms | UT-16 |
@@ -36,7 +39,7 @@ Twenty-five modules, grouped by subsystem; the integration layer's modules are s
 
 ## Reused algorithms and open-source code
 
-Most of the hard parts already exist as proven algorithms or permissive open-source code, so SimRacingXR writes the glue, not the foundations. Wheel detection needs no camera vision: the rig doesn’t move, DirectInput gives the exact steering angle, and a one-time calibration fixes the geometry.
+Most of the hard parts already exist as proven algorithms or permissive open-source code, so SimRacingXR writes the glue, not the foundations. Following the wheel while driving needs no camera vision: the rig doesn’t move, DirectInput gives the exact steering angle, and a one-time calibration fixes the geometry.
 
 | Subsystem | Need | Reuse | License |
 | --- | --- | --- | --- |

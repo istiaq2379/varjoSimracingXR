@@ -4,7 +4,7 @@ Dec 17, 2026 · @mahmud istiak
 
 ## Overview
 
-SimRacingXR makes your real hands, wheel, button box and legs visible inside iRacing, Le Mans Ultimate, Assetto Corsa EVO, Assetto Corsa and RaceRoom on the Varjo XR-4. This plan builds it as a V-model. Each level on the left side (requirements, architecture, module design) has a test level on the right side that proves it, and a phase closes only when its tests pass.
+SimRacingXR makes your real hands, wheel, button box and legs visible inside iRacing, Le Mans Ultimate, Assetto Corsa EVO and EA Sports WRC on the Varjo XR-4. RaceRoom with DXVK comes after those four, and Assetto Corsa later. This plan builds it as a V-model. Each level on the left side (requirements, architecture, module design) has a test level on the right side that proves it, and a phase closes only when its tests pass.
 
 The starting point is commit 9a48d16. It is a calibration bench built on helloxr, with RigConfig, D3D11RigScene, RigCalibration and HandGestures, and no automated tests. So every test starts as **Not run**, and the result tables fill in as the work goes.
 

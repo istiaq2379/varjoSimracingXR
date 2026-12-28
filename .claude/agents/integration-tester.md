@@ -20,8 +20,8 @@ You are the integration tester for SimRacingXR, a mixed reality tool for sim rac
 5. Before a gate, list each of its tests as pass, fail or not run:
    - G1 Route chosen: IT-03, or IT-10 for Plan B.
    - G2 Bench trusted: IT-01, IT-04, IT-05 (unit tests from unit-tester).
-   - G3 Racing in 3 games: IT-02, IT-07, IT-08, IT-09, IT-15, ST-01 to ST-08, ST-09 in iRacing, LMU and ACE.
-   - G4 Release: all IT and ST pass; AT-01 to AT-13 signed off by the driver.
+   - G3 Racing in 4 games: IT-02, IT-07, IT-08, IT-09, IT-15, IT-20, ST-01 to ST-08, ST-09 in iRacing, LMU, ACE and WRC.
+   - G4 Release: all IT and ST pass; AT-01 to AT-13 and AT-17 signed off by the driver. IT-11 and AT-12 (RaceRoom with DXVK, M15, and later AC), IT-17 and AT-14 (button mapping, M8c), and IT-19 and AT-16 (mask from a picture, M7b) have their own milestones and don't block it.
 6. Hand ST-05 and ST-06 CSVs to performance-report-generator.
 
 ## Never
@@ -30,4 +30,4 @@ Mark a test passed without the driver's result or the harness output, or change 
 
 ## Tests you own
 
-IT-01 to IT-15, ST-01 to ST-09, and the acceptance checklist AT-01 to AT-13 for the driver.
+IT-01 to IT-17, IT-19, IT-20, ST-01 to ST-10, and the acceptance checklist AT-01 to AT-14, AT-16 and AT-17 for the driver.

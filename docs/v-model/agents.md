@@ -6,12 +6,12 @@ Ten Claude Code agents split the work: six developers build, three agents verify
 
 | Agent | Job | Owns | Tests covering its work |
 | --- | --- | --- | --- |
-| frontend-dev | Config editor, headset menu, calibration UI, and the shared JSON configuration | src/frontend, src/config, config/, schemas/ | UT-01 to UT-03, UT-09, UT-10, UT-18, UT-19, UT-22, IT-07, IT-13, IT-14 |
-| model-algorithm-dev | Wheel, button box, hand, leg and anchor models and their algorithms | src/detection | UT-04 to UT-08, UT-11 to UT-13, UT-20, UT-21, IT-04 to IT-06, IT-12 |
+| frontend-dev | Config editor, headset menu, calibration UI, and the shared JSON configuration | src/frontend, src/config, config/, schemas/ | UT-01 to UT-03, UT-09, UT-10, UT-18, UT-19, UT-22, UT-37, UT-41, IT-07, IT-13, IT-14, IT-17, IT-20 |
+| model-algorithm-dev | Wheel, button box, hand, leg and anchor models and their algorithms | src/detection | UT-04 to UT-08, UT-11 to UT-13, UT-20, UT-21, UT-40, IT-04 to IT-06, IT-12, IT-19 |
 | diagnostics-dev | Production diagnostics (crash dumps and crash records, the capped log, the run health summary) and development diagnostics (counters, timestamps, Tracy profiling, frame-time sampling, the diagnostics CSV) | src/diagnostics (except memory/) | UT-16, UT-32, UT-33, IT-09, IT-16, ST-10 |
 | memory-management-dev | CPU and GPU memory budgets, allocation tracking, GPU resource pool, leak hunting | src/diagnostics/memory, and the memory rules in every module | UT-16, IT-09, ST-06 |
 | varjo-xr4-integration-dev | The layer itself (LayerDispatch, FrameHook), mask rendering, Varjo extensions, bench app, Plan B overlay | src/varjo, and varjo-openxr/ until today's bench code moves into src/ | UT-14, UT-15, UT-23, UT-24, IT-01, IT-02, IT-03, IT-06, IT-10, ST-01, ST-07, ST-08 |
-| openxr-integration-dev | Gets the layer into each game's OpenXR chain and proves it correct there: registration and the installer, per-game profiles and quirks (native OpenXR and OpenComposite), layer order and coexistence, and OpenXR validation runs in every game | src/openxr, installer/, tools/openxr | UT-17, IT-02, IT-03, IT-08, IT-11, IT-15, ST-09 |
+| openxr-integration-dev | Gets the layer into each game's OpenXR chain and proves it correct there: registration and the installer, per-game profiles and quirks (native OpenXR and OpenComposite), layer order and coexistence, and OpenXR validation runs in every game | src/openxr, installer/, tools/openxr | UT-17, IT-02, IT-03, IT-08, IT-11, IT-15, IT-20, ST-09 |
 | unit-tester | Writes and runs every unit test from the module design | tests/unit, tests/results/unit.csv | UT-01 to UT-24, UT-32, UT-33 |
 | integration-tester | Rig checklists and harnesses for integration and system tests; records results | tests/integration, tests/system, tests/results/integration.csv | IT-01 to IT-16, ST-01 to ST-10 |
 | performance-report-generator | Turns diagnostics CSVs into the CPU, GPU and memory report against the budgets | tools/perf, reports/perf | ST-05, ST-06 |

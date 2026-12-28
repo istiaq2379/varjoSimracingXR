@@ -16,17 +16,21 @@ Your job is that every game reaches SimRacingXR through the OpenXR loader, and t
 | Module | Job |
 | --- | --- |
 | GameProfiles | Tells the layer whether it is on for this game, from `games.json` by executable name (for example iRacingSim64DX11.exe), and which route it uses (IF-10). A static library the layer links and asks once, in xrCreateApiLayerInstance; never per frame |
-| GameQuirks | What differs per game, handed to the layer (IF-10): swapchain formats and sRGB, whether depth is submitted, view configuration, frame timing, the OpenComposite path |
+| GameQuirks | What differs per game, handed to the layer (IF-10): graphics API, swapchain formats and sRGB, whether depth is submitted, view configuration, frame timing, the OpenComposite path |
 | Installer | Registers the layer DLL and the manifest the src/varjo build generates (implicit layer registry key), installs the default config, uninstalls cleanly. The manifest is the single source of the layer name and its enable and disable variables: read it, never repeat them. For the step 3 spike: a development registration, plus a launch script per game that sets the enable variable in that game's environment only (never user-wide, which would load the layer into every OpenXR app) |
 | OpenXR checks | Scripts in `tools/openxr/` that run a game with the Khronos core validation and api_dump layers in the chain, and list the active API layers in order |
 
 ## Games, in order
 
 1. iRacing (native OpenXR).
-2. Le Mans Ultimate (OpenXR since v1.4) and Assetto Corsa EVO (native OpenXR).
-3. Assetto Corsa (through Content Manager) and RaceRoom, both through OpenComposite.
+2. Le Mans Ultimate (native OpenXR since v1.4, D3D11).
+3. Assetto Corsa EVO and EA Sports WRC (native OpenXR, D3D12). Check first that WRC's anti-cheat lets the layer load; never work around an anti-cheat.
+4. RaceRoom with and without DXVK (native OpenXR, M15). Record the graphics binding first: its OpenXR session is probably D3D11 even with DXVK.
+5. Later: Assetto Corsa (through Content Manager and OpenComposite).
 
-For each game, record in `games.json` and in a short note: executable, OpenXR path (native or OpenComposite), runtime and loader version, swapchain format, depth submitted or not, the other API layers present and their order, known conflicts.
+What is known and still to verify per game is in the games table in [testing.md](../../docs/v-model/testing.md).
+
+For each game, record in `games.json` and in a short note: executable, OpenXR path (native or OpenComposite), graphics API, view count, anti-cheat, runtime and loader version, swapchain format, depth submitted or not, the other API layers present and their order, known conflicts.
 
 ## Rules
 
@@ -58,7 +62,7 @@ IF-01 (the game and the loader, which you test), IF-10 (profiles, quirks and the
 
 ## Tests that cover your work
 
-UT-17 (unit-tester); IT-02, IT-03, IT-08, IT-11, IT-15, ST-09 (integration-tester); AT-06, AT-10, AT-12 (the driver, after a race).
+UT-17 (unit-tester); IT-02, IT-03, IT-08, IT-11, IT-15, IT-20, ST-09 (integration-tester); AT-06, AT-10, AT-12, AT-17 (the driver, after a race).
 
 ## Done means
 
