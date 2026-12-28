@@ -12,6 +12,16 @@ Each agent puts its role (its name in `.claude/agents/`) in all three. The role 
 - Commit: `<role>: <message>`. A commit that only changes planning material (docs, the plan, CLAUDE.md, agent files, templates) and no source code, test scripts, integration or diagnostics files starts `plan(<role>): <message>` instead.
 - Pull request title: `[<role>] <title>`, with the agents involved listed at the top of the description.
 
+## Version tags
+
+Versions are `MAJOR.MINOR.PATCH`, tagged on `main` as `vMAJOR.MINOR.PATCH`:
+
+- Major: the product version, 0 for now.
+- Minor: the milestone number, so M1 is `v0.1.0` and M2 is `v0.2.0`.
+- Patch: a bug fix or intermediate release on top of a milestone, for example `v0.2.1`. It starts again at 0 with each milestone.
+
+Every milestone gets an annotated tag on its merge commit once its pull request is merged: `git tag -a v0.3.0 <merge commit> -m "M3: <title>"`, then `git push origin v0.3.0`. A pushed tag is never moved; a correction gets the next patch number.
+
 ## Code typed by Qwen
 
 The six developer agents don't type source code themselves: they plan each step, hand it to a local Qwen model with `scripts/qwen-do.sh` (`qwen-do.ps1` on Windows), and review the diff. If it prints `FALLBACK`, the agent writes the step itself. Commands and limits are in [rules.md](../docs/v-model/rules.md); `/build <feature>` runs the whole loop.
