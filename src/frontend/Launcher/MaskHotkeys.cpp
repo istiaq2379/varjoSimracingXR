@@ -7,6 +7,8 @@
 
 #include <cstdint>
 
+namespace json = srxr::config::json;  // the reader moved to src/config (srxr_config)
+
 namespace srxr::frontend::maskswitch {
 
 namespace {

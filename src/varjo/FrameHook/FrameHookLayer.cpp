@@ -166,11 +166,12 @@ FrameHookLayer::FrameHookLayer(std::string layerName, FrameHookSettings settings
     , m_clock(clock != nullptr ? clock : &steadyClockNs)
     , m_timer(m_settings.timingWindowNs, m_settings.timingCapacityFrames)
     , m_mask(std::make_unique<MaskSession>())
+    , m_meshStore(std::make_unique<MaskMeshStore>())
     , m_log(m_settings.logQueueLines)
 {
 }
 
-// The watcher threads write to m_log: join them before any member goes.
+// The watcher threads write to m_log and the mesh store: join them before any member goes.
 FrameHookLayer::~FrameHookLayer()
 {
     stopMaskWatcher();
@@ -297,6 +298,7 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
         }
         startRecenterWatcher();  // never throws: without it there is only no recenter
         startMaskSwitchWatcher();  // never throws either: at worst every mask counts as on
+        applyStartMaskSwitches();  // never throws: at worst every mask is drawn until the watcher's next check
         m_instance.store(*instance, std::memory_order_release);
     } catch (...) {
         // Everything in here is noexcept: from here the function can only return result.

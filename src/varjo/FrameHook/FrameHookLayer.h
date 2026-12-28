@@ -87,15 +87,35 @@
 //
 // Mask switches (SR-01): a MaskSwitchWatcher runs the same way beside it. It reads the
 // launcher's mask-switches.cfg when the instance is created and again when it changes, and
-// publishes the switches for maskSwitches(). They are only logged today: M3's test
-// box belongs to no group, and the masks to switch come with M4. If it can't be set up, only later changes, or at worst all the
-// switches, are lost (every mask then counts as on); the game and recenter go on.
+// publishes the switches for maskSwitches(). In mode mask with rig.json's masks, a mask is
+// drawn only when it is enabled in rig.json and its group's switch is on (cabin: the rig's
+// own masks; wheel: the active wheel's; button box: the active button box's). The mesh is
+// built again off the frame path when a switch changes: right after the switches are first
+// read at instance creation, then by the rig.json watcher at its next check (live_reload_ms),
+// so the new mesh starts at a frame's first draw and both eyes agree. Every mask off is
+// no_masks, not a fallback. With live_reload_ms 0 (no rig.json watcher) only the switches
+// at instance creation count. The M3 test box (no config folder) belongs to no group, so
+// the switches never touch it. If the watcher can't be set up, only later changes, or at
+// worst all the switches, are lost (every mask then counts as on); the game and recenter go on.
 //
 // The DLL stays loaded until the process ends once a watcher thread is about to start: it
 // is pinned first (ModulePin.h), so it can't be unloaded under a running thread when the
 // xrDestroyInstance hook that joins the threads never runs. If it can't be pinned, neither thread
 // starts: recenter is off, and the mask switches are read only when the instance is created.
 // The live box's thread follows the same rule: the box then stays as read at instance creation.
+//
+// Masks from rig.json (M4): when the config folder resolves (FrameHookSettings::
+// rigMaskSource), the masks come from rig.json through srxr_config at instance creation
+// (RigMasks.h) and the test box's box_* keys are ignored; the live box above then stays
+// off. A RigMaskWatcher thread reloads rig.json every live_reload_ms and publishes the
+// rebuilt mesh to a MaskMeshStore (LayerMasks.h), which checks it in full. The release
+// hook uploads a newer mesh in steps of at most maskUploadBytesPerFrame, one per frame at
+// its first draw under a try-lock, into the renderer's second set of buffers (both made at
+// session start at the mesh cap), and the draws switch to it at the first draw of the
+// frame its last step runs in; nothing is allocated or waited for per frame.
+// An empty mesh (every mask off) leaves frames unmasked with reason no_masks. Without a
+// config folder (or in unit tests that set no source) the M3 test box and its live box
+// are used as before.
 //
 // SR-11: the game's calls and results always pass through unchanged. If the
 // layer's own setup fails (the log can't be opened, xrDestroyInstance can't be
@@ -113,6 +133,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -127,7 +148,9 @@
 
 namespace srxr
 {
+class MaskMeshStore;
 class MaskSettingsWatcher;
+class RigMaskWatcher;
 
 class FrameHookLayer
 {
@@ -206,7 +229,19 @@ public:
         float boxRotationDeg[3] = {};
         uint32_t boxPublishes = 0;
         uint64_t boxReloads = 0;
-        uint32_t recenters = 0;  // times a recenter request moved the box's anchor, this session
+        // The masks (M4): from rig.json (else the M3 test box), meshes published to the
+        // renderer's hand-over store (the first at instance creation counts as 1), rig.json
+        // changes applied by the watcher, new meshes switched to in this session, uploads
+        // dropped part way for a newer mesh, and the mesh the session draws now.
+        bool rigMasks = false;
+        uint64_t meshPublishes = 0;
+        uint64_t rigReloads = 0;
+        uint64_t switchReloads = 0;  // meshes the rig.json watcher published for the mask switches, the one at instance creation included
+        uint64_t meshUploads = 0;
+        uint64_t meshUploadRestarts = 0;
+        uint32_t meshVertices = 0;
+        uint32_t meshIndices = 0;
+        uint32_t recenters = 0;  // times a recenter request moved the masks' anchor, this session
     };
     // Why a frame went down unmasked (bits; named in the mask summary line).
     struct UnmaskedReason {
@@ -222,7 +257,8 @@ public:
             LockBusy = 1u << 8,            // the mask lock was busy
             ImageNotWaited = 1u << 9,      // released an image the layer didn't see waited
             SwapchainUntracked = 1u << 10, // which image is released is unknown (too many acquired, a failed release)
-            Count = 11,
+            NoMasks = 1u << 11,            // the mesh in use is empty (every rig.json mask off or refused)
+            Count = 12,
         };
     };
     static const char* unmaskedReasonName(uint32_t bit);
@@ -233,6 +269,10 @@ public:
     // nothing without a watcher (not mode mask, live_reload_ms 0, no maskSettingsFile).
     // Never call it on the frame path.
     void pollMaskSettings();
+    // The same for rig.json (RigMaskWatcher): one check now, its lines to the log. Does
+    // nothing without a rig watcher (masks not from rig.json, live_reload_ms 0). Never
+    // call it on the frame path.
+    void pollRigMasks();
     // Timing samples skipped because the wait and end hooks ran at the same moment on two threads.
     uint64_t timerLockMisses() const { return m_timerLockMisses.load(std::memory_order_relaxed); }
 
@@ -258,8 +298,14 @@ private:
     // Mask settings and the mask hooks' downstream functions; returns the mode in effect. Never throws.
     LayerMode configureMasking(PFN_xrGetInstanceProcAddr next, XrInstance instance) noexcept;
     void clearMaskHooks() noexcept;
+    // configureMasking, mode mask only: the mask list (rig.json, else the test box), its
+    // mesh into m_meshStore, and the live box's start value for the test box.
+    void prepareMasks();
     void startMaskWatcher();          // configureMasking, mode mask only
-    void stopMaskWatcher() noexcept;  // joins the watcher thread; safe when none runs
+    // After startMaskSwitchWatcher, mode mask with rig.json's masks: the mesh again with the
+    // switches as first read, when any is off. Never throws.
+    void applyStartMaskSwitches() noexcept;
+    void stopMaskWatcher() noexcept;  // joins the watcher threads; safe when none runs
     // The hook to hand out for name in mode mask, or nullptr.
     PFN_xrVoidFunction maskHook(const char* name) const;
     void startMaskSession(XrInstance instance, const XrSessionCreateInfo& createInfo, XrSession session);
@@ -336,9 +382,18 @@ private:
     // The live box: written by instance setup (the start box) and the watcher thread,
     // read lock-free by the release hook and maskStatus.
     LiveMaskBox m_liveBox;
-    std::mutex m_watcherMutex;  // m_watcher itself: setup, teardown, pollMaskSettings; never per frame
+    std::mutex m_watcherMutex;  // m_watcher and m_rigWatcher themselves: setup, teardown, the polls; never per frame
     std::unique_ptr<MaskSettingsWatcher> m_watcher;
 
+    // The masks (M4). m_rigMasks and m_rigSource are written at instance creation, before
+    // the hooks are handed out. The mesh store is written there and by the rig watcher
+    // thread, read by session start and (try_lock only) the release hook.
+    bool m_rigMasks = false;
+    std::unique_ptr<MaskMeshStore> m_meshStore;  // allocated in the constructor
+    std::unique_ptr<RigMaskReader> m_rigReader;  // instance creation until the watcher takes it
+    std::optional<MaskFileStamp> m_rigStartStamp;
+    std::vector<LayerMask> m_rigStartMasks;  // instance creation: the masks of the first mesh, every group
+    std::unique_ptr<RigMaskWatcher> m_rigWatcher;
     // Written by the watcher, readable anywhere without a lock. Declared before the
     // watcher, which refers to it.
     std::atomic<uint32_t> m_recenterRequests{0};
