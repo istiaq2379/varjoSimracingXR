@@ -184,8 +184,8 @@
         "hotkey": {
           "type": "string",
           "minLength": 1,
-          "default": "I",
-          "description": "Opens and closes the menu. Written as recenter.hotkey, but needs no modifier, because it is to be registered only while a game's window is in front. Not Up, Down, Left or Right without a modifier, which work the open menu, and not the hotkey of recenter or a mask (checked in code; JSON Schema can't). A refused value leaves the menu without a hotkey. iRacing uses I for the ignition by default."
+          "default": "Shift+Down",
+          "description": "Opens and closes the menu. Written as recenter.hotkey, but needs no modifier, because it is to be registered only while a game's window is in front. Not Up, Down, Left or Right without a modifier, which work the open menu, and not the hotkey of recenter or a mask (checked in code; JSON Schema can't). A refused value leaves the menu without a hotkey."
         },
         "distanceMeters": {
           "type": "number",

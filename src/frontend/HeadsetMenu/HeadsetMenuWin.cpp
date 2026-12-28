@@ -111,6 +111,8 @@ void HeadsetMenuWin::onHotkey(int id)
         return;
     }
     checkFront();
+    // Before the release is looked at: a press that waited in the queue may come from the
+    // menu key, although that is up by now.
     session_.press(static_cast<MenuKey>(id - kFirstHotkeyId));
     update();
 }
@@ -120,6 +122,7 @@ void HeadsetMenuWin::update()
     if (released_ || !publisher_) {
         return;
     }
+    checkMenuKey();
     checkFront();
     checkGame();
     syncKeys();  // before drawing, so the keys never wait for it
@@ -135,6 +138,13 @@ void HeadsetMenuWin::update()
     showError_ = error;
     session_.close();
     syncKeys();
+}
+
+void HeadsetMenuWin::checkMenuKey()
+{
+    if (const std::uint32_t key = session_.waitsForRelease(); key != 0 && !win::isKeyDown(key)) {
+        session_.menuKeyReleased();
+    }
 }
 
 void HeadsetMenuWin::checkFront()

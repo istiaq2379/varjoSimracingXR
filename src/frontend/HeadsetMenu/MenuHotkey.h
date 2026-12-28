@@ -24,7 +24,7 @@ namespace srxr::frontend::menu {
 
 inline constexpr const char* kMenuSection = "headsetMenu";
 
-// I, the default in schemas/launcher.schema.json.
+// Shift+Down, the default in schemas/launcher.schema.json.
 recenter::Hotkey defaultMenuHotkey();
 
 // The section without the hotkey. The member values are the schema's defaults.

@@ -344,6 +344,11 @@ void unregisterHotkey(void* hwnd, int id)
     UnregisterHotKey(static_cast<HWND>(hwnd), id);
 }
 
+bool isKeyDown(std::uint32_t virtualKey)
+{
+    return (GetAsyncKeyState(static_cast<int>(virtualKey)) & 0x8000) != 0;
+}
+
 std::string processExeName(unsigned long processId)
 {
     if (const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId)) {

@@ -67,6 +67,8 @@ void pauseMs(unsigned int milliseconds);
 // the combination is already taken.
 bool registerHotkey(void* hwnd, int id, const recenter::Hotkey& hotkey, std::string& error, bool repeats = false);
 void unregisterHotkey(void* hwnd, int id);
+// Whether this key is held down now, whichever window has the focus.
+bool isKeyDown(std::uint32_t virtualKey);
 
 // The exe file name of a running process, e.g. "iRacingSim64DX11.exe"; empty when there is
 // none with this id. A process that doesn't let itself be opened (a game's anti-cheat) is

@@ -147,7 +147,14 @@ public:
     // One press: the menu changes, and an action is carried out before this returns. A key
     // that isn't wanted now is ignored, since a press can still be on its way when the keys
     // are given back.
+    //
+    // The menu key may contain a navigation key: Shift+Down has Down. If Shift is let go
+    // first, Windows can send that key by itself. So after a press of such a menu key the
+    // navigation key does nothing until menuKeyReleased.
     void press(MenuKey key);
+    // The virtual key to watch now; call menuKeyReleased when it is up. 0: none.
+    std::uint32_t waitsForRelease() const { return heldKey_ ? menuHotkey_.virtualKey : 0; }
+    void menuKeyReleased() { heldKey_.reset(); }
 
     // Closes the menu without a key, e.g. because it can't be shown.
     void close();
@@ -166,6 +173,7 @@ private:
     std::string front_;
     std::uint32_t gamePid_ = 0;
     MenuMessage message_;
+    std::optional<MenuKey> heldKey_;  // ignored until the menu key is released
 
     struct Chosen {
         bool all = false;

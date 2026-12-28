@@ -63,6 +63,7 @@ private:
         std::string error;
     };
 
+    void checkMenuKey();
     void checkFront();
     void checkGame();
     void syncKeys();

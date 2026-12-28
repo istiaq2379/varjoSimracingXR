@@ -8,7 +8,7 @@ SimRacingXR_Launcher draws the menu and registers its keys; the layer only shows
 
 | Key | Menu closed | Menu open |
 | --- | --- | --- |
-| `headsetMenu.hotkey` (`I`) | Opens the menu, on its first line | Closes it |
+| `headsetMenu.hotkey` (`Shift+Down`) | Opens the menu, on its first line | Closes it |
 | Up, Down | Nothing | Choose a line; wraps around at the ends |
 | Left, Right | Nothing | A mask: off, on. Mask to move: the one before, the next. A position line: Left moves one step left, down or forward; Right moves one step right, up or back |
 | Enter | Nothing | Recenter or Close: presses it. A mask: flips it. Mask to move: the next |
@@ -18,6 +18,7 @@ Lines: Cabin mask, Wheel mask, Button box mask, Recenter, Mask to move, Left / r
 - The menu key is registered only while a game from `launcher.json` is in front (`games[].layerProcess`; without one, the exe srxr starts), and the other keys only while the menu is open as well. They are given back when another window comes to the front, the menu closes or the launcher ends.
 - The launcher makes the menu's texture when it starts and announces it with the menu closed, so the layer prepares for it before the first opening. The first picture and the opening are published together. If the texture can't be made at the start, the window says so and the first opening tries again.
 - Holding Left or Right repeats; the other keys act once per press.
+- When the menu key contains one of the menu's own keys, as Shift+Down does, that key does nothing by itself until it has been let go. So letting go of Shift before Down doesn't move the selection.
 - When the game loses focus the menu stays open without its keys, and says so. When the game ends, it closes.
 - A key that another program has is reported in the launcher's window, and in the menu when it is open.
 
@@ -58,7 +59,7 @@ While `mask-switches.cfg` can't be read, the menu doesn't know the masks' state,
 
 | Field | Default | Allowed | What |
 | --- | --- | --- | --- |
-| `hotkey` | `I` | See below | Opens and closes the menu |
+| `hotkey` | `Shift+Down` | See below | Opens and closes the menu |
 | `distanceMeters` | 1.2 | 0.3 to 5 | From the eyes to the panel |
 | `belowEyeMeters` | 0.2 | -1 to 1 | The panel's centre below eye height; negative is above |
 | `widthMeters` | 0.8 | 0.1 to 3 | The panel's width; its height follows from the picture's shape |
@@ -69,7 +70,7 @@ While `mask-switches.cfg` can't be read, the menu doesn't know the masks' state,
 - Refused as the hotkey: `Up`, `Down`, `Left` and `Right` without a modifier, `Enter`, and a key that recenter or a mask already has.
 - A missing section or field gives the default. A refused hotkey leaves the menu without one; a refused number gives its default. Both are reported with the field's name.
 - The person's `launcher.json` is looked at first, then the bundled one, as for `recenter`.
-- `I` is also iRacing's ignition key by default; the plan says what to check.
+- To check in the headset: whether iRacing also reacts to Shift+Down.
 
 ## Code
 

@@ -311,8 +311,16 @@ void MenuSession::press(MenuKey key)
     if (key == MenuKey::ToggleMenu ? !keys.menuKey : !keys.navigationKeys) {
         return;
     }
+    if (key == heldKey_) {
+        return;
+    }
     if (key == MenuKey::ToggleMenu) {
         openedByItself_ = false;
+        for (const KeyBinding& binding : keyBindings({false, true}, menuHotkey_)) {
+            if (binding.hotkey.virtualKey == menuHotkey_.virtualKey) {
+                heldKey_ = binding.key;
+            }
+        }
     }
     const bool moves = kind(model_.selected()) == LineKind::Step && (key == MenuKey::Left || key == MenuKey::Right);
     if (!moves && !lostName_.empty()) {

@@ -163,7 +163,8 @@ bool sameProcess(std::string_view a, std::string_view b)
 
 recenter::Hotkey defaultMenuHotkey()
 {
-    return recenter::Hotkey{0, static_cast<std::uint32_t>('I')};  // a letter's virtual-key code is its ASCII code
+    constexpr std::uint32_t kVkDown = 0x28;  // WinUser.h VK_DOWN
+    return recenter::Hotkey{recenter::kModShift, kVkDown};
 }
 
 MenuConfig parseMenuConfig(std::string_view launcherJsonText)

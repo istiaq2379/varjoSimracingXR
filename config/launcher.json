@@ -53,7 +53,7 @@
     "buttonBox": "Ctrl+Shift+3"
   },
   "headsetMenu": {
-    "hotkey": "I",
+    "hotkey": "Shift+Down",
     "distanceMeters": 1.2,
     "belowEyeMeters": 0.2,
     "widthMeters": 0.8,
