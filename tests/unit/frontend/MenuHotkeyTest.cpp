@@ -123,7 +123,7 @@ void expectDefaultNumbers(const MenuSettings& settings, const std::string& excep
 
 void expectAllDefaults(const MenuConfig& config)
 {
-    EXPECT_EQ("I", keyText(config.hotkey));
+    EXPECT_EQ("Shift+Down", keyText(config.hotkey));
     EXPECT_TRUE(config.error.empty()) << config.error;
     EXPECT_TRUE(config.problems.empty());
     expectDefaultNumbers(config.settings);
@@ -185,12 +185,12 @@ void expectKeys(const std::string& front, const std::vector<std::string>& games,
 
 // ---- The shipped files and the defaults ------------------------------------------------
 
-TEST(MenuConfigShipped, UT39_ShippedFileGivesIAndTheDefaults)
+TEST(MenuConfigShipped, UT39_ShippedFileGivesShiftDownAndTheDefaults)
 {
     const MenuConfig config = parseMenuConfig(shippedConfig());
     EXPECT_FALSE(config.sectionMissing);
     expectAllDefaults(config);
-    EXPECT_TRUE(defaultMenuHotkey() == (recenter::Hotkey{0, 0x49}));  // Windows' code for the I key
+    EXPECT_TRUE(defaultMenuHotkey() == (recenter::Hotkey{recenter::kModShift, 0x28}));  // Windows' code for the Down key
     ASSERT_TRUE(config.hotkey.has_value());
     EXPECT_TRUE(*config.hotkey == defaultMenuHotkey());
 }
@@ -214,7 +214,7 @@ TEST(MenuConfigShipped, UT39_ShippedFileAndSchemaListTheSameFieldsAndLimits)
     const json::Value* key = fields->find("hotkey");
     ASSERT_NE(nullptr, key);
     ASSERT_NE(nullptr, key->find("default"));
-    EXPECT_EQ("I", key->find("default")->text);
+    EXPECT_EQ("Shift+Down", key->find("default")->text);
     for (const NumberField& field : numberFields()) {
         SCOPED_TRACE(field.name);
         EXPECT_NE(nullptr, section->find(field.name));
@@ -264,7 +264,7 @@ TEST(MenuConfig, UT39_EachNumberIsAcceptedAtBothLimits)
             const MenuConfig config = parseMenuConfig(withField(field.name, value));
             EXPECT_EQ(std::stod(value), field.get(config.settings));
             EXPECT_TRUE(config.problems.empty());
-            EXPECT_EQ("I", keyText(config.hotkey));
+            EXPECT_EQ("Shift+Down", keyText(config.hotkey));
             expectDefaultNumbers(config.settings, field.name);
         }
     }
@@ -279,7 +279,7 @@ TEST(MenuConfig, UT39_EachNumberIsRefusedByNamePastBothLimitsAndAsAnotherType)
             ASSERT_EQ(1u, config.problems.size());
             EXPECT_TRUE(contains(config.problems[0], std::string("headsetMenu.") + field.name)) << config.problems[0];
             expectDefaultNumbers(config.settings);
-            EXPECT_EQ("I", keyText(config.hotkey)) << "a refused number costs only itself";
+            EXPECT_EQ("Shift+Down", keyText(config.hotkey)) << "a refused number costs only itself";
             EXPECT_TRUE(config.error.empty()) << config.error;
         }
     }
@@ -373,7 +373,11 @@ TEST(MenuHotkey, UT39_TheOpenMenusOwnKeysAreRefused)
 {
     for (const std::string& arrow : kArrows) {
         expectHotkeyRefused(withHotkey(arrow));
-        EXPECT_EQ("Ctrl+" + arrow, keyText(parseMenuConfig(withHotkey("Ctrl+" + arrow)).hotkey)) << "with a modifier it is another key";
+        for (const char* modifier : {"Ctrl+", "Alt+", "Shift+", "Ctrl+Shift+"}) {
+            const MenuConfig config = parseMenuConfig(withHotkey(modifier + arrow));
+            EXPECT_EQ(modifier + arrow, keyText(config.hotkey)) << "with a modifier it is another key";
+            EXPECT_TRUE(config.error.empty()) << config.error;
+        }
     }
     expectHotkeyRefused(withHotkey("uP"));
     expectHotkeyRefused(withHotkey("Enter"));
@@ -423,8 +427,8 @@ TEST(MenuHotkey, UT39_AHotkeyThatAMaskHasIsRefusedNamingIt)
 
 TEST(MenuHotkey, UT39_AHotkeyNobodyElseHasIsKept)
 {
-    MenuConfig config = parseMenuConfig(withHotkey("I"));
-    refuseRepeatedHotkey(config, hotkey("Ctrl+Alt+I"), maskKeys("{\"cabin\": \"Ctrl+I\"}"));  // with modifiers it is another key
+    MenuConfig config = parseMenuConfig(withHotkey("Shift+Down"));
+    refuseRepeatedHotkey(config, hotkey("Ctrl+Alt+Down"), maskKeys("{\"cabin\": \"Ctrl+Shift+Down\"}"));  // with other modifiers it is another key
     expectAllDefaults(config);
     refuseRepeatedHotkey(config, std::nullopt, maskKeys("{\"cabin\": 5, \"wheel\": 5, \"buttonBox\": 5}"));  // none has a hotkey
     expectAllDefaults(config);

@@ -161,6 +161,23 @@ protected:
         for (int i = 0; i < static_cast<int>(kMenuLines.size()) && selected() != label; ++i) session.press(MenuKey::Down);
         ASSERT_EQ(label, selected());
     }
+    // A session with this menu key and the game in front, and the index of its selected line.
+    MenuSession withKey(const std::string& key)
+    {
+        MenuSession s{hotkey(key), kStep, {kGame}, actions};
+        s.frontChanged(kGame, kPid);
+        return s;
+    }
+    static std::size_t selectedIn(const MenuSession& s)
+    {
+        const MenuView view = s.view();
+        for (std::size_t i = 0; i < view.rows.size(); ++i) {
+            if (view.rows[i].selected) return i;
+        }
+        return 99;
+    }
+    static constexpr std::size_t kFirstLine = 0;
+    static constexpr std::uint32_t kVkDown = 0x28;  // WinUser.h VK_DOWN
     void expectKeys(bool menuKey, bool navigation)
     {
         EXPECT_EQ(menuKey, session.wantedKeys().menuKey);
@@ -217,6 +234,128 @@ TEST_F(MenuSessionTest, UT39_KeysAreWantedOnlyWithAGameInFrontAndTheArrowsOnlyWh
     session.press(MenuKey::ToggleMenu);
     EXPECT_FALSE(session.isOpen());
     expectKeys(true, false);
+}
+
+// ---- A menu key that contains one of the menu's own keys ----------------------------------------
+
+TEST_F(MenuSessionTest, UT39_TheDownOfShiftDownMovesNothingUntilItIsLetGo)
+{
+    MenuSession s = withKey("Shift+Down");
+    EXPECT_EQ(0u, s.waitsForRelease()) << "nothing pressed yet";
+    s.press(MenuKey::ToggleMenu);
+    ASSERT_TRUE(s.isOpen());
+    EXPECT_EQ(kFirstLine, selectedIn(s));
+    EXPECT_TRUE(contains(s.view().keys, "Shift+Down: close")) << s.view().keys;
+    EXPECT_EQ(kVkDown, s.waitsForRelease());
+
+    // Shift is let go first: Windows sends Down by itself.
+    for (int i = 0; i < 5; ++i) s.press(MenuKey::Down);
+    EXPECT_EQ(kFirstLine, selectedIn(s));
+    EXPECT_EQ(kVkDown, s.waitsForRelease()) << "still held";
+    s.press(MenuKey::Up);
+    EXPECT_EQ(kMenuLines.size() - 1, selectedIn(s)) << "the other keys work meanwhile";
+    s.press(MenuKey::Down);
+    EXPECT_EQ(kMenuLines.size() - 1, selectedIn(s)) << "Up is not Down let go";
+
+    s.menuKeyReleased();
+    EXPECT_EQ(0u, s.waitsForRelease());
+    for (std::size_t i = 0; i < kMenuLines.size(); ++i) {
+        s.press(MenuKey::Down);
+        EXPECT_EQ(i, selectedIn(s));
+    }
+    EXPECT_EQ(0u, s.waitsForRelease()) << "Down by itself is not waited for";
+    EXPECT_TRUE(actions.done.empty());
+}
+
+TEST_F(MenuSessionTest, UT39_ShiftDownClosesTheOpenMenuWithoutMovingAndDownStaysHeldOverAReopening)
+{
+    MenuSession s = withKey("Shift+Down");
+    s.press(MenuKey::ToggleMenu);
+    s.menuKeyReleased();
+    s.press(MenuKey::Down);
+    s.press(MenuKey::Down);
+    ASSERT_EQ(kFirstLine + 2, selectedIn(s));
+    s.press(MenuKey::ToggleMenu);
+    EXPECT_FALSE(s.isOpen());
+    EXPECT_EQ(kVkDown, s.waitsForRelease());
+    s.press(MenuKey::Down);
+    EXPECT_FALSE(s.isOpen());
+
+    // Shift again with Down still held.
+    s.press(MenuKey::ToggleMenu);
+    ASSERT_TRUE(s.isOpen());
+    EXPECT_EQ(kFirstLine, selectedIn(s));
+    s.press(MenuKey::Down);
+    EXPECT_EQ(kFirstLine, selectedIn(s));
+    s.menuKeyReleased();
+    s.press(MenuKey::Down);
+    EXPECT_EQ(kFirstLine + 1, selectedIn(s));
+
+    // Each press waits anew.
+    s.press(MenuKey::ToggleMenu);
+    s.press(MenuKey::ToggleMenu);
+    EXPECT_EQ(kVkDown, s.waitsForRelease());
+    s.press(MenuKey::Down);
+    EXPECT_EQ(kFirstLine, selectedIn(s));
+    EXPECT_TRUE(actions.done.empty());
+}
+
+TEST_F(MenuSessionTest, UT39_AMenuKeyWithoutAMenusOwnKeyWaitsForNothing)
+{
+    for (const char* key : {"I", "Shift+End"}) {
+        SCOPED_TRACE(key);
+        MenuSession s = withKey(key);
+        s.press(MenuKey::ToggleMenu);
+        ASSERT_TRUE(s.isOpen());
+        EXPECT_EQ(0u, s.waitsForRelease());
+        EXPECT_TRUE(contains(s.view().keys, std::string(key) + ": close")) << s.view().keys;
+        s.press(MenuKey::Down);
+        EXPECT_EQ(kFirstLine + 1, selectedIn(s));
+        s.press(MenuKey::ToggleMenu);
+        EXPECT_FALSE(s.isOpen());
+        EXPECT_EQ(0u, s.waitsForRelease());
+    }
+}
+
+TEST_F(MenuSessionTest, UT39_CtrlUpHoldsUpOnly)
+{
+    constexpr std::uint32_t kVkUp = 0x26;  // WinUser.h VK_UP
+    MenuSession s = withKey("Ctrl+Up");
+    s.press(MenuKey::ToggleMenu);
+    ASSERT_TRUE(s.isOpen());
+    EXPECT_EQ(kVkUp, s.waitsForRelease());
+    s.press(MenuKey::Up);
+    EXPECT_EQ(kFirstLine, selectedIn(s));
+    s.press(MenuKey::Down);
+    EXPECT_EQ(kFirstLine + 1, selectedIn(s));
+    s.press(MenuKey::Up);
+    EXPECT_EQ(kFirstLine + 1, selectedIn(s));
+    s.press(MenuKey::Left);  // the wheel mask's line: off
+    EXPECT_EQ((std::vector<std::string>{"wheel off"}), actions.done);
+    s.menuKeyReleased();
+    s.press(MenuKey::Up);
+    EXPECT_EQ(kFirstLine, selectedIn(s));
+}
+
+TEST_F(MenuSessionTest, UT39_AMenuKeyPressThatIsNotTakenHoldsNothing)
+{
+    MenuSession s{hotkey("Shift+Down"), kStep, {kGame}, actions};
+    s.press(MenuKey::ToggleMenu);  // no game in front
+    EXPECT_FALSE(s.isOpen());
+    EXPECT_EQ(0u, s.waitsForRelease());
+    s.frontChanged(kGame, kPid);
+    s.layerState(noMenu(Centre::Set), kRecenterKey);  // this game can't show the menu
+    s.press(MenuKey::ToggleMenu);
+    EXPECT_FALSE(s.isOpen());
+    EXPECT_EQ(0u, s.waitsForRelease());
+
+    // Opened by itself: nobody holds the key.
+    s.layerState(layerState(Centre::Needed), kRecenterKey);
+    ASSERT_TRUE(s.isOpen());
+    EXPECT_EQ(0u, s.waitsForRelease());
+    const std::size_t recenterLine = selectedIn(s);
+    s.press(MenuKey::Down);
+    EXPECT_EQ(recenterLine + 1, selectedIn(s));
 }
 
 TEST_F(MenuSessionTest, UT39_LosingFocusKeepsTheMenuOpenWithoutItsKeysAndSaysSo)
