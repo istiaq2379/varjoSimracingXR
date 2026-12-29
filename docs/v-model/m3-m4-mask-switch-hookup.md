@@ -4,7 +4,7 @@
 
 The branch `varjo-xr4-integration-dev/bugfix-mask-switches` gives the layer `FrameHookLayer::recenterRequests()` (a count) and `FrameHookLayer::maskSwitches()` (cabin, wheel, button box). Both are lock-free. The layer only logs them until M3 and M4 are rebased onto it.
 
-**M3 (`varjo-xr4-integration-dev/m3-first-hole`)**
+**M3 (`varjo-xr4-integration-dev/m3-first-hole`), done when main was merged into it**
 
 - A new recenter count moves the test box in front of the driver, whichever mask switches are on or off. The test box belongs to no group, so don't read `maskSwitches()` for it.
 - Store the count at session start, so older requests don't move the box. Compare it at the first draw of a frame, where the live box is read, and move the anchor there: both eyes then agree.

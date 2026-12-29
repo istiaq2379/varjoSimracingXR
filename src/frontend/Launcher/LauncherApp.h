@@ -3,8 +3,8 @@
 // will use). Owner: frontend-dev.
 //
 // Sections, top to bottom: Status, Layer registration, Bench, Recenter, Masks in games,
-// Run log. The UI thread only draws and reacts to buttons and hotkeys; the system status
-// comes from StatusWorker.
+// Test mask (M3; the layer's test-mask.cfg, through TestMaskFile), Run log. The UI thread
+// only draws and reacts to buttons and hotkeys; the system status comes from StatusWorker.
 #pragma once
 
 #include "BenchProcess.h"
@@ -13,6 +13,9 @@
 #include "MaskSwitchStore.h"
 #include "RecenterHotkey.h"
 #include "StatusWorker.h"
+#include "TestMaskFile.h"
+#include "TestMaskPanelConfig.h"
+
 
 #include <array>
 #include <cstdint>
@@ -78,12 +81,14 @@ private:
     void drawBench(const StatusSnapshot& s);
     void drawRecenter();
     void drawMasks();
+    void drawTestMask();
     void drawRunLog(const StatusSnapshot& s);
-
     void startBench(const StatusSnapshot& s, LayerMode mode);
     void writeRunLog(const StatusSnapshot& s, const std::vector<std::string>& acceptedWarnings);
     void applyPaths();
     void registerMaskHotkeys(const std::filesystem::path& dataRoot);
+    void readTestMaskFile();   // (re)reads test-mask.cfg into the sliders, dropping unwritten changes
+    bool writeTestMaskFile();  // merges the sliders' values into test-mask.cfg now; false when it failed
 
     void* hwnd_;
     LauncherPaths paths_;
@@ -141,6 +146,18 @@ private:
     // Its hotkeys, from launcher.json's maskHotkeys section, in the order of kMaskGroups.
     maskswitch::HotkeysLoad maskHotkeys_;
     std::array<bool, maskswitch::kMaskGroups.size()> maskHotkeyActive_{};
+
+    // Test mask (M3): ranges and defaults from launcher.json's testMaskPanel section,
+    // the sliders' state, and test-mask.cfg.
+    testmask::PanelConfigLoad testMaskConfig_;
+    std::filesystem::path testMaskFile_;  // <dataRoot>\SimRacingXR\config\test-mask.cfg
+    testmask::PanelState testMask_;
+    testmask::WriteThrottle testMaskThrottle_;
+    bool testMaskFileExists_ = false;
+    std::string testMaskReadError_;   // non-empty: the file doesn't parse; the sliders show the defaults
+    std::vector<std::string> testMaskReadWarnings_;  // keys the launcher doesn't know, from the last read
+    std::string testMaskWriteError_;
+    std::string testMaskInfo_;
 };
 
 }  // namespace srxr::frontend

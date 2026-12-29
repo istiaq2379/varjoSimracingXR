@@ -1,4 +1,6 @@
 #include "FrameHookLayer.h"
+#include "FrameHookMasking.h"
+#include "MaskSettingsWatcher.h"
 
 #include <algorithm>
 #include <chrono>
@@ -63,6 +65,22 @@ const char* entryPointName(FrameHookLayer::EntryPoint where) noexcept
         return "xrEndFrame";
     case FrameHookLayer::EntryPoint::DestroyInstance:
         return "xrDestroyInstance";
+    case FrameHookLayer::EntryPoint::CreateSession:
+        return "xrCreateSession";
+    case FrameHookLayer::EntryPoint::DestroySession:
+        return "xrDestroySession";
+    case FrameHookLayer::EntryPoint::CreateSwapchain:
+        return "xrCreateSwapchain";
+    case FrameHookLayer::EntryPoint::DestroySwapchain:
+        return "xrDestroySwapchain";
+    case FrameHookLayer::EntryPoint::AcquireSwapchainImage:
+        return "xrAcquireSwapchainImage";
+    case FrameHookLayer::EntryPoint::ReleaseSwapchainImage:
+        return "xrReleaseSwapchainImage";
+    case FrameHookLayer::EntryPoint::LocateViews:
+        return "xrLocateViews";
+    case FrameHookLayer::EntryPoint::WaitSwapchainImage:
+        return "xrWaitSwapchainImage";
     }
     return "an entry point";
 }
@@ -147,6 +165,7 @@ FrameHookLayer::FrameHookLayer(std::string layerName, FrameHookSettings settings
     , m_settings(std::move(settings))
     , m_clock(clock != nullptr ? clock : &steadyClockNs)
     , m_timer(m_settings.timingWindowNs, m_settings.timingCapacityFrames)
+    , m_mask(std::make_unique<MaskSession>())
     , m_log(m_settings.logQueueLines)
 {
 }
@@ -154,6 +173,7 @@ FrameHookLayer::FrameHookLayer(std::string layerName, FrameHookSettings settings
 // The watcher threads write to m_log: join them before any member goes.
 FrameHookLayer::~FrameHookLayer()
 {
+    stopMaskWatcher();
     stopRecenterWatcher();
     stopMaskSwitchWatcher();
 }
@@ -263,6 +283,16 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
         }
         if (!startLog(*info)) {
             stepAside("SimRacingXR layer: can't open its log; stepping aside, every call passes straight through\n");
+            return result;
+        }
+        // The mode and the test box (MaskSettings.h), read once here. Mode off: hook nothing.
+        if (configureMasking(next, *instance) == LayerMode::Off) {
+            m_log.writeOutsideFrame("Mode off: the layer steps aside for this instance; every call passes straight through");
+            m_log.stop();
+            stepAside("SimRacingXR layer: mode off in the mask settings; stepping aside, every call passes straight through\n");
+            // stepAside clears the mask hooks and with them the mode; record that this
+            // instance runs in mode off (maskStatus). No hook reads Off: only Mask hooks anything.
+            m_mode.store(LayerMode::Off, std::memory_order_release);
             return result;
         }
         startRecenterWatcher();  // never throws: without it there is only no recenter
@@ -422,6 +452,8 @@ void FrameHookLayer::stepAside(const char* cause) noexcept
     m_nextWaitFrame.store(nullptr, std::memory_order_release);
     m_nextEndFrame.store(nullptr, std::memory_order_release);
     m_nextDestroyInstance.store(nullptr, std::memory_order_release);
+    clearMaskHooks();
+    stopMaskWatcher();
     m_instance.store(XR_NULL_HANDLE, std::memory_order_release);
     reportOutsideLog(cause);
 #if defined(_WIN32)
@@ -443,7 +475,8 @@ void FrameHookLayer::noteCaughtException(EntryPoint where) noexcept
     }
     const char* format = "Caught an exception in %s; the downstream result stands, later ones are counted in the summary line";
     try {
-        if (where == EntryPoint::WaitFrame || where == EntryPoint::EndFrame) {
+        if (where == EntryPoint::WaitFrame || where == EntryPoint::EndFrame || where == EntryPoint::AcquireSwapchainImage ||
+            where == EntryPoint::ReleaseSwapchainImage || where == EntryPoint::LocateViews || where == EntryPoint::WaitSwapchainImage) {
             // On the game's frame thread: only queue the line, never wait. OutputDebugString
             // is left out here because it can stall the frame (a debugger or DebugView holds
             // it). The frame hooks exist only while the log runs, and a dropped line still
@@ -542,6 +575,8 @@ XrResult FrameHookLayer::getInstanceProcAddr(XrInstance instance, const char* na
         *function = reinterpret_cast<PFN_xrVoidFunction>(&hookEndFrame);
     } else if (std::strcmp(name, "xrDestroyInstance") == 0 && m_nextDestroyInstance.load(std::memory_order_acquire) != nullptr) {
         *function = reinterpret_cast<PFN_xrVoidFunction>(&hookDestroyInstance);
+    } else if (const PFN_xrVoidFunction hook = maskHook(name)) {
+        *function = hook;  // mode mask only
     }
     return result;
 }
@@ -583,8 +618,46 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: this hook is only handed out when next exists
     }
 
+    // Mode mask: the game's frame info, or the layer's copy with alpha blend when this
+    // frame was masked (FrameHookMasking.cpp). Any problem: the game's own.
+    const bool masking = m_mode.load(std::memory_order_acquire) == LayerMode::Mask;
+    const XrFrameEndInfo* submit = frameEndInfo;
+    if (masking) {
+        try {
+            submit = prepareSubmit(session, frameEndInfo);
+        } catch (...) {
+            noteCaughtException(EntryPoint::EndFrame);
+            submit = frameEndInfo;
+        }
+    }
+
     const int64_t before = m_clock();
-    const XrResult result = next(session, frameEndInfo);
+    XrResult result = next(session, submit);
+    if (submit != frameEndInfo && (result == XR_ERROR_VALIDATION_FAILURE || result == XR_ERROR_ENVIRONMENT_BLEND_MODE_UNSUPPORTED ||
+                                   result == XR_ERROR_LAYER_INVALID)) {
+        // Errors the masked submission itself can cause. Send the game's own frame (a
+        // failed xrEndFrame ends no frame). Only if that succeeds was it the mask the
+        // runtime refused: masking off for the session. If the game's own frame fails
+        // too, the error is the game's: it gets that result and masking stays on.
+        // Any other error from the masked frame goes back to the game as it is.
+        const XrResult maskedResult = result;
+        result = next(session, frameEndInfo);
+        if (XR_SUCCEEDED(result)) {
+            try {
+                // Once per session at most; the only blocking take of the mask lock on this path.
+                std::lock_guard<std::mutex> lock(m_maskMutex);
+                char cause[96];
+                std::snprintf(cause, sizeof(cause), "the runtime refused the masked frame (XrResult %d)", static_cast<int>(maskedResult));
+                maskFallback(cause, true);
+                // Counted as masked in prepareSubmit; it went down unchanged instead.
+                m_mask->maskedFrames -= m_mask->maskedFrames > 0 ? 1 : 0;
+                m_mask->windowMasked -= m_mask->windowMasked > 0 ? 1 : 0;
+                ++m_mask->unmaskedFrames;
+            } catch (...) {
+                noteCaughtException(EntryPoint::EndFrame);
+            }
+        }
+    }
     const int64_t after = m_clock();
 
     if (XR_FAILED(result)) {
@@ -592,7 +665,9 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
     }
 
     try {
-        recordEndFrame(entered, before, after);
+        if (recordEndFrame(entered, before, after) && masking) {
+            writeMaskSummary();
+        }
     } catch (...) {
         // Timing is the layer's own business; the game's result stands.
         noteCaughtException(EntryPoint::EndFrame);
@@ -602,16 +677,17 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
 
 // One try_lock per call, like xrWaitFrame: the call keeps its end time and its own
 // time together, or loses both and counts one lock miss.
-void FrameHookLayer::recordEndFrame(int64_t entered, int64_t before, int64_t after)
+bool FrameHookLayer::recordEndFrame(int64_t entered, int64_t before, int64_t after)
 {
     std::unique_lock<std::mutex> lock(m_timerMutex, std::try_to_lock);
     if (!lock.owns_lock()) {
         m_timerLockMisses.fetch_add(1, std::memory_order_relaxed);
-        return;
+        return false;
     }
 
     FrameTimingSummary summary;
-    if (m_timer.addEndFrame(after - before, summary)) {
+    const bool windowClosed = m_timer.addEndFrame(after - before, summary);
+    if (windowClosed) {
         // Once a window (a second): formats into a fixed buffer and queues it with a
         // try_lock; never touches the disk here and never waits on the log.
         m_log.write(
@@ -625,6 +701,7 @@ void FrameHookLayer::recordEndFrame(int64_t entered, int64_t before, int64_t aft
     // The layer's own time in this call, the log line included. When this call closed a
     // window, it counts in the next one, with the rest of its frame.
     m_timer.addHook((before - entered) + (m_clock() - after), HookCall::EndFrame);
+    return windowClosed;
 }
 
 XrResult FrameHookLayer::destroyInstance(XrInstance instance)
@@ -649,6 +726,14 @@ void FrameHookLayer::teardown(XrInstance instance, XrResult destroyResult)
     std::lock_guard<std::mutex> lock(m_setupMutex);
     forgetChain(instance);
     if (instance != XR_NULL_HANDLE && instance == m_instance.load(std::memory_order_acquire)) {
+        // A session the game didn't destroy went with its instance: drop the mask's GPU resources.
+        try {
+            endMaskSession("its instance was destroyed");
+        } catch (...) {
+            noteCaughtException(EntryPoint::DestroyInstance);
+        }
+        clearMaskHooks();
+        stopMaskWatcher();  // before the log stops: the watcher writes to it
         m_instance.store(XR_NULL_HANDLE, std::memory_order_release);
         m_nextWaitFrame.store(nullptr, std::memory_order_release);
         m_nextEndFrame.store(nullptr, std::memory_order_release);

@@ -93,6 +93,7 @@ The schema is `schemas/launcher.schema.json` (JSON Schema 2020-12); the bundled 
 | `.layerProcess` | no | The process that opens OpenXR, when srxr starts another one: an exe file name, not empty. Shown and logged only. |
 | `.mustNotBeRunning[]` | no | Exe file names (no folder) that must not run when srxr starts the game. Compared case-insensitively. |
 | `.note` | no | Shown by `srxr list`. |
+| `testMaskPanel` | no | SimRacingXR_Launcher's Test mask (M3) panel: slider ranges and defaults. srxr allows it and ignores it; the launcher checks it (see `src/frontend/Launcher/README.md`). |
 | `recenter` | no | SimRacingXR_Launcher's recenter hotkey. srxr allows it and ignores it; the launcher checks it (see `src/frontend/Launcher/README.md`). |
 | `maskHotkeys` | no | SimRacingXR_Launcher's hotkeys for the masks in games. srxr allows it and ignores it; the launcher checks it (same README). An srxr from before this setting refuses a `launcher.json` that has it. |
 

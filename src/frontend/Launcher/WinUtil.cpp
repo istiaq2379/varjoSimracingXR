@@ -11,7 +11,6 @@
 #include <utility>
 #include <vector>
 
-
 namespace srxr::frontend::win {
 
 std::wstring widen(const std::string& utf8)
@@ -81,7 +80,6 @@ std::optional<std::string> narrowStrict(const wchar_t* utf16, std::size_t length
     return out;
 }
 
-
 std::string errorText(unsigned long code)
 {
     wchar_t* buffer = nullptr;
@@ -133,7 +131,6 @@ std::filesystem::path dataRoot()
 }
 
 std::vector<std::string> currentEnvironment(std::vector<std::string>* invalidNames)
-
 {
     std::vector<std::string> out;
     wchar_t* block = GetEnvironmentStringsW();
@@ -147,7 +144,6 @@ std::vector<std::string> currentEnvironment(std::vector<std::string>* invalidNam
         } else if (invalidNames != nullptr) {
             invalidNames->push_back(environmentName(narrow(p, length)));
         }
-
         p += length + 1;
     }
     FreeEnvironmentStringsW(block);
@@ -182,7 +178,6 @@ bool environmentBlock(const std::vector<std::string>& entries, std::wstring& blo
             return false;
         }
         block += *wide;
-
         block += L'\0';
     }
     if (block.empty()) {
@@ -190,7 +185,6 @@ bool environmentBlock(const std::vector<std::string>& entries, std::wstring& blo
     }
     block += L'\0';
     return true;
-
 }
 
 std::optional<std::int64_t> fileWriteUnixS(const std::filesystem::path& file)
@@ -328,7 +322,6 @@ void unregisterHotkey(void* hwnd, int id)
 {
     UnregisterHotKey(static_cast<HWND>(hwnd), id);
 }
-
 bool openFolder(const std::filesystem::path& folder, std::string& error)
 {
     std::error_code ec;
