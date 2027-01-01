@@ -312,6 +312,37 @@ TEST(ApplyFoundPart, UT01_ThePartGoesIntoTheFittedDevicesMask)
     EXPECT_TRUE(rig == none);
 }
 
+TEST(ApplyRimFit, UT01_SizesFromAPictureLeaveThePlaceAlone)
+{
+    cfg::RigConfig rig = shippedRig();
+    const cfg::RigConfig before = rig;
+    std::string error;
+    ASSERT_TRUE(cfg::applyWheelWidth(rig, 0.31, error)) << error;
+    cfg::MaskConfig rim = before.rigs[0].wheels[0].masks[0];
+    rim.enabled = true;
+    rim.majorRadiusM = 0.155 - rim.minorRadiusM;  // the ring's outer edge is the wheel's
+    EXPECT_NEAR(rim.majorRadiusM, rig.rigs[0].wheels[0].masks[0].majorRadiusM, 1e-5);
+    rim.majorRadiusM = rig.rigs[0].wheels[0].masks[0].majorRadiusM;
+    EXPECT_TRUE(rim == rig.rigs[0].wheels[0].masks[0]);
+
+    rig = before;
+    EXPECT_FALSE(cfg::applyWheelWidth(rig, 0.03, error)) << "thinner than its own ring";
+    EXPECT_FALSE(error.empty());
+    EXPECT_FALSE(cfg::applyWheelWidth(rig, 200.0, error));
+    EXPECT_TRUE(rig == before);
+
+    rig.rigs[0].activeButtonBox = rig.rigs[0].buttonBoxes.at(0).id;
+    const cfg::RigConfig fitted = rig;
+    ASSERT_TRUE(cfg::applyBoxSize(rig, cfg::MaskOwner::ButtonBox, 0.24, 0.13, error)) << error;
+    const cfg::MaskConfig& box = rig.rigs[0].buttonBoxes[0].masks.at(0);
+    const cfg::MaskConfig& was = fitted.rigs[0].buttonBoxes[0].masks.at(0);
+    EXPECT_TRUE(box.enabled);
+    EXPECT_EQ((std::array<double, 3>{0.24, 0.13, was.sizeM[2]}), box.sizeM);
+    EXPECT_EQ(was.positionM, box.positionM);
+    EXPECT_EQ(was.rotationDeg, box.rotationDeg);
+    EXPECT_FALSE(cfg::applyBoxSize(rig, cfg::MaskOwner::ButtonBox, 0.24, 0.0, error));
+}
+
 TEST(ApplyRimFit, UT01_AWheelWithoutARimGetsOne)
 {
     cfg::RigConfig rig = shippedRig();

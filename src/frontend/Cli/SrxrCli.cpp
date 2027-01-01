@@ -484,9 +484,9 @@ GameListResult parseGameList(std::string_view text)
         result.error = check.error();
         return result;
     };
-    // testMaskPanel, rigMaskPanel, recenter, maskHotkeys and headsetMenu belong to SimRacingXR_Launcher
+    // testMaskPanel, rigMaskPanel, recenter, maskHotkeys, headsetMenu and pictureFinder belong to SimRacingXR_Launcher
     // (TestMaskPanelConfig, RigMaskPanelConfig, RecenterHotkey, MaskHotkeys, MenuHotkey), which checks them.
-    if (!check.onlyKnownMembers(root, "", {"$schema", "version", "games", "testMaskPanel", "rigMaskPanel", "recenter", "maskHotkeys", "headsetMenu"})) {
+    if (!check.onlyKnownMembers(root, "", {"$schema", "version", "games", "testMaskPanel", "rigMaskPanel", "recenter", "maskHotkeys", "headsetMenu", "pictureFinder"})) {
         return done();
     }
     std::string schemaRef;
