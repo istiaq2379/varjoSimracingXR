@@ -21,7 +21,7 @@
 - [ ] Crash record beside each dump: versions, game, runtime, layer state, faulting module, last log lines and counters
 - [ ] Dump retention cap applied at start; small dumps by default
 - [ ] Release builds produce PDBs, and the build keeps them with the commit
-- [ ] CPU and GPU memory sampling, frame timing and missed-frame counting, as in "How it is measured" in [diagnostics.md](diagnostics.md)
+- [x] CPU and GPU memory sampling, frame timing and missed-frame counting, as in "How it is measured" in [diagnostics.md](diagnostics.md)
 - [ ] Tests: UT-16, UT-32, UT-33
 - [ ] Run IT-09 and IT-16, and record the ST-05 and ST-06 data
 

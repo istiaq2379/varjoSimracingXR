@@ -19,7 +19,8 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M8d | Start iRacing with a chosen rig and wheel | Partly built: the command, not the usual start | 10 min |
 | M9 | Your hands show wherever they are | Ready to test | 20 min |
 | M10 | Switch parts in a settings file | Ready to test | 15 min |
-| M11 to M19 | See the end of this guide | Not built yet | |
+| M11 | The cost in numbers: time, memory, missed frames | Ready to test | 60 min |
+| M12 to M19 | See the end of this guide | Not built yet | |
 
 ## Before every session
 
@@ -30,9 +31,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M10, so one install covers all the tests below.
+The newest build contains every milestone up to M11, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `frontend-dev/m10-pipeline`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `diagnostics-dev/m11-numbers`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -321,13 +322,32 @@ You need a mask that turns with the wheel (M7).
 
 **Send:** a screenshot of **Steering wheel** in steps 3 and 4.
 
-## M11 to M19: not built yet
+## M11: the numbers of a run
+
+**What:** the layer writes down every second what it costs: graphics time, processor time, memory and missed frames. Two runs, without and with masks, show what the masks add.
+
+You need masks that work (M4 or later).
+
+1. Copy `C:\SimRacingXR\rig\config\diagnostics.json` to `%LOCALAPPDATA%\SimRacingXR\config`. Open the copy in Notepad, change `"production"` to `"development"` and save.
+2. In the launcher, set **Layer mode** to `passthrough`. Start iRacing and drive 25 minutes with the car, track and settings you always use. Close iRacing.
+3. Set **Layer mode** to `mask` and do the same again.
+4. Open `SimRacingXR_Health.txt` in `%LOCALAPPDATA%\SimRacingXR\logs`. Look at the lines `hook_cpu_ms_p99`, `mask_gpu_ms_p99` and `csv_rows`, and at the last line.
+5. While you still drive, or in a short new session: change `"development"` to `"production"` in the file and save, wait ten seconds, and change it back. The picture doesn't stutter, and a second CSV starts.
+6. Another day, if you can: one session of 65 minutes with masks, and one in `passthrough`, for the memory over an hour.
+7. Delete the copy of `diagnostics.json` when you are done.
+
+**Pass when:** the last line is `result=PASS`, and `csv_rows` says `gaps=0 PASS`. Memory and missed frames say `n/a` there, because one run alone can't show what the masks add. I compare the two CSV files and send you the report.
+
+**Good to know:** everything stays on your PC. In normal use the file says `production`: a log and the summary, and no CSV.
+
+**Send:** `SimRacingXR_Health.txt` and the files `SimRacingXR_Run_....csv`, and which one was without masks.
+
+## M12 to M19: not built yet
 
 There is nothing to test here yet. Each gets its steps when it is built. This is what each test will show.
 
 | Milestone | What you will test |
 | --- | --- |
-| M11 Real numbers | Drive 30 minutes. The run log shows graphics time, memory and missed frames within the limits |
 | M12 A full race | Race with SimHub and Crew Chief running. The picture never goes black |
 | M12b Desktop in the headset | Press a button while driving: your desktop opens as a panel, and closes again |
 | M13 Le Mans Ultimate | M2, M3 and M5 again in Le Mans Ultimate |
@@ -342,4 +362,4 @@ There is nothing to test here yet. Each gets its steps when it is built. This is
 
 - The milestone, the date and the commit from `VERSION.txt`.
 - Pass or fail, and what you saw. One sentence is enough.
-- The photos and logs named in that section. The logs are in `%LOCALAPPDATA%\SimRacingXR\logs`. Copy `SimRacingXR_Layer.log` after every game, because the next start replaces it.
+- The photos and logs named in that section. The logs are in `%LOCALAPPDATA%\SimRacingXR\logs`. Copy `SimRacingXR_Layer.log` after every game. The next start renames it to `SimRacingXR_Layer.previous.log`, and the one after that replaces it.

@@ -23,6 +23,8 @@ mask_gpu_ms_p99=0.34 budget=0.50 PASS
 missed_frames=3 baseline=3 PASS
 cpu_private_growth_mb_per_h=0.4 budget=2 PASS
 gpu_dedicated_growth_mb=0 budget=0 PASS
+cpu_private_added_mb=12 budget=100 PASS
+gpu_dedicated_added_mb=9 budget=256 PASS
 csv_rows=1500 expected=1500 gaps=0 PASS
 openxr_validation_errors=n/a
 result=PASS
@@ -35,9 +37,10 @@ result=PASS
 | errors, passthrough_fallbacks, crash, clean_shutdown | Nothing broke; any fallback to pass-through has its cause in the log above; a crash names its dump and record | Logger, CrashReporter (SR-11, SR-16) |
 | hook_cpu_ms_p99, mask_gpu_ms_p99 | Time per frame within budget | FrameSampler (SR-07) |
 | missed_frames | No more missed 90 Hz frames than the baseline run with the layer off | FrameSampler (SR-07) |
-| cpu_private_growth_mb_per_h, gpu_dedicated_growth_mb | Memory stays flat after warm-up | Memory sampling (SR-08) |
+| cpu_private_growth_mb_per_h, gpu_dedicated_growth_mb | Memory stays flat after warm-up, compared with a run without masks | Memory sampling (SR-08) |
+| cpu_private_added_mb, gpu_dedicated_added_mb | What the masks add, compared with a run without masks | Memory sampling (SR-08) |
 | csv_rows | The diagnostics CSV has a row every second, or `n/a` in production mode | Sampler (IT-09) |
 | openxr_validation_errors | Errors the core validation layer reports for SimRacingXR, or `n/a` when the run didn't have it in the chain | tools/openxr (IT-15) |
 | result | PASS only when every line above passes | Logger |
 
-Until the Logger exists (step 9), the run log is the app's console output from the run, followed by the summary with every indicator the code can't measure yet written as `n/a`. `result=PASS` then means that the indicators it does show all pass and that the screenshots show the change working.
+The layer writes the summary itself as `SimRacingXR_Health.txt`. The run log for a pull request comes from `srxr_runlog`, which makes the same summary from the layer's log. Every indicator that can't be measured yet, or has no baseline run to compare with, is `n/a`. `result=PASS` then means that the indicators it does show all pass and that the screenshots show the change working.

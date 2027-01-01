@@ -6,6 +6,8 @@
 
 Diagnostics come in two tiers. Production diagnostics ship in the final product and are always on; they exist to leave crash data for later analysis. Development diagnostics are for development and rig tests; they show that each part runs as it should, and are off in the shipped defaults. The `mode` field in diagnostics.json picks the tier, so a Release build can be diagnosed on the rig without a rebuild.
 
+Built so far (M11): the log with a size cap, the run health summary, the one-second samples and the CSV. Still to come: crash dumps and records, the core counters, a timestamp per frame, and Tracy.
+
 | Tier | On when | What it gives | Cost |
 | --- | --- | --- | --- |
 | Production (SR-16) | Always, in every build | Minidump and crash record on a crash in the layer or the bench; info, warn and error log with rotation and a size cap; core counters (frames seen, errors, pass-through fallbacks); the run health summary | Nothing on the per-frame path beyond the core counters |
@@ -38,11 +40,11 @@ No memory or timing data exists yet. The layer logs its own numbers, and the tab
 
 ### How it is measured
 
-1. CPU memory: the layer samples the game process’s private bytes and working set once a second with GetProcessMemoryInfo. Added memory = the run with the layer on minus the same run with it off.
+1. CPU memory: the layer samples the game process’s private bytes and working set once a second with GetProcessMemoryInfo. Added memory = the run with masks minus the same run in the mode `passthrough`, where the layer only measures. `layer_on` is 1 and 0 for the two.
 2. GPU memory: the layer reads the process’s dedicated VRAM once a second with IDXGIAdapter3::QueryVideoMemoryInfo. It also adds up every texture and buffer it creates itself. Task Manager’s dedicated GPU memory per process is the cross-check.
-3. Time per frame: QueryPerformanceCounter around the xrEndFrame hook for CPU; D3D11 timestamp queries around the mask draw for GPU.
+3. Time per frame: QueryPerformanceCounter around the xrEndFrame hook for CPU; D3D11 timestamp queries around the mask draw for GPU. `hook_cpu_ms` and `mask_gpu_ms` are the 99th percentile of the second.
 4. Missed frames: the layer counts frames whose display time skips a 90 Hz interval.
-5. Each run uses the same car, track and graphics settings: 5 min warm-up, then 20 min of samples. The soak test (ST-06) runs 60 min.
+5. Each run uses the same car, track and graphics settings: 5 min warm-up, then 20 min of samples. The soak test (ST-06) runs 60 min. `tools/perf/report.py` turns the two CSVs into the numbers of the table above.
 
 Every run writes one row a second in this format, and each soak run’s memory over time gets charted from it:
 
