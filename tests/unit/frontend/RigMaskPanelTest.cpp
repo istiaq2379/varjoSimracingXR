@@ -620,6 +620,21 @@ TEST(RigMaskEditorEdits, UT36_SettersRoundAndOverridesComeAndGo)
     EXPECT_TRUE(editor.selectedMask()->enabled);
 }
 
+TEST(RigMaskEditorEdits, UT36_OnlyAWheelsMaskCanTurnWithTheWheel)
+{
+    RigMaskEditor editor(limits());
+    editor.load(shippedRig());
+    int wheelMasks = 0;
+    for (const MaskListEntry& entry : listMasks(editor.config())) {
+        const bool ofWheel = entry.ref.owner == cfg::MaskOwner::Wheel;
+        wheelMasks += ofWheel ? 1 : 0;
+        EXPECT_EQ(ofWheel, editor.setTurnsWithWheel(entry.ref, true)) << entry.id;
+        EXPECT_EQ(ofWheel, findMask(editor.config(), entry.ref)->turnsWithWheel) << entry.id;
+        EXPECT_FALSE(editor.setTurnsWithWheel(entry.ref, ofWheel)) << "no change";
+    }
+    EXPECT_GT(wheelMasks, 0);
+}
+
 TEST(RigMaskEditorEdits, UT36_SelectedMaskSettersAreFalseWithoutASelection)
 {
     cfg::RigConfig c = shippedRig();
