@@ -12,7 +12,7 @@ What the installer contains that others wrote, and under which licence. Checked 
 
 No trained model is in the installer. One trained with `tools/part-detector` starts from RF-DETR Nano by Roboflow (Apache 2.0); add RF-DETR to this list when a model is shipped.
 
-Used only to test, and not in the installer: GoogleTest 1.15.2 (BSD 3-Clause). Part of Windows, and not in the installer: Direct3D, DirectInput and DbgHelp.
+Used only to test, and not in the installer: GoogleTest 1.15.2 (BSD 3-Clause), and [Tracy](https://github.com/wolfpld/tracy) 0.15.1 (BSD 3-Clause) in the separate profiling layer. Part of Windows, and not in the installer: Direct3D, DirectInput and DbgHelp.
 
 SimRacingXR has no licence of its own yet.
 

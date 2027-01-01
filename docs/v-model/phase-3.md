@@ -13,7 +13,7 @@
 **Step 9: Diagnostics and performance**
 
 - [ ] The `mode` field in diagnostics.json and its schema, shipped set to `production`
-- [ ] Logger, one-second CSV Sampler and optional Tracy CPU and GPU zones in profiling builds
+- [x] Logger, one-second CSV Sampler, and optional Tracy zones for processor time in profiling builds. Graphics time comes from our own timer as a plot, since Tracy's D3D11 zones would put more queries into the game's context. Tracy on the rig is IT-09
 - [x] Counters: core counters always on; all counters and per-frame and per-event timestamps in development mode (M20; not run on the rig)
 - [ ] Run health summary at session end, in the format in [proof.md](proof.md)
 - [x] CrashReporter: writer thread, buffers and dump path set up at load; chained unhandled-exception filter; one dump per process

@@ -6,7 +6,7 @@
 
 Diagnostics come in two tiers. Production diagnostics ship in the final product and are always on; they exist to leave crash data for later analysis. Development diagnostics are for development and rig tests; they show that each part runs as it should, and are off in the shipped defaults. The `mode` field in diagnostics.json picks the tier, so a Release build can be diagnosed on the rig without a rebuild.
 
-Built so far: the log with a size cap, the run health summary, the one-second samples and the CSV (M11), crash dumps and records (M19), and the counters and a time for each frame (M20). Still to come: Tracy.
+Built so far: the log with a size cap, the run health summary, the one-second samples and the CSV (M11), crash dumps and records (M19), the counters and a time for each frame (M20), and Tracy in a profiling build (M20).
 
 | Tier | On when | What it gives | Cost |
 | --- | --- | --- | --- |

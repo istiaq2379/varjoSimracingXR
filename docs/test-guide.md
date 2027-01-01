@@ -1,6 +1,6 @@
 # SimRacingXR test guide
 
-What to test at home and how, one section for every milestone from M0 to M19. Written on 1 January 2027 and extended as milestones are added. No headset or iRacing result is recorded yet for any milestone, so start at M1 and go down in order.
+What to test at home and how, one section for every milestone from M0 to M20. Written on 1 January 2027 and extended as milestones are added. No headset or iRacing result is recorded yet for any milestone, so start at M1 and go down in order.
 
 | Milestone | What it adds | State | Time |
 | --- | --- | --- | --- |
@@ -30,6 +30,7 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M17b | Your body shows along its real outline | Planned, on hold | Nothing to test yet |
 | M18 | Every setting on the desktop and in the headset | Ready to test | 40 min |
 | M19 | Crash reports, and the tests that close the project | Ready to test | Several evenings |
+| M20 | Counters, and where the time goes | Ready to test | 10 min, and 20 min if something feels slow |
 
 ## Before every session
 
@@ -42,7 +43,7 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 The newest build contains every milestone up to M19, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `diagnostics-dev/m19-release`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `diagnostics-dev/m20-profiler`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -534,7 +535,7 @@ Not every file counts at once. The launcher and the menu say for each file when 
 
 **What:** crash reports, and then the tests that close the project: the sizes and angles measured, a full race in every game, and your own verdict.
 
-Not built: the counters and the Tracy profiler that the plan also asks for. Everything else of the plan can be tested with this build.
+The counters and a separate profiling layer (M20, below) are built too.
 
 **Part 1: crash reports (30 min, not in an online race)**
 
@@ -579,6 +580,28 @@ The files are in `%LOCALAPPDATA%\SimRacingXR\logs`. They stay on your PC.
 **Pass when:** every line passes, and every section above has a pass.
 
 **Send:** the crash `.txt` files, the CSVs, one clip from each game, and your verdict. Send a `.dmp` file only if you are asked for it: it is a copy of part of the game's memory.
+
+## M20: counters, and where the time goes
+
+**What:** in development mode, a count of every call and a time for every frame are written down. A separate layer also shows live, in the Tracy program, where the layer's time goes. Part 2 is only needed when something feels slow.
+
+**Part 1: counters (10 min)**
+
+1. In **All settings**, open **Diagnostics** and set `mode` to `development`. Drive five minutes in iRacing and close it.
+2. In `%LOCALAPPDATA%\SimRacingXR\logs` there is a new `SimRacingXR_Times_<time>.csv`. In `SimRacingXR_Health.txt`, the line with `mode=development` has a `frames_seen` above 20,000.
+3. Set `mode` back to `production`, drive a minute and close the game. No new `Times` or diagnostics CSV appears.
+
+**Part 2: the profiling layer (20 min, offline only)**
+
+1. From the same GitHub run, download `simracingxr-profiling`. As in M19 step 2, copy the folder `C:\SimRacingXR\rig`, this time to `C:\SimRacingXR\profiling`, and replace the files in its `layer` folder. Register it from that folder's launcher.
+2. Download the Tracy program 0.15.1 for Windows from its [releases page](https://github.com/wolfpld/tracy/releases/tag/v0.15.1). The version must match.
+3. In **All settings**, set `mode` to `development` and `tracy` to true. Start iRacing and drive alone.
+4. In Tracy, connect to `127.0.0.1`. Frames appear with `xrEndFrame`, `next layer or runtime` and `draw the masks` in them.
+5. Set `tracy` to false and `mode` to `production`, and register the normal layer again. Never race online with the profiling layer.
+
+**Pass when:** the counts and the file are there in development mode only, and Tracy shows the frames.
+
+**Send:** `SimRacingXR_Health.txt`, and a screenshot of Tracy.
 
 ## What to send after each test
 

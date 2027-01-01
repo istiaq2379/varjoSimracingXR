@@ -31,7 +31,7 @@ Twenty-five modules, grouped by subsystem; the integration layer's modules are s
 | Varjo integration | BenchHost | The bench app’s own OpenXR session | Same subsystems and config as the layer | UT-23, IT-01 |
 | Diagnostics | Logger | Text log, and the run health summary at session end | spdlog, async, rotating files with a size cap; info and up in production, down to trace in development; the last lines kept in a fixed ring for the crash record; summary computed from the run's samples | UT-16 |
 | Diagnostics | Sampler | Memory and frame-time samples, CSV writer | Sampling costs under 0.05 ms | UT-16 |
-| Diagnostics | Profiler | CPU and GPU timing zones | Tracy zones, built only into profiling builds and off unless diagnostics.json turns them on | IT-09, IT-16 |
+| Diagnostics | Profiler | CPU and GPU timing zones | Tracy zones for processor time and the masks' graphics time as a plot, built only into the profiling layer and off unless diagnostics.json turns them on (`tracy` in development mode); this PC only | IT-09, IT-16 |
 | Diagnostics | Counters | Counters and timestamps that show each part runs: frames seen, calls per hooked function, masks drawn, pass-through fallbacks, errors | Fixed table of atomic counters with relaxed increments; QPC timestamps in a fixed ring; core counters always on, the rest behind one mode check; no allocation after load | UT-32 |
 | Diagnostics | CrashReporter | Minidump and crash record on a crash in the layer or the bench, and the dump retention cap | DbgHelp MiniDumpWriteDump from a writer thread set up at load; chained unhandled-exception filter and a guard around each layer entry point; one dump per process; local only | UT-33 |
 | Configuration | ConfigLoader | Loads and checks every JSON file | A file that breaks its schema is refused with the field named; last good config kept | UT-02, UT-18 |
@@ -59,7 +59,7 @@ Most of the hard parts already exist as proven algorithms or permissive open-sou
 | Configuration | Schema checks | json-schema-validator (pboettch) | MIT |
 | Configuration | C++ structs from schemas | quicktype | Apache 2.0 |
 | Diagnostics | Logs | spdlog | MIT |
-| Diagnostics | CPU and D3D11 GPU zones, memory (profiling builds only) | [Tracy](https://github.com/wolfpld/tracy) | BSD-3 |
+| Diagnostics | CPU zones, and plots of measured values (profiling builds only) | [Tracy](https://github.com/wolfpld/tracy) | BSD-3 |
 | Diagnostics | Crash dumps | MiniDumpWriteDump from DbgHelp, part of Windows; no new dependency | Windows SDK |
 | Tests | Unit tests | GoogleTest | BSD-3 |
 
