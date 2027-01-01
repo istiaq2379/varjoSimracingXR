@@ -59,6 +59,7 @@ cfg::RigConfig bigConfig()
     cfg::RigConfig c;
     std::string error;
     EXPECT_TRUE(cfg::rigFromJson(p.value, c, error)) << error;
+    c.rigs[0].masks.resize(1);  // only the test box
     cfg::RigProfile other = c.rigs[0];
     other.id = "rig_b";
     cfg::RigProfile& rig = c.rigs[0];

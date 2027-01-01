@@ -298,7 +298,11 @@ TEST(RigConfigRoundTrip, UT01_ShippedRigJsonSurvivesLoadSaveLoad)
     ASSERT_EQ(1u, loaded.rigs.size());
     const cfg::RigProfile& r = loaded.rigs[0];
     EXPECT_EQ("rig_a", loaded.activeRig);
-    ASSERT_EQ(1u, r.masks.size());
+    ASSERT_EQ(3u, r.masks.size());
+    EXPECT_EQ("legs", r.masks[1].id);
+    EXPECT_FALSE(r.masks[1].enabled);
+    EXPECT_EQ("pedals", r.masks[2].id);
+    EXPECT_FALSE(r.masks[2].enabled);
     EXPECT_EQ("test_box", r.masks[0].id);
     EXPECT_TRUE(r.masks[0].enabled);
     EXPECT_EQ(cfg::MaskShape::Box, r.masks[0].shape);

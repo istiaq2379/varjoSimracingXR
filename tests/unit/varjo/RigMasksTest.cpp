@@ -730,6 +730,56 @@ TEST_F(RigWatch, UT35_AllMasksOffPublishesAnEmptyMesh)
     EXPECT_EQ(0u, publishedVertices());
 }
 
+// A button's mask shows only the real world while the button is held (M17; UR-08, SR-01, IF-05).
+TEST_F(RigWatch, UT35_AHeldButtonLightsItsMaskOnly)
+{
+    srxr::LayerMask plain = boxMask("plain", {0, 0, 0}, {0.1f, 0.1f, 0.1f}, 0, 0, 0, 0.25f);
+    srxr::LayerMask dial = boxMask("dial", {1, 0, 0}, {0.1f, 0.1f, 0.1f}, 0, 0, 0, 0.25f);
+    srxr::LayerMask knob = boxMask("knob", {2, 0, 0}, {0.1f, 0.1f, 0.1f}, 0, 0, 0, 0.25f);
+    dial.group = knob.group = srxr::MaskGroup::ButtonBox;
+    dial.buttonKey = 7;
+    knob.buttonKey = 8;
+    srxr::wheel::PressedButtons held{};
+    uint32_t switches = 0;
+    m_watcher->setMaskSwitches([&] { return switches; }, {plain, dial, knob}, 0u, {}, {});
+    m_watcher->setButtons([&] { return held; });
+    const auto alphas = [&] {
+        std::vector<float> out;
+        m_store.read([&](const srxr::MaskMeshView& v) {
+            for (uint32_t i = 0; i < v.vertexCount; i += 8) out.push_back(v.alphas[i]);
+        });
+        return out;
+    };
+    poll();
+    EXPECT_EQ(0u, m_store.generation()) << "nothing is held";
+    held[0] = 99;  // another mask's, of another rig
+    poll();
+    EXPECT_EQ(0u, m_store.generation());
+    held[1] = 7;
+    EXPECT_EQ(1u, poll().size()) << "the first is logged";
+    EXPECT_EQ((std::vector<float>{0.75f, 0.0f, 0.75f}), alphas());
+    poll();
+    EXPECT_EQ(1u, m_store.generation()) << "still held: no new mesh";
+    held = {8, 7};
+    EXPECT_TRUE(poll().empty());
+    EXPECT_EQ((std::vector<float>{0.75f, 0.0f, 0.0f}), alphas());
+    held = {7, 8};
+    poll();
+    EXPECT_EQ(2u, m_store.generation()) << "the same two in another order";
+    held = {};
+    poll();
+    EXPECT_EQ((std::vector<float>{0.75f, 0.75f, 0.75f}), alphas());
+    EXPECT_EQ(3u, m_watcher->lightChanges());
+    EXPECT_EQ(0u, m_watcher->switchChanges());
+
+    m_file->write(rigText(), 200);  // a new rig.json without buttons
+    poll();
+    const uint64_t generation = m_store.generation();
+    held = {7};
+    poll();
+    EXPECT_EQ(generation, m_store.generation());
+}
+
 TEST_F(RigWatch, UT35_ThreadPollsAndStopsTwice)
 {
     std::atomic<int> sunk{0};

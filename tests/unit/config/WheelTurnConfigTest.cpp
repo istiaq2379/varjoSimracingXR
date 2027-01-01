@@ -95,7 +95,7 @@ TEST(TurnsWithWheel, UT18_RefusedOnMasksThatAreNotAWheels)
     cfg::RigConfig rig = shippedRig();
     rig.rigs[0].masks.push_back(spoke());
     EXPECT_NE(std::string::npos,
-        check(cfg::registerRigFile, "rig.json", cfg::rigToJson(rig)).error.find("/rigs/0/masks/1/turns_with_wheel"));
+        check(cfg::registerRigFile, "rig.json", cfg::rigToJson(rig)).error.find("/rigs/0/masks/3/turns_with_wheel"));
     rig = shippedRig();
     rig.rigs[0].buttonBoxes[0].masks.push_back(spoke());
     EXPECT_NE(std::string::npos,

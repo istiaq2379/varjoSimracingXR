@@ -64,7 +64,7 @@ TEST_F(RigProfilesTest, UT43_ANewRigIsTheBuiltInOneAndActive)
     expectDone(addRig(rig, "Motion rig", std::nullopt), "motion_rig");
     EXPECT_EQ("motion_rig", rig.activeRig);
     EXPECT_EQ("Motion rig", active().name);
-    EXPECT_EQ(1u, active().masks.size());
+    EXPECT_EQ(3u, active().masks.size());
     expectDone(useRig(rig, "rig_a"), "rig_a");
     EXPECT_TRUE(active().masks.empty());
 }
@@ -116,7 +116,7 @@ TEST_F(RigProfilesTest, UT43_OwnMasksOfEveryShape)
     expectDone(renameMask(rig, MaskOwner::Rig, "drink_holder", "Phone"), "drink_holder");
     EXPECT_EQ("Phone", active().masks.back().name);
     expectDone(removeMask(rig, MaskOwner::Rig, "drink_holder"), "");
-    EXPECT_EQ(1u, active().masks.size());
+    EXPECT_EQ(3u, active().masks.size());
 }
 
 TEST_F(RigProfilesTest, UT43_AMaskIsSwitchedByItsId)
@@ -222,3 +222,20 @@ TEST_F(RigProfilesTest, UT43_TheEditorTakesAProfileChangeAsOneEdit)
 }
 
 }  // namespace
+
+// The footwell (M17, UR-11): two masks, added once and switched on.
+TEST_F(RigProfilesTest, UT43_TheFootwellComesOnInAnyRig)
+{
+    rig.rigs[0].masks.resize(1);  // a rig.json from before M17
+    const std::size_t drawn = cfg::activeMasks(rig).masks.size();
+    expectDone(addFootwell(rig), "legs");
+    ASSERT_EQ(3u, active().masks.size());
+    EXPECT_EQ("pedals", active().masks[2].id);
+    EXPECT_EQ(drawn + 2, cfg::activeMasks(rig).masks.size());
+    rig.rigs[0].masks[1].enabled = false;
+    rig.rigs[0].masks[1].positionM[1] = -0.5;
+    expectDone(addFootwell(rig), "legs");
+    EXPECT_EQ(3u, active().masks.size()) << "not added twice";
+    EXPECT_TRUE(active().masks[1].enabled);
+    EXPECT_EQ(-0.5, active().masks[1].positionM[1]) << "where the person put it";
+}

@@ -289,6 +289,51 @@ TEST_F(ButtonMappingTest, UT37_TheThreadHandsPressesOver)
     EXPECT_TRUE(until([&] { return broken.status().error == "no DirectInput"; }));
 }
 
+// The buttons that light masks (M17; UR-08, SR-01, IF-05).
+TEST_F(ButtonMappingTest, UT37_AHeldButtonLightsItsMask)
+{
+    ListenSettings lights = settings({button(InputAction::Cabin, "Wheel", 3)});
+    lights.lights = {{"Box", 4}, {"Box", 5}, {"Wheel", 3}};
+    listener.use(lights);
+    EXPECT_EQ("", look());
+    EXPECT_EQ((std::vector<std::string>{"Wheel", "Box"}), inputs.opened) << "opened for a light too";
+    const auto key = [](const char* device, int number) { return srxr::wheel::buttonKey(device, number); };
+    using Pressed = srxr::wheel::PressedButtons;
+    EXPECT_EQ(Pressed{}, listener.lit());
+    inputs.states["Box"].buttons.set(4);
+    inputs.states["Wheel"].buttons.set(2);
+    EXPECT_EQ("cabin", look()) << "the same button may do something as well";
+    EXPECT_EQ((Pressed{key("Box", 5), key("Wheel", 3)}), listener.lit());
+    inputs.states["Box"].buttons.reset();
+    look();
+    EXPECT_EQ((Pressed{key("Box", 5), key("Wheel", 3)}), listener.lit()) << "a tap is long enough to see";
+    now += ButtonListener::kShortestLightNs;
+    look();
+    EXPECT_EQ(Pressed{key("Wheel", 3)}, listener.lit());
+    inputs.states["Wheel"].answers = false;  // unplugged while held
+    look();
+    EXPECT_EQ(Pressed{}, listener.lit());
+    lights.lights.clear();
+    listener.use(lights);
+    look();
+    EXPECT_EQ(Pressed{}, listener.lit());
+}
+
+TEST_F(ButtonMappingTest, UT37_LightButtonsAreThoseOfTheMasksInUse)
+{
+    cfg::RigConfig rig;
+    std::string error;
+    ASSERT_TRUE(cfg::rigFromJson(cfg::json::parse(cfg::embeddedDefault("rig.json")).value, rig, error)) << error;
+    EXPECT_TRUE(lightButtons(rig).empty());
+    cfg::MaskConfig& box = rig.rigs[0].buttonBoxes[0].masks[0];
+    box.button = cfg::MaskButton{"Box", 4};
+    EXPECT_TRUE(lightButtons(rig).empty()) << "the mask is off";
+    box.enabled = true;
+    rig.rigs[0].activeButtonBox = rig.rigs[0].buttonBoxes[0].id;
+    rig.rigs[0].masks[0].button = box.button;
+    EXPECT_EQ(std::vector<cfg::MaskButton>{*box.button}, lightButtons(rig)) << "once";
+}
+
 TEST_F(ButtonMappingTest, UT37_InputJsonKeepsTheActions)
 {
     cfg::InputConfig config;

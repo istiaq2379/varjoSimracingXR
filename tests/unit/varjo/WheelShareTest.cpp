@@ -150,6 +150,31 @@ TEST(WheelShare, UT15_LooksForTheLauncherOnlyNowAndThen)
     EXPECT_EQ(2, game.opens) << "found once, then kept";
 }
 
+// The buttons that light masks (M17, IF-05), from a second writer on the block.
+TEST(WheelShare, UT15_HeldButtonsArriveAndAreForgotten)
+{
+    Memory memory;
+    FakeOs launcher(memory), buttonThread(memory), game(memory);
+    WheelShareWriter wheel(launcher), writer(buttonThread);
+    WheelShareReader reader(game, 0);
+    PanelError error;
+    const uint64_t one = buttonKey("Box", 1);
+    EXPECT_NE(one, buttonKey("Box", 2));
+    EXPECT_NE(one, buttonKey("Box #2", 1));
+    EXPECT_FALSE(writer.publishButtons({one}, 0)) << "not started";
+    ASSERT_TRUE(wheel.start(error));
+    ASSERT_TRUE(wheel.publish(0.5f, 5 * kSecond));
+    ASSERT_TRUE(writer.start(error));
+    EXPECT_EQ(PressedButtons{}, reader.buttons(5 * kSecond)) << "an older launcher never says";
+
+    ASSERT_TRUE(writer.publishButtons({one}, 5 * kSecond));
+    EXPECT_EQ(PressedButtons{one}, reader.buttons(5 * kSecond));
+    EXPECT_EQ(0.5f, reader.read(5 * kSecond)->angleRad) << "the other writer's angle stays";
+    EXPECT_EQ(PressedButtons{}, reader.buttons(5 * kSecond + 2 * kCarMaxAgeNs)) << "the launcher hangs or is gone";
+    ASSERT_TRUE(writer.publishButtons({}, 6 * kSecond));
+    EXPECT_EQ(PressedButtons{}, reader.buttons(6 * kSecond));
+}
+
 // The car beside the angle (M12, SR-05): what widens the hand masks.
 TEST(WheelShare, UT15_TheCarsStateArrivesAndGrowsOld)
 {

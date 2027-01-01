@@ -387,9 +387,9 @@ TEST_F(ConfigLoaderRig, UT18_BadEnumAndNewerVersionAreRefused)
 TEST_F(ConfigLoaderRig, UT18_CrossFieldChecksNameTheFieldTheSameWay)
 {
     // A duplicate mask id in the rig's list: the second one is named.
-    const std::string t1 = replaceOnce(m_shipped, "          \"margin_m\": 0.0\n        }\n      ],",
+    const std::string t1 = replaceOnce(m_shipped, "          \"margin_m\": 0.0\n        },\n        {\n          \"id\": \"legs\"",
         "          \"margin_m\": 0.0\n        },\n        { \"id\": \"test_box\", \"enabled\": false, \"shape\": \"box\", \"position_m\": [0, 0, 0], "
-        "\"rotation_deg\": [0, 0, 0], \"size_m\": [0.1, 0.1, 0.1], \"margin_m\": 0 }\n      ],");
+        "\"rotation_deg\": [0, 0, 0], \"size_m\": [0.1, 0.1, 0.1], \"margin_m\": 0 },\n        {\n          \"id\": \"legs\"");
     expectRefused(t1, "/rigs/0/masks/1/id", positionOf(t1, "\"test_box\"", 1), "duplicate mask id");
 
     // A duplicate wheel id.

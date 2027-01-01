@@ -672,7 +672,7 @@ TEST(RigMaskChecks, UT36_SerialiseRigRefusesWhatTheLayerRefuses)
     dup.rigs[0].masks.push_back(dup.rigs[0].masks[0]);
     const Serialised refused = serialiseRig(dup, checker);
     EXPECT_FALSE(refused.ok);
-    EXPECT_TRUE(contains(refused.error, "/rigs/0/masks/1/id")) << refused.error;
+    EXPECT_TRUE(contains(refused.error, "/rigs/0/masks/3/id")) << refused.error;
     std::string error;
     EXPECT_FALSE(checker.check("{", error));
     cfg::RigConfig parsed;
