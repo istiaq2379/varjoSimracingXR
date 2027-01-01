@@ -189,6 +189,8 @@ public:
     cli::LaunchPlan startedPlan;
     std::map<std::string, std::vector<std::string>> written;
     std::vector<std::string> registrationQueries;
+    std::vector<std::pair<std::string, bool>> registered;
+    std::string registerError;
     std::vector<srxr::frontend::LayerVariables> globalQueries;
     std::string outText;
     std::string errText;
@@ -224,6 +226,12 @@ public:
     {
         registrationQueries.push_back(norm(manifest));
         return reg;
+    }
+    bool setRegistered(const fs::path& manifest, bool on, std::string& error) override
+    {
+        registered.emplace_back(norm(manifest), on);
+        error = registerError;
+        return registerError.empty();
     }
     std::vector<std::string> globalEnvironmentWarnings(const srxr::frontend::LayerVariables& v) override
     {
@@ -600,7 +608,7 @@ TEST(SrxrGameList, UT34_ShippedLauncherJsonParses)
     ASSERT_TRUE(r.ok) << r.error;
     EXPECT_TRUE(r.error.empty());
     EXPECT_EQ(r.list.version, 1);
-    ASSERT_EQ(r.list.games.size(), 5u);
+    ASSERT_EQ(r.list.games.size(), 6u);
     EXPECT_EQ(r.list.games[1].id, "lmu");  // M13
     EXPECT_EQ(r.list.games[1].layerProcess, "Le Mans Ultimate.exe") << "as in games.json";
     EXPECT_EQ(r.list.games[1].arguments, (std::vector<std::string>{"+XR"}));
@@ -1686,4 +1694,37 @@ TEST(SrxrRun, UT34_ConfigOptionReplacesTheLookup)
 
     FakePlatform m;
     EXPECT_EQ(run(m, {"list", "--config", "missing.json"}), cli::kExitRefused);
+}
+
+// srxr register and unregister (M16, SR-12): what the installer and its uninstaller run.
+TEST(SrxrRegister, UT34_RegistersAndUnregistersTheLayerBesideIt)
+{
+    FakePlatform p;
+    p.files.erase(norm(bundledList()));  // no game list is needed
+    EXPECT_EQ(cli::kExitOk, cli::runCli({"register"}, p, {}));
+    EXPECT_EQ(cli::kExitOk, cli::runCli({"unregister"}, p, {}));
+    const std::vector<std::pair<std::string, bool>> expected = {{norm(defaultManifest()), true}, {norm(defaultManifest()), false}};
+    EXPECT_EQ(expected, p.registered);
+    EXPECT_EQ("", p.errText);
+
+    EXPECT_EQ(cli::kExitOk, cli::runCli({"register", "--manifest", "other.json"}, p, {}));
+    EXPECT_EQ(norm(workDir() / "other.json"), p.registered.back().first);
+}
+
+TEST(SrxrRegister, UT34_SaysWhyItFailed)
+{
+    FakePlatform p;
+    p.registerError = "access denied";
+    EXPECT_EQ(cli::kExitRefused, cli::runCli({"register"}, p, {}));
+    EXPECT_NE(std::string::npos, p.errText.find("access denied"));
+    EXPECT_EQ("", p.outText);
+}
+
+TEST(SrxrRegister, UT34_TakesOnlyTheManifest)
+{
+    FakePlatform p;
+    for (const char* option : {"--force", "--config=x", "--dry-run", "--", "iracing"}) {
+        EXPECT_EQ(cli::kExitUsage, cli::runCli({"register", option}, p, {})) << option;
+    }
+    EXPECT_TRUE(p.registered.empty());
 }

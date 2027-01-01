@@ -523,7 +523,7 @@ TEST(MenuKeysToRegister, UT39_OnlyWhileIRacingIsInFrontAndTheRestOnlyWhileOpen)
     const cli::GameListResult shipped = cli::parseGameList(shippedConfig());
     ASSERT_TRUE(shipped.ok) << shipped.error;
     const std::vector<std::string> games = gameProcesses(shipped.list);
-    EXPECT_EQ((std::vector<std::string>{kIRacing, "Le Mans Ultimate.exe", "AssettoCorsaEVO.exe", "WRC.exe", "RRRE64.exe"}), games) << "the sim, not the UI that srxr starts";
+    EXPECT_EQ((std::vector<std::string>{kIRacing, "Le Mans Ultimate.exe", "AssettoCorsaEVO.exe", "WRC.exe", "RRRE64.exe", "acs.exe"}), games) << "the sim, not the UI that srxr starts";
 
     expectKeys(kIRacing, games, true);
     for (const char* other : {"", "iRacingUI.exe", "explorer.exe", "SimRacingXR_Launcher.exe"}) expectKeys(other, games, false);

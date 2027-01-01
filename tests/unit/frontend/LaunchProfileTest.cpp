@@ -150,6 +150,7 @@ struct Platform final : CliPlatform {
         return {};
     }
     std::optional<srxr::openxr::RegistrationStatus> registration(const fs::path&) override { return std::nullopt; }
+    bool setRegistered(const fs::path&, bool, std::string&) override { return true; }
     std::vector<std::string> globalEnvironmentWarnings(const srxr::frontend::LayerVariables&) override { return {}; }
     std::string utcNow() override { return "2027-01-01T00:00:00Z"; }
     bool start(const LaunchPlan&, std::uint32_t& id, std::string&) override
