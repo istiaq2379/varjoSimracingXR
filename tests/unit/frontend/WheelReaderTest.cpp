@@ -208,6 +208,7 @@ TEST(WheelThreadRun, UT42_ReadsUntilItEnds)
 {
     static wheel::WheelShareBlock block;
     block.sample = 0;
+    block.car = 0;
     {
         WheelThread thread(settings(), [](std::string&) {
             WheelThread::Parts parts;
@@ -215,6 +216,7 @@ TEST(WheelThreadRun, UT42_ReadsUntilItEnds)
             device->raw = 65535;
             parts.device = std::move(device);
             parts.share = std::make_unique<FakeShare>(block);
+            parts.car = [] { return std::optional<wheel::CarState>({12.5f, true}); };
             return parts;
         });
         const auto until = [&](double degrees) {
@@ -226,6 +228,7 @@ TEST(WheelThreadRun, UT42_ReadsUntilItEnds)
         until(180.0);
     }
     EXPECT_NE(0u, block.sample.load());
+    EXPECT_EQ(1250u | wheel::kCarInPits, static_cast<std::uint32_t>(block.car.load()));
 
     WheelThread none(settings(), [](std::string& error) {
         error = "no DirectInput";
@@ -428,4 +431,29 @@ TEST(WheelReaderStep, UT19_ASourceThatKnowsTheAngleNeedsNoDeviceOrRange)
     reader.use(settings);
     reader.step(2);
     EXPECT_NEAR(-1.5 * 180.0 / 3.14159265358979, reader.status().angleDeg, 1e-3);
+}
+
+// M12: whether the car stands still or is in the pits.
+TEST(IracingCar, UT42_SpeedAndPitRoad)
+{
+    EXPECT_FALSE(readIracingCar(nullptr, 0).has_value());
+    Telemetry t;
+    EXPECT_FALSE(readIracingCar(t.bytes.data(), t.bytes.size()).has_value()) << "no speed in it";
+    t.variable(0, "Speed", 4, 8);
+    t.angle(1, 41.5f);
+    std::optional<wheel::CarState> car = readIracingCar(t.bytes.data(), t.bytes.size());
+    ASSERT_TRUE(car.has_value());
+    EXPECT_EQ(41.5f, car->speedMps);
+    EXPECT_FALSE(car->inPits) << "iRacing doesn't say";
+    t.variable(1, "OnPitRoad", 1, 13);
+    t.bytes[600 + 64 + 13] = 1;
+    t.angle(1, -3.0f);
+    car = readIracingCar(t.bytes.data(), t.bytes.size());
+    ASSERT_TRUE(car.has_value());
+    EXPECT_EQ(3.0f, car->speedMps) << "rolling backwards is moving too";
+    EXPECT_TRUE(car->inPits);
+    t.put(204 + 144, 64);  // just outside its buffer
+    car = readIracingCar(t.bytes.data(), t.bytes.size());
+    ASSERT_TRUE(car.has_value());
+    EXPECT_FALSE(car->inPits);
 }

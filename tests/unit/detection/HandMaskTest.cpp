@@ -230,4 +230,35 @@ TEST(PoseFilterTest, UT21_FirstSampleResetAndARepeatedTime)
     filter.reset();
     EXPECT_EQ(7.0f, filter.filter({}, {7, 0, 0}, 11).x);
 }
+
+// M12: more margin while the car is still, there and back in widenS, and no step in between.
+TEST(HandMaskTest, UT13_TheHandsWidenWhileTheCarIsStill)
+{
+    HandMask mask;
+    HandMaskSettings s = settings();
+    s.stillMarginM = 0.04f;
+    s.widenS = 0.3f;
+    const std::array<HandJoints, 2> hands{hand({-0.2f, 1.0f, -0.4f}), hand({0.2f, 1.0f, -0.4f})};
+    int64_t now = 1;
+    const auto halfLength = [&](bool still) {
+        now += kFrameNs;
+        EXPECT_TRUE(mask.update(s, hands, now, kRig, still));
+        return length(mask.positions()[HandMask::kCapsuleVertices - 1] - mask.positions()[0]) * 0.5f;
+    };
+    const float driving = halfLength(false);
+    EXPECT_FALSE(mask.widened());
+    float last = driving;
+    for (int i = 0; i < 27; ++i) {
+        const float next = halfLength(true);
+        EXPECT_GE(next, last - 1e-5f);
+        EXPECT_LE(next - last, 0.04f / 26.0f);
+        last = next;
+    }
+    EXPECT_NEAR(driving + 0.04f, halfLength(true), 1e-4f);
+    EXPECT_TRUE(mask.widened());
+    for (int i = 0; i < 28; ++i) halfLength(false);
+    EXPECT_NEAR(driving, halfLength(false), 1e-4f);
+    EXPECT_FALSE(mask.widened());
+}
+
 }  // namespace

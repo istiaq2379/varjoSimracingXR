@@ -5,6 +5,9 @@
 #include "FrameHookTestGame.hpp"
 
 #include "HandMask.h"
+#include "WheelShare.h"
+
+#include <random>
 
 namespace
 {
@@ -187,4 +190,87 @@ TEST_F(FrameHookHands, UT19_ABadPipelineIsNamedInTheLogAndTheBuiltInOneRuns)
     std::string lines;
     for (const std::string& line : reader.loadFromSource().logLines) lines += line + "\n";
     EXPECT_NE(std::string::npos, lines.find("/mask_sources/1")) << lines;
+}
+
+// M12: the launcher says the car is in the pits, and the hands get more room.
+TEST_F(FrameHookHands, UT13_TheHandsWidenInThePits)
+{
+    static srxr::wheel::WheelShareBlock block;
+    class Os final : public srxr::wheel::WheelShareOs
+    {
+    public:
+        srxr::wheel::WheelShareBlock* createBlock(srxr::panel::PanelError&) noexcept override { return &block; }
+        const srxr::wheel::WheelShareBlock* openBlock() noexcept override { return &block; }
+        void closeBlock() noexcept override {}
+    };
+    block.magic = block.version = 0;
+    Os os;
+    srxr::wheel::WheelShareWriter launcher(os);
+    srxr::panel::PanelError error;
+    ASSERT_TRUE(launcher.start(error));
+
+    fakeNext().handTracking = true;
+    m_rig->write(rigJson(0.5, true, true), ++m_stamp);
+    srxr::FrameHookSettings s = handSettings();
+    s.makeWheelShareOs = [](srxr::panel::PanelError&) { return std::make_unique<Os>(); };
+    MaskGame g;
+    auto layer = rigGame(g, s);
+    ASSERT_FALSE(HasFatalFailure());
+    ASSERT_EQ(0, g.frames(40));
+    const float driving = renderer().handFirst[1];
+    ASSERT_TRUE(launcher.publishCar({20.0f, true}, srxr_test::fakeClockNs()));
+    ASSERT_EQ(0, g.frames(60));
+    EXPECT_NEAR(driving - 0.04f, renderer().handFirst[1], 1e-3f) << "the built-in still margin, all around";
+    ASSERT_TRUE(launcher.publishCar({20.0f, false}, srxr_test::fakeClockNs()));
+    ASSERT_EQ(0, g.frames(60));
+    EXPECT_NEAR(driving, renderer().handFirst[1], 1e-3f);
+    ASSERT_TRUE(launcher.publishCar({0.1f, false}, srxr_test::fakeClockNs()));
+    ASSERT_EQ(0, g.frames(60));
+    EXPECT_NEAR(driving - 0.04f, renderer().handFirst[1], 1e-3f) << "standing on the grid";
+}
+
+// ST-07's part without a headset (SR-11): tracking, spaces, hands and images fail at random for
+// five minutes of frames. Every frame goes down, as the game's own or masked and never as
+// something in between, and the masks are back right after each failure.
+TEST_F(FrameHookHands, UT15_ARaceWithFailuresNeverLosesAFrame)
+{
+    fakeNext().handTracking = true;
+    m_rig->write(rigJson(0.5, true, true), ++m_stamp);
+    MaskGame g;
+    auto layer = rigGame(g, handSettings());
+    ASSERT_FALSE(HasFatalFailure());
+    const XrViewStateFlags good = fakeNext().viewStateFlags;
+    std::mt19937 random(12);
+    int faults = 0, unmasked = 0, allGoodUnmasked = 0;
+    for (int f = 0; f < 27000 && !HasFailure();) {
+        const uint32_t kind = random() % 32;  // several at a time
+        const int length = 1 + static_cast<int>(random() % 30);
+        fakeNext().viewStateFlags = (kind & 1) != 0 ? 0 : good;
+        fakeNext().locateSpaceResult = (kind & 2) != 0 ? XR_ERROR_RUNTIME_FAILURE : XR_SUCCESS;
+        fakeNext().handLocateResult = (kind & 4) != 0 ? XR_ERROR_RUNTIME_FAILURE : XR_SUCCESS;
+        g.noProjection = (kind & 8) != 0;
+        g.skipWait[0] = g.skipWait[1] = (kind & 16) != 0;
+        faults += kind != 0 ? 1 : 0;
+        for (int i = 0; i < length; ++i, ++f) {
+            const int ends = fakeNext().endCalls;
+            ASSERT_EQ(0, g.frame()) << f;
+            ASSERT_EQ(ends + 1, fakeNext().endCalls) << f;
+            ASSERT_TRUE(g.gameStructsUnchanged()) << f;
+            if (fakeNext().endInfoPtr == &g.endInfo) {
+                ++unmasked;
+            } else {
+                expectMaskedFrameWentDown(g);
+            }
+        }
+        fakeNext().viewStateFlags = good;
+        fakeNext().locateSpaceResult = fakeNext().handLocateResult = XR_SUCCESS;
+        g.noProjection = g.skipWait[0] = g.skipWait[1] = false;
+        ASSERT_EQ(0, g.frames(3));
+        allGoodUnmasked += fakeNext().endInfoPtr == &g.endInfo ? 1 : 0;
+        f += 3;
+    }
+    EXPECT_GT(faults, 1000);
+    EXPECT_GT(unmasked, 1000);
+    EXPECT_EQ(0, allGoodUnmasked);
+    EXPECT_EQ(srxr::FrameHookLayer::MaskState::On, layer->maskStatus().state);
 }

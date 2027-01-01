@@ -211,7 +211,7 @@ TEST(RigHands, UT01_HandsAreOptionalAndSurviveSaving)
     EXPECT_TRUE(cfg::activeMasks(rig).hands == cfg::HandsConfig{});
 
     const cfg::RigConfig without = rig;
-    rig.rigs[0].hands = cfg::HandsConfig{0.02, 0.0, 1, 0.5, 0.08, 2.0, 40.0, 6.0};
+    rig.rigs[0].hands = cfg::HandsConfig{0.02, 0.0, 1, 0.5, 0.08, 2.0, 40.0, 6.0, 0.1, 1.5, 0.7};
     EXPECT_TRUE(rig != without);
     cfg::ConfigLoader loader(srxr_config_test::absoluteTestFolder());
     std::string error;
@@ -222,6 +222,17 @@ TEST(RigHands, UT01_HandsAreOptionalAndSurviveSaving)
     ASSERT_TRUE(cfg::rigFromJson(*checked.config, again, error)) << error;
     EXPECT_TRUE(again == rig);
     EXPECT_TRUE(cfg::activeMasks(again).hands == *rig.rigs[0].hands);
+
+    // A file from before M12 has none of the last three.
+    std::string older = cfg::rigToJson(rig);
+    const size_t from = older.find(",", older.find("\"speed_cutoff_hz\"")), to = older.find("}", from);
+    older.erase(from, to - from);
+    ASSERT_EQ(std::string::npos, older.find("still_margin_m"));
+    const cfg::LoadResult before = loader.check("rig.json", older);
+    ASSERT_TRUE(before.accepted) << before.error;
+    ASSERT_TRUE(cfg::rigFromJson(*before.config, again, error)) << error;
+    EXPECT_EQ(6.0, again.rigs[0].hands->speedCutoffHz);
+    EXPECT_EQ(cfg::HandsConfig{}.stillMarginM, again.rigs[0].hands->stillMarginM);
 
     rig.rigs[0].hands->steps = 4;  // more than the layer has room for
     EXPECT_NE(std::string::npos, loader.check("rig.json", cfg::rigToJson(rig)).error.find("/rigs/0/hands/steps"));

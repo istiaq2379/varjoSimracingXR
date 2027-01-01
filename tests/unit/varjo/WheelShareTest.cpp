@@ -150,6 +150,36 @@ TEST(WheelShare, UT15_LooksForTheLauncherOnlyNowAndThen)
     EXPECT_EQ(2, game.opens) << "found once, then kept";
 }
 
+// The car beside the angle (M12, SR-05): what widens the hand masks.
+TEST(WheelShare, UT15_TheCarsStateArrivesAndGrowsOld)
+{
+    Memory memory;
+    FakeOs launcher(memory), game(memory);
+    WheelShareWriter writer(launcher);
+    WheelShareReader reader(game, 0);
+    PanelError error;
+    EXPECT_FALSE(writer.publishCar({1.0f, false}, 0)) << "not started";
+    ASSERT_TRUE(writer.start(error));
+    EXPECT_FALSE(reader.car(kSecond).has_value()) << "an older launcher never says";
+
+    ASSERT_TRUE(writer.publishCar({52.37f, false}, 5 * kSecond));
+    std::optional<CarState> car = reader.car(5 * kSecond);
+    ASSERT_TRUE(car.has_value());
+    EXPECT_NEAR(52.37f, car->speedMps, 0.011f);
+    EXPECT_FALSE(car->inPits);
+    EXPECT_FALSE(reader.read(5 * kSecond).has_value()) << "no angle came with it";
+    ASSERT_TRUE(writer.publishCar({0.0f, true}, 6 * kSecond));
+    car = reader.car(6 * kSecond);
+    ASSERT_TRUE(car.has_value());
+    EXPECT_EQ(0.0f, car->speedMps);
+    EXPECT_TRUE(car->inPits);
+    EXPECT_TRUE(reader.car(6 * kSecond + kCarMaxAgeNs - kSecond / 10).has_value());
+    EXPECT_FALSE(reader.car(6 * kSecond + kCarMaxAgeNs + kSecond / 10).has_value()) << "the launcher is gone";
+
+    for (const float bad : {std::numeric_limits<float>::quiet_NaN(), -1.0f, 1.0e9f}) EXPECT_FALSE(writer.publishCar({bad, false}, 9 * kSecond));
+    EXPECT_FALSE(reader.car(9 * kSecond).has_value());
+}
+
 #if defined(_WIN32)
 TEST(WheelShare, UT15_TheRealSharedMemory)
 {
