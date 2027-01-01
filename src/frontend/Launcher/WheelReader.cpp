@@ -230,28 +230,40 @@ bool WheelSettingsStore::saveInput(const config::InputConfig& input, std::string
     return true;
 }
 
-bool WheelSettingsStore::saveRange(const std::string& rig, const std::string& wheel, double degrees, std::string& error)
+bool WheelSettingsStore::editCalibration(const std::function<bool(config::CalibrationConfig&)>& edit, std::string& error)
 {
     error = readCalibration();
     if (!error.empty()) {
         return false;
     }
     config::CalibrationConfig next = calibration_;
-    bool found = false;
-    for (config::WheelRecord& record : next.wheels) {
-        if (record.rig == rig && record.wheel == wheel) {
-            record.rotationRangeDeg = degrees;
-            found = true;
-        }
-    }
-    if (!found) {
-        next.defaultRotationRangeDeg = degrees;
+    if (!edit(next)) {
+        return true;
     }
     if (!write(config::kCalibrationFileName, config::calibrationToJson(next), error)) {
         return false;
     }
     calibration_ = std::move(next);
     return true;
+}
+
+bool WheelSettingsStore::saveRange(const std::string& rig, const std::string& wheel, double degrees, std::string& error)
+{
+    return editCalibration(
+        [&](config::CalibrationConfig& next) {
+            bool found = false;
+            for (config::WheelRecord& record : next.wheels) {
+                if (record.rig == rig && record.wheel == wheel) {
+                    record.rotationRangeDeg = degrees;
+                    found = true;
+                }
+            }
+            if (!found) {
+                next.defaultRotationRangeDeg = degrees;
+            }
+            return true;
+        },
+        error);
 }
 
 }  // namespace srxr::frontend::wheelinput

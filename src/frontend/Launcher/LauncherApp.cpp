@@ -258,6 +258,7 @@ void LauncherApp::draw()
     if (menu_ && menu::menuOff(layerState_.state())) {
         wrappedColored(kAmber, menu::menuOffText(layerState_.state()));
     }
+    drawSetup();
     drawStatus(s);
     drawRegistration(s);
     drawBench(s);
@@ -1055,12 +1056,27 @@ void LauncherApp::drawRigMasks()
         return moved;
     };
 
-    ImGui::Text("Rig: %s (%s)", rig->name.empty() ? rig->id.c_str() : rig->name.c_str(), rig->id.c_str());
-    if (ed.config().rigs.size() > 1) {
-        ImGui::SameLine();
-        ImGui::TextColored(kGrey, "(the other rigs in the file are kept; active_rig in the file picks the rig)");
-    }
     ImGui::PushItemWidth(ImGui::GetFontSize() * 22.0f);
+    const auto shownName = [](const std::string& name, const std::string& id) { return name.empty() ? id : name; };
+    if (ImGui::BeginCombo("Rig", shownName(rig->name, rig->id).c_str())) {
+        std::optional<std::string> pick;
+        for (const config::RigProfile& r : ed.config().rigs) {
+            ImGui::PushID(r.id.c_str());
+            if (ImGui::Selectable(shownName(r.name, r.id).c_str(), r.id == rig->id)) {
+                pick = r.id;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+        if (pick) {
+            config::RigConfig next = ed.config();
+            if (profiles::useRig(next, *pick).ok()) {
+                noteEdit(ed.replace(std::move(next)));
+            }
+        }
+    }
+    rig = ed.activeRig();
+    drawProfileButtons(ProfileKind::Rig, rig->id, rig->name);
 
     // Fitted wheel and button box, "(none)" first.
     auto deviceCombo = [&](const char* label, const std::vector<config::DeviceConfig>& devices,
@@ -1092,10 +1108,21 @@ void LauncherApp::drawRigMasks()
             }
         }
     };
+    const auto fittedName = [](const std::vector<config::DeviceConfig>& devices, const std::optional<std::string>& active) {
+        for (const config::DeviceConfig& d : devices) {
+            if (active && d.id == *active) {
+                return d.name;
+            }
+        }
+        return std::string();
+    };
     deviceCombo("Wheel fitted", rig->wheels, rig->activeWheel, true);
     rig = ed.activeRig();
+    drawProfileButtons(ProfileKind::Wheel, rig->activeWheel.value_or(std::string()), fittedName(rig->wheels, rig->activeWheel));
     deviceCombo("Button box fitted", rig->buttonBoxes, rig->activeButtonBox, false);
     rig = ed.activeRig();
+    drawProfileButtons(ProfileKind::ButtonBox, rig->activeButtonBox.value_or(std::string()),
+                       fittedName(rig->buttonBoxes, rig->activeButtonBox));
 
     // Every mask of the rig, the fitted wheel and the fitted button box: on/off and select.
     ImGui::SeparatorText("Masks");
@@ -1119,6 +1146,13 @@ void LauncherApp::drawRigMasks()
         }
         ImGui::PopID();
     }
+
+    {
+        const config::MaskConfig* m = ed.selectedMask();
+        drawProfileButtons(ProfileKind::Mask, m != nullptr ? m->id : std::string(), m != nullptr ? m->name : std::string());
+    }
+    changed |= drawProfileWindow();
+    rig = ed.activeRig();
 
     // The selected mask.
     if (const config::MaskConfig* m = ed.selectedMask()) {
@@ -1256,10 +1290,235 @@ void LauncherApp::drawRigMasks()
     if (!store.writeError().empty()) {
         wrappedColored(kRed, store.writeError());
     }
+    if (!rigError_.empty()) {
+        wrappedColored(kRed, rigError_);
+    }
     if (!rigInfo_.empty()) {
         wrappedColored(kAmber, rigInfo_);
     }
     ImGui::PopID();
+}
+
+// ---- Rigs, wheels, button boxes and masks as profiles (M8b) ---------------------------------
+//
+// What a change does is in RigProfiles; here are its buttons and one window for all of them.
+
+void LauncherApp::drawProfileButtons(ProfileKind kind, const std::string& id, const std::string& name)
+{
+    ImGui::PushID(static_cast<int>(kind) + 1000);
+    const auto button = [&](const char* text, ProfileAction action, bool enabled) {
+        ImGui::BeginDisabled(!enabled);
+        if (ImGui::SmallButton(text)) {
+            profileEdit_ = ProfileEdit{};
+            profileEdit_.kind = kind;
+            profileEdit_.action = action;
+            if (action != ProfileAction::Add) {
+                profileEdit_.id = id;
+                profileEdit_.name = name.empty() ? id : name;
+            } else if (const std::optional<rigmask::MaskRef> selected = rigStore_->editor().selected()) {
+                profileEdit_.owner = static_cast<int>(selected->owner);
+            }
+            openProfileWindow_ = true;
+        }
+        ImGui::EndDisabled();
+    };
+    button("New...", ProfileAction::Add, true);
+    ImGui::SameLine();
+    button("Rename...", ProfileAction::Rename, !id.empty());
+    ImGui::SameLine();
+    button("Delete...", ProfileAction::Remove, !id.empty() && (kind != ProfileKind::Rig || rigStore_->editor().config().rigs.size() > 1));
+    ImGui::PopID();
+}
+
+bool LauncherApp::drawProfileWindow()
+{
+    static constexpr const char* kTitle = "Profile";
+    static constexpr const char* kWords[] = {"rig", "wheel", "button box", "mask"};
+    const config::RigConfig& config = rigStore_->editor().config();
+    ProfileEdit& edit = profileEdit_;
+    if (openProfileWindow_) {
+        openProfileWindow_ = false;
+        profileSources_.clear();
+        if (edit.action == ProfileAction::Add) {
+            for (const config::RigProfile& rig : config.rigs) {
+                if (edit.kind == ProfileKind::Rig) {
+                    profileSources_.push_back({rig.id, {}});
+                } else if (edit.kind != ProfileKind::Mask) {
+                    for (const config::DeviceConfig& d : edit.kind == ProfileKind::Wheel ? rig.wheels : rig.buttonBoxes) {
+                        profileSources_.push_back({rig.id, d.id});
+                    }
+                }
+            }
+        }
+        ImGui::OpenPopup(kTitle);
+    }
+    if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        return false;
+    }
+    const std::string word = kWords[static_cast<int>(edit.kind)];
+    ImGui::PushItemWidth(ImGui::GetFontSize() * 22.0f);
+    bool confirmed = false;
+    const char* confirm = "Save";
+    if (edit.action == ProfileAction::Remove) {
+        confirm = "Delete";
+        ImGui::Text("Delete the %s \"%s\"? This can't be undone.", word.c_str(), edit.name.c_str());
+        if (edit.kind == ProfileKind::Rig) {
+            ImGui::TextUnformatted("Its wheels, button boxes, masks and rim measurements go too.");
+        } else if (edit.kind != ProfileKind::Mask) {
+            ImGui::TextUnformatted("Its masks go too.");
+        }
+    } else {
+        ImGui::Text("%s %s", edit.action == ProfileAction::Add ? "New" : "Rename", word.c_str());
+        if (ImGui::IsWindowAppearing()) {
+            ImGui::SetKeyboardFocusHere();
+        }
+        confirmed = ImGui::InputText("Name", &edit.name, ImGuiInputTextFlags_EnterReturnsTrue);
+        if (edit.action == ProfileAction::Add && edit.kind == ProfileKind::Mask) {
+            ImGui::Combo("Belongs to", &edit.owner, "the rig\0the fitted wheel\0the fitted button box\0");
+            ImGui::Combo("Shape", &edit.shape, "box\0cylinder\0ring\0");
+        } else if (edit.action == ProfileAction::Add) {
+            const auto text = [&](int index) {
+                if (index == 0) {
+                    return std::string("the built-in one");
+                }
+                const profiles::DeviceRef& ref = profileSources_[static_cast<std::size_t>(index - 1)];
+                return "a copy of " + ref.rig + (ref.id.empty() ? "" : " / " + ref.id);
+            };
+            if (ImGui::BeginCombo("Start from", text(edit.from).c_str())) {
+                for (int i = 0; i <= static_cast<int>(profileSources_.size()); ++i) {
+                    if (ImGui::Selectable(text(i).c_str(), i == edit.from)) {
+                        edit.from = i;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+        }
+    }
+    if (!edit.error.empty()) {
+        wrappedColored(kRed, "Not done: " + edit.error + ".");
+    }
+    confirmed |= ImGui::Button(confirm);
+    ImGui::SameLine();
+    const bool cancelled = ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
+    bool done = false;
+    if (confirmed && !cancelled) {
+        edit.error = applyProfileEdit();
+        done = edit.error.empty();
+    }
+    if (done || cancelled) {
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::PopItemWidth();
+    ImGui::EndPopup();
+    return done;
+}
+
+std::string LauncherApp::applyProfileEdit()
+{
+    rigmask::RigMaskEditor& ed = rigStore_->editor();
+    const ProfileEdit& edit = profileEdit_;
+    const config::RigConfig before = ed.config();
+    config::RigConfig next = before;
+    const std::optional<profiles::DeviceRef> from =
+        edit.from > 0 ? std::optional(profileSources_[static_cast<std::size_t>(edit.from - 1)]) : std::nullopt;
+    profiles::Change change;
+    std::optional<std::pair<config::MaskOwner, std::string>> mask;
+    std::vector<profiles::WheelCopy> copies;
+    switch (edit.kind) {
+    case ProfileKind::Rig: {
+        const std::optional<std::string> fromRig = from ? std::optional(from->rig) : std::nullopt;
+        change = edit.action == ProfileAction::Add      ? profiles::addRig(next, edit.name, fromRig)
+                 : edit.action == ProfileAction::Rename ? profiles::renameRig(next, edit.id, edit.name)
+                                                        : profiles::removeRig(next, edit.id);
+        copies = profiles::wheelCopies(before, next, fromRig, std::nullopt);
+        break;
+    }
+    case ProfileKind::Wheel:
+    case ProfileKind::ButtonBox: {
+        const profiles::Device device = edit.kind == ProfileKind::Wheel ? profiles::Device::Wheel : profiles::Device::ButtonBox;
+        change = edit.action == ProfileAction::Add      ? profiles::addDevice(next, device, edit.name, from)
+                 : edit.action == ProfileAction::Rename ? profiles::renameDevice(next, device, edit.id, edit.name)
+                                                        : profiles::removeDevice(next, device, edit.id);
+        if (device == profiles::Device::Wheel) {
+            copies = profiles::wheelCopies(before, next, std::nullopt, from);
+        }
+        break;
+    }
+    case ProfileKind::Mask: {
+        const std::optional<rigmask::MaskRef> selected = ed.selected();
+        const config::MaskOwner owner = edit.action == ProfileAction::Add ? static_cast<config::MaskOwner>(edit.owner)
+                                        : selected                        ? selected->owner
+                                                                          : config::MaskOwner::Rig;
+        change = edit.action == ProfileAction::Add
+                     ? profiles::addMask(next, owner, edit.name, static_cast<config::MaskShape>(edit.shape))
+                 : edit.action == ProfileAction::Rename ? profiles::renameMask(next, owner, edit.id, edit.name)
+                                                        : profiles::removeMask(next, owner, edit.id);
+        if (edit.action == ProfileAction::Add) {
+            mask.emplace(owner, change.id);
+        }
+        break;
+    }
+    }
+    if (!change.ok()) {
+        return change.error;
+    }
+    if (next == before) {
+        return {};
+    }
+    if (!ed.replace(next, mask)) {
+        return ed.notices().empty() ? std::string("nothing changed") : ed.notices().front();
+    }
+    rigNotices_ = ed.notices();
+    rigError_.clear();
+    if (wheelStore_) {
+        std::string error;
+        if (!wheelStore_->editCalibration(
+                [&](config::CalibrationConfig& calibration) { return profiles::followRigs(calibration, before, next, copies); }, error)) {
+            rigError_ = "The rim measurements in calibration.json weren't changed with it: " + error;
+        }
+        updateWheel();
+    }
+    setupRefreshMs_ = 0;
+    return {};
+}
+
+// ---- Setup (M8b) -----------------------------------------------------------------------------
+
+void LauncherApp::drawSetup()
+{
+    constexpr std::int64_t kRefreshPeriodMs = 1000;  // as the window's Masks in games
+    if (steadyMs() >= setupRefreshMs_) {
+        setupRefreshMs_ = steadyMs() + kRefreshPeriodMs;
+        setup::Sources sources;
+        sources.folder = rigFolder_.path;
+        sources.centreNeeded = menu::centreNeeded(layerState_.state());
+        sources.masking = testMask_.mode == testmask::Mode::Mask;
+        sources.maskingError = !testMaskConfig_.ok ? testMaskConfig_.error : testMaskReadError_;
+        sources.recenterKey = activeRecenterKey();
+        setupReport_ = setup::checkSetup(sources);
+    }
+    if (!ImGui::CollapsingHeader("Setup", ImGuiTreeNodeFlags_DefaultOpen)) {
+        return;
+    }
+    if (!rigFolder_.ok) {
+        wrappedColored(kRed, "Nothing can be saved: no config folder (" + rigFolder_.error + ").");
+        return;
+    }
+    if (setupReport_.ready()) {
+        wrappedColored(kGreen, "Everything is set up. Start the game; nothing else is needed.");
+    } else {
+        wrappedColored(kAmber, "Next: " + setupReport_.message());
+    }
+    for (const setup::Item& item : setupReport_.items) {
+        const ImVec4& color = item.state == setup::State::Ready     ? kGreen
+                              : item.state == setup::State::Waiting ? kGrey
+                              : item.state == setup::State::Refused ? kRed
+                                                                    : kAmber;
+        dot(color);
+        ImGui::Text("%s: %s.", item.name.c_str(), setup::toString(item.state));
+        ImGui::SameLine();
+        wrapped(item.text);
+    }
 }
 
 // ---- Steering wheel (M7) --------------------------------------------------------------------

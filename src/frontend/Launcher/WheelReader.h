@@ -131,6 +131,8 @@ public:
     // Each reads the files again first, so a change made outside the launcher isn't lost, and
     // refuses to replace a file that can't be read or breaks its schema. False with the cause.
     bool saveInput(const config::InputConfig& input, std::string& error);
+    // calibration.json after edit, which returns whether it changed anything.
+    bool editCalibration(const std::function<bool(config::CalibrationConfig&)>& edit, std::string& error);
     // Into the wheel's own entry, or the file's default for a wheel that was never calibrated.
     bool saveRange(const std::string& rig, const std::string& wheel, double degrees, std::string& error);
 

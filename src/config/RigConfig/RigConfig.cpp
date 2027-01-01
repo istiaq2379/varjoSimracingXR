@@ -307,9 +307,7 @@ bool checkRigDocument(const json::Value& document, std::string& error)
     for (std::size_t r = 0; r < rigs->size(); ++r) {
         const json::Value& rig = (*rigs)[r];
         const std::string rigPtr = json::appendPointer(std::string("/rigs"), r);
-        if (!uniqueIds(rig, rigPtr, "wheels", error) || !uniqueIds(rig, rigPtr, "button_boxes", error) ||
-            !namesAnId(rig, rigPtr, "active_wheel", "wheels", error) ||
-            !namesAnId(rig, rigPtr, "active_button_box", "button_boxes", error)) {
+        if (!uniqueIds(rig, rigPtr, "wheels", error) || !uniqueIds(rig, rigPtr, "button_boxes", error)) {
             return false;
         }
         double rigSoft = 0.0;

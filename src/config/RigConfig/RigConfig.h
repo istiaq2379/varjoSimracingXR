@@ -10,7 +10,7 @@
 // masks, the wheels and button boxes that fit it (each with masks) and which of them
 // is fitted now, soft edge settings and a real-world blend. Every mask has an on/off
 // switch. What the schema can't say, checkRigDocument checks after it: ids unique in
-// their list, active ids that exist, and a torus that stays a ring after its margin.
+// their list, an active rig that exists, and a torus that stays a ring after its margin.
 //
 // For the layer (IF-06): loadRigConfig(loader) at game start (and on each change of the file), then
 // activeMasks(config) gives the masks to draw, already in MaskGeometry's types
@@ -129,8 +129,7 @@ inline bool operator!=(const RigConfig& a, const RigConfig& b) { return !(a == b
 // --- Reading and writing ---------------------------------------------------------------
 
 // The checks after the schema: rig ids unique, active_rig names a rig; per rig, wheel
-// ids and button box ids unique, active_wheel and active_button_box name one (or are
-// null); mask ids unique per rig, wheel and button box; a torus's minor_radius_m +
+// ids and button box ids unique; mask ids unique per rig, wheel and button box; a torus's minor_radius_m +
 // margin_m below its major_radius_m, and, when its soft edge (its soft_m, else the rig's
 // edges.soft_m) is above 0, minor_radius_m + margin_m + soft edge below it too (the
 // layer's outermost soft ring); per rig, the enabled masks of the rig, its active wheel
@@ -200,7 +199,8 @@ struct ActiveMasks {
     std::vector<std::string> problems;  // a mask left out (invalid after its margin), or why !ok
 };
 
-// The enabled masks of the active rig, its active wheel and its active button box.
+// The enabled masks of the active rig, its active wheel and its active button box. One that
+// isn't in the rig's list is a problem, and the rest is drawn (SR-21).
 ActiveMasks activeMasks(const RigConfig& config);
 
 // The mesh vertices the layer needs for a rig when it is active: every enabled mask of the

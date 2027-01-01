@@ -504,6 +504,23 @@ std::vector<std::string> clampToLimits(RigConfig& config, const RigLimits& limit
 
 RigMaskEditor::RigMaskEditor(const RigLimits& limits) : limits_(limits) {}
 
+bool RigMaskEditor::replace(RigConfig next, const std::optional<std::pair<MaskOwner, std::string>>& mask)
+{
+    const RigConfig before = config_;
+    load(std::move(next));
+    if (!finish(before)) {
+        return false;
+    }
+    if (mask) {
+        for (const MaskListEntry& e : listMasks(config_)) {
+            if (e.ref.owner == mask->first && e.id == mask->second) {
+                select(e.ref);
+            }
+        }
+    }
+    return true;
+}
+
 void RigMaskEditor::load(RigConfig config)
 {
     std::optional<std::pair<MaskOwner, std::string>> keep;

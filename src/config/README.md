@@ -55,8 +55,8 @@ An id is lower-case letters, digits, `_` and `-`, starting with a letter or digi
 | --- | --- | --- | --- |
 | `id` | id | `rig_a` | Unique among the rigs. |
 | `name` | string, optional | `Rig A` | Shown to the person; the id when missing. |
-| `active_wheel` | id or null | `wheel_1` | The wheel fitted now; its enabled masks are drawn. Must be one of `wheels[].id`. |
-| `active_button_box` | id or null | `box_1` | The button box fitted now; its enabled masks are drawn. Must be one of `button_boxes[].id`. |
+| `active_wheel` | id or null | `wheel_1` | The wheel fitted now; its enabled masks are drawn. One that isn't in `wheels` counts as none, and the log says so. |
+| `active_button_box` | id or null | `box_1` | The button box fitted now; its enabled masks are drawn. One that isn't in `button_boxes` counts as none, and the log says so. |
 | `edges.soft_m` | metres, 0 to 0.5 | 0 | Soft edge: the mask fades out over this distance from its edge outwards. 0 is a hard edge, as the M3 test box; soft edges are opt-in (the launcher's Masks panel). |
 | `edges.steps` | integer, 1 to 8 | 4 | Rings in the soft edge ramp; unused while the soft edge is 0. |
 | `real_world` | 0 to 1 | 1.0 | How much of the real world shows inside a mask: 1 only the real world, 0.5 half game half real world, 0 only the game. |

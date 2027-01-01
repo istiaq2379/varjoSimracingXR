@@ -35,6 +35,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace srxr::frontend::rigmask {
@@ -179,6 +180,10 @@ public:
     const RigLimits& limits() const { return limits_; }
     // The notices of the last load or setter call; cleared by the next one.
     const std::vector<std::string>& notices() const { return notices_; }
+
+    // Puts next in place of the config, as one edit (M8b): true when it changed; notices() says
+    // why not. Selects the mask `mask` names, else keeps the selection as load does.
+    bool replace(config::RigConfig next, const std::optional<std::pair<config::MaskOwner, std::string>>& mask = std::nullopt);
 
     // Fitted wheel and button box: an id of the active rig's wheels (button boxes) or
     // nullopt for none. False for an unknown id or no change. A selected mask of the one

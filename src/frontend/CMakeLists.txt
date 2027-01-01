@@ -135,9 +135,6 @@ target_link_libraries(srxr_menu_logic PUBLIC srxr_panelshare srxr_recenter_logic
 target_compile_features(srxr_menu_logic PUBLIC cxx_std_17)
 srxr_frontend_warnings(srxr_menu_logic)
 
-# Portable: reading the steering wheel without DirectInput (M7; SR-03, UT-42), and its
-# settings in input.json and calibration.json. srxr_panelshare has WheelShare, the
-# launcher's side of IF-14.
 # Lining up the masks on the bench (M8; UT-09, UT-10). The bench (varjo-openxr) links it.
 add_library(srxr_calibration_logic STATIC Calibration/MaskCalibration.cpp)
 target_include_directories(srxr_calibration_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Calibration")
@@ -145,6 +142,17 @@ target_link_libraries(srxr_calibration_logic PUBLIC srxr_test_mask_logic srxr_co
 target_compile_features(srxr_calibration_logic PUBLIC cxx_std_17)
 srxr_frontend_warnings(srxr_calibration_logic)
 
+# The rigs, wheels, button boxes and masks as profiles, and what the one-time setup still
+# needs (M8b; UR-08, UR-17, SR-21, UT-41, UT-43). Builds anywhere.
+add_library(srxr_setup_logic STATIC Profiles/RigProfiles.cpp Setup/SetupCheck.cpp)
+target_include_directories(srxr_setup_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Profiles" "${CMAKE_CURRENT_SOURCE_DIR}/Setup")
+target_link_libraries(srxr_setup_logic PUBLIC srxr_test_mask_logic srxr_config srxr_detection)
+target_compile_features(srxr_setup_logic PUBLIC cxx_std_17)
+srxr_frontend_warnings(srxr_setup_logic)
+
+# Portable: reading the steering wheel without DirectInput (M7; SR-03, UT-42), and its
+# settings in input.json and calibration.json. srxr_panelshare has WheelShare, the
+# launcher's side of IF-14.
 find_package(Threads REQUIRED)
 add_library(srxr_wheel_logic STATIC Launcher/WheelReader.cpp)
 target_include_directories(srxr_wheel_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Launcher")
@@ -153,7 +161,7 @@ target_compile_features(srxr_wheel_logic PUBLIC cxx_std_17)
 srxr_frontend_warnings(srxr_wheel_logic)
 
 if(NOT SRXR_FRONTEND_BUILD_APP)
-    message(STATUS "SimRacingXR front end: SRXR_FRONTEND_BUILD_APP is OFF; only srxr_launcher_logic, srxr_cli_logic, srxr_recenter_logic, srxr_test_mask_logic, srxr_menu_logic, srxr_calibration_logic and srxr_wheel_logic are built.")
+    message(STATUS "SimRacingXR front end: SRXR_FRONTEND_BUILD_APP is OFF; only srxr_launcher_logic, srxr_cli_logic, srxr_recenter_logic, srxr_test_mask_logic, srxr_menu_logic, srxr_calibration_logic, srxr_setup_logic and srxr_wheel_logic are built.")
     return()
 endif()
 if(NOT WIN32)
@@ -227,7 +235,7 @@ add_executable(SimRacingXR_Launcher WIN32
     HeadsetMenu/HeadsetMenuWin.cpp
     HeadsetMenu/MenuPictureWin.cpp)
 target_link_libraries(SimRacingXR_Launcher PRIVATE
-    srxr_menu_logic srxr_wheel_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_openxr srxr_diagnostics srxr_diagnostics_win srxr_imgui
+    srxr_setup_logic srxr_menu_logic srxr_wheel_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_openxr srxr_diagnostics srxr_diagnostics_win srxr_imgui
     shell32 user32 advapi32 dinput8 dxguid)
 target_compile_definitions(SimRacingXR_Launcher PRIVATE
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN

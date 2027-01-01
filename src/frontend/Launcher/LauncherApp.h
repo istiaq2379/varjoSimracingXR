@@ -20,6 +20,8 @@
 #include "MaskHotkeys.h"
 #include "MaskSwitchStore.h"
 #include "RecenterHotkey.h"
+#include "RigProfiles.h"
+#include "SetupCheck.h"
 #include "StatusWorker.h"
 #include "TestMaskFile.h"
 #include "TestMaskPanelConfig.h"
@@ -104,7 +106,14 @@ private:
     void drawRecenter();
     void drawMasks();
     void drawTestMask();  // "Layer mode (test-mask.cfg)": the mode key only since M4
+    void drawSetup();     // "Setup": what is saved and what is missing (M8b)
     void drawRigMasks();  // "Masks (rig.json)"
+    // Buttons that open the profile window for a rig, wheel, button box or mask, and the window.
+    enum class ProfileKind { Rig, Wheel, ButtonBox, Mask };
+    enum class ProfileAction { Add, Rename, Remove };
+    void drawProfileButtons(ProfileKind kind, const std::string& id, const std::string& name);
+    bool drawProfileWindow();       // true: rig.json changed
+    std::string applyProfileEdit();  // why it can't be done; empty: done
     void drawWheel();     // "Steering wheel"
     void drawHeadsetMenu();
     void drawRunLog(const StatusSnapshot& s);
@@ -215,10 +224,27 @@ private:
     std::optional<rigmask::RigMaskStore> rigStore_;  // <LOCALAPPDATA>\SimRacingXR\config\rig.json; nullopt: see the three above
     bool rigDragging_ = false;             // a slider of the panel is held
     std::vector<std::string> rigNotices_;  // clamps of the last edit that had any
-    std::string rigError_;                 // Replace with defaults failed
+    std::string rigError_;                 // Replace with defaults failed, or calibration.json didn't follow
     std::string rigInfo_;
 
     // The steering wheel (M7), read on a thread of its own from the start to the end.
+    struct ProfileEdit {
+        ProfileKind kind = ProfileKind::Rig;
+        ProfileAction action = ProfileAction::Add;
+        std::string id;    // Rename, Remove
+        std::string name;  // as typed
+        int from = 0;      // Add: 0 is the built-in one, then profileSources_
+        int owner = 0;     // Add a mask: config::MaskOwner
+        int shape = 0;     // Add a mask: config::MaskShape
+        std::string error;
+    };
+    ProfileEdit profileEdit_;
+    std::vector<profiles::DeviceRef> profileSources_;  // a rig has no id
+    bool openProfileWindow_ = false;
+
+    setup::Report setupReport_;
+    std::int64_t setupRefreshMs_ = 0;  // the next look at the files
+
     void updateWheel();                       // the files and the fitted wheel, for the thread
     std::array<std::string, 2> fittedWheel() const;  // the active rig's and its wheel's id; empty: none
     std::optional<wheelinput::WheelSettingsStore> wheelStore_;
