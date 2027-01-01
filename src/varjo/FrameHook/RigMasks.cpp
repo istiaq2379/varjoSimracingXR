@@ -133,6 +133,9 @@ static detection::HandMaskSettings handsFromRig(const config::ActiveMasks& activ
     hands.realWorld = active.handsRealWorld;
     hands.holdS = static_cast<float>(c.holdS);
     hands.wheelGrowM = static_cast<float>(c.wheelGrowM);
+    hands.stillMarginM = static_cast<float>(c.stillMarginM);
+    hands.stillBelowMps = static_cast<float>(c.stillBelowMps);
+    hands.widenS = static_cast<float>(c.widenS);
     hands.filter = {static_cast<float>(c.minCutoffHz), static_cast<float>(c.speedGain), static_cast<float>(c.speedCutoffHz)};
     hands.rim = active.rim;
     return hands;

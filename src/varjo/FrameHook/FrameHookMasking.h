@@ -102,6 +102,7 @@ struct FrameHookLayer::MaskSession {
     uint32_t windowHandFrames = 0;
     uint32_t windowHandSeen[2] = {};
     uint32_t windowRimFrames = 0;
+    uint32_t windowWideFrames = 0;  // the hands had more margin: the car was still
     int64_t windowHandNsSum = 0;
     int64_t windowHandNsMax = 0;
     // The mesh being uploaded in steps (MaskRenderer::beginMeshUpload); 0: none.
@@ -241,6 +242,7 @@ struct FrameHookLayer::MaskSession {
         windowHandFrames = 0;
         windowHandSeen[0] = windowHandSeen[1] = 0;
         windowRimFrames = 0;
+        windowWideFrames = 0;
         windowHandNsSum = 0;
         windowHandNsMax = 0;
         meshUploads = 0;

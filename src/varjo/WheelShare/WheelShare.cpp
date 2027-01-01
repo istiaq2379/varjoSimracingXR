@@ -30,6 +30,7 @@ bool WheelShareWriter::start(PanelError& error) noexcept
     // A block a game still holds keeps its last angle until the first publish.
     if (m_block->magic.load(std::memory_order_relaxed) != kWheelMagic || m_block->version.load(std::memory_order_relaxed) != kWheelVersion) {
         m_block->sample.store(0, std::memory_order_relaxed);
+        m_block->car.store(0, std::memory_order_relaxed);
         m_block->version.store(kWheelVersion, std::memory_order_relaxed);
         m_block->magic.store(kWheelMagic, std::memory_order_release);
     }
@@ -49,20 +50,46 @@ bool WheelShareWriter::publish(float angleRad, int64_t steadyNs) noexcept
     return true;
 }
 
+bool WheelShareWriter::publishCar(const CarState& car, int64_t steadyNs) noexcept
+{
+    if (m_block == nullptr || !(car.speedMps >= 0.0f && car.speedMps <= 1000.0f)) {
+        return false;
+    }
+    const uint32_t low = static_cast<uint32_t>(car.speedMps * 100.0f) | (car.inPits ? kCarInPits : 0u);
+    m_block->car.store((static_cast<uint64_t>(ticksOf(steadyNs) | 1u) << 32) | low, std::memory_order_release);
+    return true;
+}
+
 void WheelShareWriter::stop() noexcept
 {
     m_block = nullptr;
     m_os.closeBlock();
 }
 
-std::optional<WheelAngle> WheelShareReader::read(int64_t steadyNs) noexcept
+bool WheelShareReader::attached(int64_t steadyNs) noexcept
 {
     if (m_block == nullptr && (!m_lastLookupNs || steadyNs - *m_lastLookupNs >= m_lookupIntervalNs)) {
         m_lastLookupNs = steadyNs;
         m_block = m_os.openBlock();
     }
-    if (m_block != nullptr && m_block->magic.load(std::memory_order_acquire) == kWheelMagic &&
-        m_block->version.load(std::memory_order_relaxed) == kWheelVersion) {
+    return m_block != nullptr && m_block->magic.load(std::memory_order_acquire) == kWheelMagic &&
+           m_block->version.load(std::memory_order_relaxed) == kWheelVersion;
+}
+
+std::optional<CarState> WheelShareReader::car(int64_t steadyNs) noexcept
+{
+    const uint64_t car = attached(steadyNs) ? m_block->car.load(std::memory_order_acquire) : 0;
+    const int32_t age = static_cast<int32_t>(ticksOf(steadyNs) - static_cast<uint32_t>(car >> 32));
+    if (car == 0 || age > kCarMaxAgeNs / kWheelTickNs || age < -(kCarMaxAgeNs / kWheelTickNs)) {
+        return std::nullopt;
+    }
+    const uint32_t low = static_cast<uint32_t>(car);
+    return CarState{static_cast<float>(low & ~kCarInPits) / 100.0f, (low & kCarInPits) != 0};
+}
+
+std::optional<WheelAngle> WheelShareReader::read(int64_t steadyNs) noexcept
+{
+    if (attached(steadyNs)) {
         const uint64_t sample = m_block->sample.load(std::memory_order_acquire);
         if (sample != 0 && isGood(angleOf(sample))) {
             m_sample = sample;

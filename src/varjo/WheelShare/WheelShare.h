@@ -37,11 +37,22 @@ struct WheelShareBlock {
     // Low half: the angle's float bits. High half: when it was read, in kWheelTickNs of the
     // steady clock (the same clock for every process), wrapping after 11.9 hours. 0: none yet.
     std::atomic<uint64_t> sample;
+    // The car, since M12: low half the speed in cm/s with kCarInPits on top, high half the time as
+    // above. 0: nothing known (also an older launcher).
+    std::atomic<uint64_t> car;
 };
 static_assert(std::atomic<uint64_t>::is_always_lock_free && sizeof(std::atomic<uint64_t>) == 8, "the block is shared between processes");
-static_assert(sizeof(WheelShareBlock) == 16, "a changed layout needs a new kWheelVersion");
+static_assert(sizeof(WheelShareBlock) == 24 && offsetof(WheelShareBlock, car) == 16, "a changed layout needs a new kWheelVersion");
 
 inline constexpr int64_t kWheelTickNs = 10000;
+
+inline constexpr uint32_t kCarInPits = 0x80000000u;
+inline constexpr int64_t kCarMaxAgeNs = 2000000000;  // older: the launcher or the game stopped telling
+
+struct CarState {
+    float speedMps = 0.0f;  // never negative
+    bool inPits = false;
+};
 
 struct WheelAngle {
     float angleRad = 0.0f;  // positive: to the right
@@ -74,6 +85,8 @@ public:
     bool started() const noexcept { return m_block != nullptr; }
     // False, and nothing written, when not started or the angle is out of range or not finite.
     bool publish(float angleRad, int64_t steadyNs) noexcept;
+    // The same for a speed that is negative, not finite or above 1000 m/s.
+    bool publishCar(const CarState& car, int64_t steadyNs) noexcept;
     void stop() noexcept;
 
 private:
@@ -93,8 +106,12 @@ public:
 
     // The latest good angle, its age as of steadyNs; nullopt while there never was one.
     std::optional<WheelAngle> read(int64_t steadyNs) noexcept;
+    // What the game said about the car; nullopt when that is older than kCarMaxAgeNs, or never came.
+    std::optional<CarState> car(int64_t steadyNs) noexcept;
 
 private:
+    bool attached(int64_t steadyNs) noexcept;  // a good block is there
+
     WheelShareOs& m_os;
     const int64_t m_lookupIntervalNs;
     const WheelShareBlock* m_block = nullptr;

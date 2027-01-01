@@ -1374,7 +1374,12 @@ void FrameHookLayer::updateHands(MaskSession& m)
     if (m.handSettings.enabled) {
         const int64_t start = m_clock();
         m.tracking.locate(m.viewSpace, m.viewsTime, m.handJoints);
-        m.handsShown = m.hands->update(m.handSettings, m.handJoints, m.viewsTime, m.anchor);
+        bool still = false;
+        if (m_wheel && m.handSettings.stillMarginM > 0.0f) {
+            const std::optional<wheel::CarState> car = m_wheel->car(start);
+            still = car && (car->inPits || car->speedMps < m.handSettings.stillBelowMps);
+        }
+        m.handsShown = m.hands->update(m.handSettings, m.handJoints, m.viewsTime, m.anchor, still);
         const int64_t took = m_clock() - start;
         ++m.windowHandFrames;
         m.windowHandNsSum += took;
@@ -1383,6 +1388,7 @@ void FrameHookLayer::updateHands(MaskSession& m)
             m.windowHandSeen[h] += m.hands->handShown(h) ? 1u : 0u;
         }
         m.windowRimFrames += m.hands->rimShown() ? 1u : 0u;
+        m.windowWideFrames += m.hands->widened() ? 1u : 0u;
     }
     if (!m.handsShown && !before) {
         return;
@@ -1757,8 +1763,8 @@ void FrameHookLayer::writeMaskSummary(diagnostics::FrameWindow& window)
     }
     char hands[160] = "";
     if (m.windowHandFrames > 0) {
-        std::snprintf(hands, sizeof(hands), " | hands left %u right %u wider wheel %u of %u frames, cpu ms mean %.4f max %.4f, failed calls %u",
-            m.windowHandSeen[0], m.windowHandSeen[1], m.windowRimFrames, m.windowHandFrames,
+        std::snprintf(hands, sizeof(hands), " | hands left %u right %u wider wheel %u wider hands %u of %u frames, cpu ms mean %.4f max %.4f, failed calls %u",
+            m.windowHandSeen[0], m.windowHandSeen[1], m.windowRimFrames, m.windowWideFrames, m.windowHandFrames,
             static_cast<double>(m.windowHandNsSum) / m.windowHandFrames / 1.0e6, static_cast<double>(m.windowHandNsMax) / 1.0e6,
             m.tracking.failedCalls());
     }
@@ -1781,6 +1787,7 @@ void FrameHookLayer::writeMaskSummary(diagnostics::FrameWindow& window)
     m.windowHandFrames = 0;
     m.windowHandSeen[0] = m.windowHandSeen[1] = 0;
     m.windowRimFrames = 0;
+    m.windowWideFrames = 0;
     m.windowHandNsSum = 0;
     m.windowHandNsMax = 0;
 }
