@@ -202,12 +202,13 @@ TEST(MaskSwitches, UT15_PackUnpackRoundTrip) {
     MaskSwitches def{true, true, true};
     EXPECT_EQ(packMaskSwitches(def), 0u);
 
-    for (uint32_t bits = 0; bits < 16; ++bits) {
+    for (uint32_t bits = 0; bits < 32; ++bits) {
         MaskSwitches s;
         s.cabin = !(bits & 1u);
         s.wheel = !((bits >> 1) & 1u);
         s.buttonBox = !((bits >> 2) & 1u);
         s.outline = ((bits >> 3) & 1u) != 0;
+        s.hands = !((bits >> 4) & 1u);
         uint32_t packed = packMaskSwitches(s);
         MaskSwitches unpacked = unpackMaskSwitches(packed);
         EXPECT_EQ(unpacked, s);
@@ -216,7 +217,7 @@ TEST(MaskSwitches, UT15_PackUnpackRoundTrip) {
     // Unknown bits are ignored
     MaskSwitches s{false, true, false};
     uint32_t packed = packMaskSwitches(s);
-    uint32_t withUnknown = packed | 0xF0u;
+    uint32_t withUnknown = packed | 0xE0u;
     MaskSwitches unpacked = unpackMaskSwitches(withUnknown);
     EXPECT_EQ(unpacked, s);
 }

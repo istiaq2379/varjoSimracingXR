@@ -62,6 +62,12 @@ struct FakeRenderer {
     srxr::MaskMeshData lastUpdate; // the latest call's counts; its pointers are cleared (the layer may reuse its arrays)
     float lastUpdatePositions[3 * kMaxRecordedMeshVertices] = {};  // copies of the latest call's first vertices
     float lastUpdateAlphas[kMaxRecordedMeshVertices] = {};
+    bool handsResult = true;  // set by the test: false makes updateHands fail
+    int startHandsCalls = 0;
+    int updateHandsCalls = 0;
+    uint32_t handVertices = 0;  // the latest call's; 0: no hands drawn
+    uint32_t handIndices = 0;
+    float handFirst[3] = {};    // its first vertex
     int addSwapchainCalls = 0;
     uint32_t swapchainCount = 0;
     FakeRendererSwapchain swapchains[kMaxFakeRendererSwapchains];

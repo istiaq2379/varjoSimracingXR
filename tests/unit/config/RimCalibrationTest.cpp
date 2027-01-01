@@ -203,6 +203,30 @@ TEST(RigOutline, UT01_OutlineIsOptionalAndSurvivesSaving)
     EXPECT_NE(std::string::npos, loader.check("rig.json", cfg::rigToJson(rig)).error.find("/rigs/0/outline/width_m"));
 }
 
+TEST(RigHands, UT01_HandsAreOptionalAndSurviveSaving)
+{
+    cfg::RigConfig rig = shippedRig();
+    EXPECT_FALSE(rig.rigs[0].hands.has_value());
+    EXPECT_EQ(std::string::npos, cfg::rigToJson(rig).find("hands")) << "not written when the file had none";
+    EXPECT_TRUE(cfg::activeMasks(rig).hands == cfg::HandsConfig{});
+
+    const cfg::RigConfig without = rig;
+    rig.rigs[0].hands = cfg::HandsConfig{0.02, 0.0, 1, 0.5, 0.08, 2.0, 40.0, 6.0};
+    EXPECT_TRUE(rig != without);
+    cfg::ConfigLoader loader(srxr_config_test::absoluteTestFolder());
+    std::string error;
+    ASSERT_TRUE(cfg::registerRigFile(loader, error)) << error;
+    const cfg::LoadResult checked = loader.check("rig.json", cfg::rigToJson(rig));
+    ASSERT_TRUE(checked.accepted) << checked.error;
+    cfg::RigConfig again;
+    ASSERT_TRUE(cfg::rigFromJson(*checked.config, again, error)) << error;
+    EXPECT_TRUE(again == rig);
+    EXPECT_TRUE(cfg::activeMasks(again).hands == *rig.rigs[0].hands);
+
+    rig.rigs[0].hands->steps = 4;  // more than the layer has room for
+    EXPECT_NE(std::string::npos, loader.check("rig.json", cfg::rigToJson(rig)).error.find("/rigs/0/hands/steps"));
+}
+
 // The layer's torus, made from the saved rig.json, is the fitted circle.
 TEST(ApplyRimFit, UT01_TheSavedRimMaskIsTheFittedCircle)
 {

@@ -774,6 +774,46 @@ TEST_F(MaskRendererWarpMesh, UT14_OutlineIsAnOpaqueBandOfItsColourAroundTheCut)
     checkBoxes(drawFresh(2), {{0.25f, 0.0f}}, true);
 }
 
+// The hands (M9): their own mesh, with its own matrix, on top of the masks; gone again with
+// an empty update, and without them the draw is as before.
+TEST_F(MaskRendererWarpMesh, UT14_HandsAreDrawnBesideTheMasksWithTheirOwnMatrix)
+{
+    srxr::MaskRendererError error;
+    const MeshArrays box = meshOf({{0.1f, 0.0f}});
+    ASSERT_TRUE(startWith(box, true, 0, 0, error)) << error.text;
+    EXPECT_FALSE(m_renderer->updateHands(box.data(), error)) << "before startHands";
+    const srxr::MaskMeshData data = box.data();
+    ASSERT_TRUE(m_renderer->startHands(data.indices, data.indexCount, data.vertexCount, error)) << error.text;
+    EXPECT_FALSE(m_renderer->startHands(data.indices, data.indexCount, data.vertexCount - 1, error)) << "an index past the vertices";
+    ASSERT_TRUE(m_renderer->startHands(data.indices, data.indexCount, data.vertexCount, error)) << error.text;
+    uint64_t key = 100;
+    for (const bool shown : {false, true, false}) {
+        SCOPED_TRACE(shown);
+        srxr::MaskMeshData hands = data;
+        hands.coreIndexCount = hands.indexCount;
+        ASSERT_TRUE(m_renderer->updateHands(shown ? hands : srxr::MaskMeshData{}, error)) << error.text;
+        ComPtr<ID3D11Texture2D> texture;
+        makeTexture(texture, DXGI_FORMAT_R8G8B8A8_UNORM, kSize, kSize);
+        ASSERT_TRUE(texture.get() != nullptr);
+        void* textures[] = {texture.get()};
+        ++key;
+        ASSERT_TRUE(m_renderer->addSwapchain(key, swapchainDesc(DXGI_FORMAT_R8G8B8A8_UNORM, kSize, kSize), textures, 1, error)) << error.text;
+        srxr::MaskEyeDraw eye = eyeDraw(0, 0, kSize, kSize);
+        std::copy(eye.clipFromMesh, eye.clipFromMesh + 16, eye.clipFromHands);
+        for (int column = 0; column < 4; ++column) {
+            eye.clipFromHands[column] += 0.5f * eye.clipFromMesh[12 + column];  // x + w / 2
+        }
+        ASSERT_TRUE(m_renderer->draw(key, 0, &eye, 1, error)) << error.text;
+        const std::vector<std::vector<Pixel>> got = readBack(texture.get());
+        m_renderer->removeSwapchain(key);
+        ASSERT_EQ(1u, got.size());
+        const auto alphaAt = [&](float nx) { return int(got[0][static_cast<size_t>(kSize / 2) * kSize + static_cast<size_t>((nx + 1.0f) * 0.5f * kSize)].c[3]); };
+        EXPECT_EQ(0, alphaAt(0.0f)) << "the mask";
+        EXPECT_EQ(shown ? 0 : 255, alphaAt(0.5f)) << "the hands";
+        EXPECT_EQ(255, alphaAt(-0.5f));
+    }
+}
+
 TEST_F(MaskRendererWarpMesh, UT14_RealWorldHalfWritesAlphaHalfInside)
 {
     srxr::MaskRendererError error;

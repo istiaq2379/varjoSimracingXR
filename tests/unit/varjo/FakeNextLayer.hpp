@@ -161,6 +161,17 @@ struct FakeNext {
     XrSpace forcedSpace = XR_NULL_HANDLE;            // the next space gets this handle, as when a runtime reuses one
 
     // What reached the fake.
+    // XR_EXT_hand_tracking: off, xrCreateInstance refuses a request for it, as a runtime does.
+    bool handTracking = false;
+    bool handActive[2] = {true, true};
+    XrVector3f handAt = {0.0f, 1.0f, -0.4f};  // joint j of hand h is there, j cm up and h * 20 cm to the right
+    int handTrackersCreated = 0;
+    int handTrackersDestroyed = 0;
+    int handLocates = 0;
+    XrResult handLocateResult = XR_SUCCESS;
+    XrSpace handLocateSpace = XR_NULL_HANDLE;
+    XrTime handLocateTime = 0;
+
     int createCalls = 0;
     const XrInstanceCreateInfo* createInfo = nullptr;
     XrInstanceCreateInfo createInfoCopy{};

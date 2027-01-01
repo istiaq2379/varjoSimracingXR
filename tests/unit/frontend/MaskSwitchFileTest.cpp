@@ -175,14 +175,15 @@ TEST(MaskSwitchFile, UT31_ToggleEachGroup) {
     }
 }
 
-// parseSwitches(switchesText(s)) gives s back with no messages for all 16 combinations
-TEST(MaskSwitchFile, UT31_RoundTripAll16Combinations) {
-    for (int bits = 0; bits < 16; ++bits) {
+// parseSwitches(switchesText(s)) gives s back with no messages for all 32 combinations
+TEST(MaskSwitchFile, UT31_RoundTripAllCombinations) {
+    for (int bits = 0; bits < 32; ++bits) {
         MaskSwitches s;
         s.cabin = (bits & 1) != 0;
         s.wheel = (bits & 2) != 0;
         s.buttonBox = (bits & 4) != 0;
         s.outline = (bits & 8) != 0;
+        s.hands = (bits & 16) != 0;
         std::string text = switchesText(s);
         auto result = parseSwitches(text);
         ASSERT_TRUE(result.switches.has_value());

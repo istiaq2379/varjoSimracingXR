@@ -409,8 +409,45 @@ void setFakeClock(int64_t nowNs, int64_t stepNs)
 
 void advanceFakeClock(int64_t ns) { g_nowNs.fetch_add(ns); }
 
+namespace
+{
+XRAPI_ATTR XrResult XRAPI_CALL fakeCreateHandTracker(XrSession, const XrHandTrackerCreateInfoEXT* info, XrHandTrackerEXT* tracker)
+{
+    ++g_fake.handTrackersCreated;
+    *tracker = fakeHandle<XrHandTrackerEXT>(info->hand == XR_HAND_LEFT_EXT ? 1 : 2);
+    return XR_SUCCESS;
+}
+XRAPI_ATTR XrResult XRAPI_CALL fakeDestroyHandTracker(XrHandTrackerEXT)
+{
+    ++g_fake.handTrackersDestroyed;
+    return XR_SUCCESS;
+}
+XRAPI_ATTR XrResult XRAPI_CALL fakeLocateHandJoints(XrHandTrackerEXT tracker, const XrHandJointsLocateInfoEXT* info, XrHandJointLocationsEXT* locations)
+{
+    FakeNext& f = g_fake;
+    ++f.handLocates;
+    f.handLocateSpace = info->baseSpace;
+    f.handLocateTime = info->time;
+    if (XR_FAILED(f.handLocateResult)) return f.handLocateResult;
+    const int h = tracker == fakeHandle<XrHandTrackerEXT>(1) ? 0 : 1;
+    locations->isActive = f.handActive[h] ? XR_TRUE : XR_FALSE;
+    for (uint32_t j = 0; j < locations->jointCount; ++j) {
+        XrHandJointLocationEXT& joint = locations->jointLocations[j];
+        joint.locationFlags = f.handActive[h] ? XR_SPACE_LOCATION_POSITION_VALID_BIT : 0;
+        joint.pose = {{0, 0, 0, 1}, {f.handAt.x + 0.2f * h, f.handAt.y + 0.01f * j, f.handAt.z}};
+        joint.radius = 0.01f;
+    }
+    return XR_SUCCESS;
+}
+}  // namespace
+
 PFN_xrVoidFunction fakeFunction(const char* name)
 {
+    if (g_fake.handTracking) {
+        if (std::strcmp(name, "xrCreateHandTrackerEXT") == 0) return reinterpret_cast<PFN_xrVoidFunction>(&fakeCreateHandTracker);
+        if (std::strcmp(name, "xrDestroyHandTrackerEXT") == 0) return reinterpret_cast<PFN_xrVoidFunction>(&fakeDestroyHandTracker);
+        if (std::strcmp(name, "xrLocateHandJointsEXT") == 0) return reinterpret_cast<PFN_xrVoidFunction>(&fakeLocateHandJoints);
+    }
     if (name == nullptr) return nullptr;
     if (std::strcmp(name, "xrGetInstanceProcAddr") == 0) return reinterpret_cast<PFN_xrVoidFunction>(&fakeNextGetInstanceProcAddr);
     if (std::strcmp(name, "xrWaitFrame") == 0) return reinterpret_cast<PFN_xrVoidFunction>(&fakeWaitFrame);
@@ -499,6 +536,9 @@ XRAPI_ATTR XrResult XRAPI_CALL fakeNextCreateApiLayerInstance(const XrInstanceCr
         std::memcpy(f.createLayerInfoTail, tail, (std::min)(tailBytes, sizeof(f.createLayerInfoTail)));
         f.createLayerInfoTailBytes = tailBytes;
         f.createLayerInfoTailHash = fnv1a(tail, tailBytes);
+    }
+    for (const std::string& extension : f.createExtensions) {
+        if (extension == XR_EXT_HAND_TRACKING_EXTENSION_NAME && !f.handTracking) return XR_ERROR_EXTENSION_NOT_PRESENT;
     }
     if (f.throwInCreate) throw std::runtime_error("fake xrCreateApiLayerInstance threw");
     if (XR_FAILED(f.createResult) || instance == nullptr) return f.createResult;

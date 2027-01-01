@@ -1,0 +1,153 @@
+// UT-13 in the layer (M9, SR-05, SR-11): XR_EXT_hand_tracking asked for only when wanted and
+// never at the cost of the game's own instance; the joints located in the game's space; the
+// hand mesh handed to the renderer once a frame; trackers gone with the session.
+
+#include "FrameHookTestGame.hpp"
+
+#include "HandMask.h"
+
+namespace
+{
+using srxr::detection::HandMask;
+}
+
+class FrameHookHands : public FrameHookMaskRigSwitches
+{
+protected:
+    srxr::FrameHookSettings handSettings(bool want = true)
+    {
+        srxr::FrameHookSettings s = switchSettings();
+        s.logQueueLines = 512;
+        s.wantHandTracking = [want] { return want; };
+        return s;
+    }
+    static size_t askedFor()
+    {
+        const auto& e = fakeNext().createExtensions;
+        return static_cast<size_t>(std::count(e.begin(), e.end(), XR_EXT_HAND_TRACKING_EXTENSION_NAME));
+    }
+    static srxr_test::FakeRenderer& renderer() { return srxr_test::fakeRenderer(); }
+};
+
+TEST_F(FrameHookHands, UT13_TheHandsAreDrawnInTheGamesSpaceAndTheTrackersGo)
+{
+    fakeNext().handTracking = true;
+    m_rig->write(rigJson(0.5, true, true), ++m_stamp);
+    MaskGame g;
+    auto layer = rigGame(g, handSettings());
+    ASSERT_FALSE(HasFatalFailure());
+    EXPECT_EQ(1, fakeNext().createCalls);
+    EXPECT_EQ(1u, askedFor());
+    EXPECT_EQ(3u, fakeNext().createExtensions.size()) << "the game's own two stay";
+    EXPECT_EQ(1, renderer().startHandsCalls);
+    EXPECT_EQ(2, fakeNext().handTrackersCreated);
+    EXPECT_EQ(g.space, fakeNext().handLocateSpace);
+    EXPECT_EQ(3 * HandMask::kShellVertices, renderer().handVertices) << "core and the built-in two soft rings";
+    EXPECT_EQ(3 * HandMask::kShellIndices, renderer().handIndices);
+
+    const int locates = fakeNext().handLocates, updates = renderer().updateHandsCalls;
+    ASSERT_EQ(0, g.frames(5));
+    EXPECT_EQ(locates + 10, fakeNext().handLocates) << "both hands, once a frame for both eyes";
+    EXPECT_EQ(updates + 5, renderer().updateHandsCalls);
+    // The first capsule starts at the wrist (joint 1) with its radius and the built-in margin.
+    EXPECT_NEAR(fakeNext().handAt.x, renderer().handFirst[0], 1e-4f);
+    EXPECT_NEAR(fakeNext().handAt.y + 0.01f - 0.02f, renderer().handFirst[1], 1e-4f);
+    // Its matrix is the game's eye, with no rig in between.
+    const srxr_test::FakeRendererDraw& d = renderer().draws[renderer().drawCalls - 1];
+    const srxr::mask::Mat4 eye = srxr::mask::clipFromMesh(toFov(g.views[1].fov), toPose(g.views[1].pose), srxr::detection::identityPose(),
+        maskLoad(srxr::LayerMode::Mask).settings.nearM, maskLoad(srxr::LayerMode::Mask).settings.farM);
+    for (int k = 0; k < 16; ++k) EXPECT_NEAR(eye.m[k], d.eyes[0].clipFromHands[k], 1e-5f);
+
+    const auto destroy = reinterpret_cast<PFN_xrDestroySession>(lookup(g.request, g.instance, "xrDestroySession"));
+    EXPECT_EQ(XR_SUCCESS, destroy(g.session));
+    EXPECT_EQ(2, fakeNext().handTrackersDestroyed);
+}
+
+TEST_F(FrameHookHands, UT13_NothingIsAllocatedPerFrame)
+{
+    fakeNext().handTracking = true;
+    m_rig->write(rigJson(0.5, true, true), ++m_stamp);
+    MaskGame g;
+    srxr::FrameHookSettings settings = handSettings();
+    settings.timingWindowNs = 100'000 * kMs;  // no summary line meanwhile
+    auto layer = rigGame(g, settings);
+    ASSERT_FALSE(HasFatalFailure());
+    const int locates = fakeNext().handLocates;
+    srxr_test::startCountingAllocations();
+    int failures = g.frames(10);
+    fakeNext().handActive[0] = false;  // one hand lost: held, then the wheel's wider mask
+    failures += g.frames(40);
+    const uint64_t allocations = srxr_test::stopCountingAllocations();
+    EXPECT_EQ(0, failures);
+    EXPECT_EQ(0u, allocations);
+    EXPECT_EQ(locates + 100, fakeNext().handLocates);
+}
+
+TEST_F(FrameHookHands, UT13_ARuntimeWithoutHandTrackingStillGetsTheGamesOwnInstance)
+{
+    m_rig->write(rigJson(0.5, true, true), ++m_stamp);
+    MaskGame g;
+    auto layer = rigGame(g, handSettings());  // masked frames, as ever
+    ASSERT_FALSE(HasFatalFailure());
+    EXPECT_EQ(2, fakeNext().createCalls);
+    EXPECT_EQ(0u, askedFor());
+    EXPECT_EQ(2u, fakeNext().createExtensions.size());
+    EXPECT_EQ(0, fakeNext().handLocates);
+    EXPECT_GT(renderer().handVertices, 0u) << "the wheel's wider mask stands in";
+}
+
+TEST_F(FrameHookHands, UT13_NotWantedMeansNothingAsked)
+{
+    fakeNext().handTracking = true;
+    m_rig->write(rigJson(0.5, true, true), ++m_stamp);
+    MaskGame g;
+    auto layer = rigGame(g, handSettings(false));
+    ASSERT_FALSE(HasFatalFailure());
+    EXPECT_EQ(0u, askedFor());
+    EXPECT_EQ(0, fakeNext().handTrackersCreated);
+}
+
+TEST_F(FrameHookHands, UT13_TheSwitchAndTheHandsAlone)
+{
+    fakeNext().handTracking = true;
+    m_rig->write(rigJson(0.5, false, false), ++m_stamp);  // no mask but the hands
+    MaskGame g;
+    auto layer = rigGame(g, handSettings());  // expects a masked frame
+    ASSERT_FALSE(HasFatalFailure());
+    EXPECT_GT(renderer().handVertices, 0u);
+
+    flip(*layer, "hands = off\n");
+    const int locates = fakeNext().handLocates;
+    ASSERT_EQ(0, g.frames(3));
+    EXPECT_EQ(0u, renderer().handVertices);
+    EXPECT_LE(fakeNext().handLocates, locates + 2) << "only the frame that took the switch may have looked";
+    expectGamesFrameWentDown(g);
+
+    flip(*layer, "hands = on\n");
+    ASSERT_EQ(0, g.frames(3));
+    EXPECT_GT(renderer().handVertices, 0u);
+}
+
+TEST_F(FrameHookHands, UT13_LostHandsAndFailuresNeverTakeTheMasksAway)
+{
+    fakeNext().handTracking = true;
+    m_rig->write(rigJson(0.5, true, true), ++m_stamp);
+    MaskGame g;
+    auto layer = rigGame(g, handSettings());
+    ASSERT_FALSE(HasFatalFailure());
+    fakeNext().handLocateResult = XR_ERROR_RUNTIME_FAILURE;
+    ASSERT_EQ(0, g.frames(40));
+    EXPECT_EQ(srxr::FrameHookLayer::MaskState::On, layer->maskStatus().state);
+    EXPECT_GT(renderer().handVertices, 0u) << "the wheel's wider mask";
+    flip(*layer, "wheel = off\n");  // no wheel masks: no wider one either
+    ASSERT_EQ(0, g.frames(3));
+    EXPECT_EQ(0u, renderer().handVertices);
+
+    flip(*layer, "wheel = on\n");
+    renderer().handsResult = false;
+    ASSERT_EQ(0, g.frames(3));
+    const int updates = renderer().updateHandsCalls;
+    ASSERT_EQ(0, g.frames(3));
+    EXPECT_EQ(updates, renderer().updateHandsCalls) << "given up for the session";
+    EXPECT_EQ(srxr::FrameHookLayer::MaskState::On, layer->maskStatus().state);
+}

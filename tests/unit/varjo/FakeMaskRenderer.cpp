@@ -57,6 +57,22 @@ public:
         return true;
     }
 
+    bool startHands(const uint32_t*, uint32_t, uint32_t, srxr::MaskRendererError&) override
+    {
+        ++g_renderer.startHandsCalls;
+        return true;
+    }
+    bool updateHands(const srxr::MaskMeshData& mesh, srxr::MaskRendererError& error) override
+    {
+        FakeRenderer& r = g_renderer;
+        ++r.updateHandsCalls;
+        r.handVertices = mesh.vertexCount;
+        r.handIndices = mesh.indexCount;
+        for (int i = 0; mesh.vertexCount > 0 && i < 3; ++i) r.handFirst[i] = mesh.positions[i];
+        if (!r.handsResult) error.set("%s (updateHands)", r.errorText);
+        return r.handsResult;
+    }
+
     bool addSwapchain(uint64_t key, const srxr::MaskSwapchainDesc& desc, void* const* textures, uint32_t textureCount,
         srxr::MaskRendererError& error) override
     {
