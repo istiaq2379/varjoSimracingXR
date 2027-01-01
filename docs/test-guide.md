@@ -21,7 +21,8 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M10 | Switch parts in a settings file | Ready to test | 15 min |
 | M11 | The cost in numbers: time, memory, missed frames | Ready to test | 60 min |
 | M12 | A full race with SimHub and Crew Chief | Ready to test | 60 min |
-| M12b to M19 | Steps are written at the end of this guide | Planned, not built yet | |
+| M12b | Your desktop as a panel in the game | Ready to test | 15 min |
+| M13 to M19 | Steps are written at the end of this guide | Planned, not built yet | |
 
 ## Before every session
 
@@ -32,9 +33,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M12, so one install covers all the tests below.
+The newest build contains every milestone up to M12b, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `varjo-xr4-integration-dev/m12-full-race`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `varjo-xr4-integration-dev/m12b-desktop-panel`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -363,13 +364,32 @@ You need M5, M7 and M9 to work.
 
 **Send:** the layer's log, `SimRacingXR_Health.txt`, and what you saw in steps 2, 3 and 5.
 
-## M12b to M19: planned tests
+## M12b: the desktop in the headset
+
+**What:** one button shows your Windows desktop as a panel in the game, and hides it again.
+
+You need the headset menu (M5) to work.
+
+1. In the launcher, under **Buttons and keys**, choose the action `desktop`. Click **Add a button**, then press a button on your wheel that iRacing doesn't use.
+2. Start iRacing, sit in the car and press that button. Your main monitor shows as a panel in front of you, with the mouse pointer on it.
+3. Use the mouse and keyboard: open a web page and type something. Read a few lines of text.
+4. Press the button again: the panel is gone.
+5. Show it again and press Shift+Down twice. The menu covers the desktop, then the desktop is back. If nothing happens, click the iRacing window first.
+6. Drive 5 minutes with the panel and 5 minutes without it, with diagnostics on `development` as in M11.
+7. Close iRacing with the panel open, and start it again. The panel is not there until you press the button.
+
+**Pass when:** you can read the text, the pointer is where you expect it, the button works every time, and there are no more missed frames than without the panel.
+
+**If it isn't right:** the size, distance and number of pictures a second are under `desktopPanel` in `launcher.json`. If the panel doesn't show, the launcher says why in red under **Headset menu**.
+
+**Send:** a photo through the lens, the CSV of step 6, and when you had the panel open.
+
+## M13 to M19: planned tests
 
 **These are not ready to run.** The milestones aren't built yet. The steps come from the plan, so you can see what is coming and what you need for it. Names of buttons and files can still change. Each section moves up and loses the word "planned" when its build is ready.
 
 | Milestone | What it adds | You need | Time |
 | --- | --- | --- | --- |
-| M12b | Your desktop as a panel in the game | iRacing | 15 min |
 | M13 | Le Mans Ultimate, and games started as usual | Le Mans Ultimate | 60 min |
 | M14 | Assetto Corsa EVO and EA Sports WRC | Both games | 90 min |
 | M15 | RaceRoom, with and without DXVK | RaceRoom | 45 min |
@@ -377,20 +397,6 @@ You need M5, M7 and M9 to work.
 | M17 | Button box lights up, legs and pedals show | Button box | 30 min |
 | M18 | Every setting on the desktop and in the headset | iRacing | 40 min |
 | M19 | Release | Every game | Several evenings |
-
-## M12b (planned): the desktop in the headset
-
-**What:** one button shows your Windows desktop as a panel in the game.
-
-1. In the launcher, give the new desktop action a button on the wheel.
-2. Drive in iRacing and press it. Your desktop shows as a panel in front of you.
-3. Use the mouse and keyboard on it: open a web page and type something.
-4. Press the button again: the panel is gone.
-5. Drive 5 minutes with the panel and 5 minutes without it, with diagnostics on `development` as in M11.
-
-**Pass when:** you can read the text, the mouse is where you expect it, the button works every time, and there are no more missed frames than without the panel.
-
-**Send:** a photo through the lens and the CSV of step 5.
 
 ## M13 (planned): Le Mans Ultimate, and games started as usual
 

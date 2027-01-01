@@ -62,6 +62,7 @@
 | UT-20 | WheelCalibration | Fit 12 rim points with 1 mm noise | Centre within 1 mm, axis within 0.2° | Pass (044a7bd) |
 | UT-21 | PoseFilter | Still pose with jitter, then a fast move | Jitter cut at rest; lag under 1 frame at speed | Not run |
 | UT-38 | HeadsetPanel | Open, update and close the menu, then stop the launcher, keep the texture busy, and have the runtime refuse the frame | Quad added only while open; the game's frame always goes down; masks unaffected | Pass |
+| UT-45 | DesktopPanel | Read good and refused `desktopPanel` sections; switch the desktop on and off, with the menu over it, a lost capture and a texture that fails; every kind of mouse pointer | Drawn at its pace, only when it changed, and never an old desktop; each failure named; off captures nothing | Passed on a Mac stand-in; Windows CI pending |
 | UT-39 | HeadsetMenu | Read good and refused `headsetMenu` sections; press each key with the menu open and closed | A key without Ctrl, Alt or Win accepted here only; the Down of Shift+Down doesn't move the selection; keys other than the menu key do nothing while it is closed; each press does one thing | Pass |
 | UT-42 | WheelReader | Choose a wheel, turn it lock to lock, unplug it and plug it in again; save the settings, also over a broken file | The layer gets the angle, and the last one while the wheel is gone; a broken file is never written over | Pass (044a7bd) |
 
