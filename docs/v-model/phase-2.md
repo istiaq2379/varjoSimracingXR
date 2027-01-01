@@ -60,6 +60,7 @@
 | UT-21 | PoseFilter | Still pose with jitter, then a fast move | Jitter cut at rest; lag under 1 frame at speed | Not run |
 | UT-38 | HeadsetPanel | Open, update and close the menu, then stop the launcher, keep the texture busy, and have the runtime refuse the frame | Quad added only while open; the game's frame always goes down; masks unaffected | Pass |
 | UT-39 | HeadsetMenu | Read good and refused `headsetMenu` sections; press each key with the menu open and closed | A key without Ctrl, Alt or Win accepted here only; the Down of Shift+Down doesn't move the selection; keys other than the menu key do nothing while it is closed; each press does one thing | Pass |
+| UT-42 | WheelReader | Choose a wheel, turn it lock to lock, unplug it and plug it in again; save the settings, also over a broken file | The layer gets the angle, and the last one while the wheel is gone; a broken file is never written over | Not run |
 
 ### Integration tests
 

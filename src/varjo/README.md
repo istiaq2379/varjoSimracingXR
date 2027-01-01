@@ -29,6 +29,14 @@ In mode mask the masks come from `%LOCALAPPDATA%\SimRacingXR\config\rig.json` (S
 
 **No masks.** A rig.json whose masks are all off (or all refused) is allowed: the mesh is empty, nothing is drawn, and frames go down as the game sent them, with `no_masks` in the summary's `unmasked because`. Turning a mask back on masks again from the next frame. At session start with the test box (no config folder) an empty mesh still falls back to pass-through for the session.
 
+### Masks that turn with the steering wheel (M7)
+
+A wheel's mask with `turns_with_wheel` turns about the hub, which is the middle and axis of that wheel's first torus (SR-03, UT-14, UT-15, UT-35). The launcher reads the wheel and shares the angle through a small block of shared memory ([WheelShare/WheelShare.h](WheelShare/WheelShare.h), IF-14), `Local\SimRacingXR.Wheel.<user SID>`; no input code runs in the game.
+
+- The layer maps the block read-only, looks for it once a second while there is none, and never waits. It accepts a finite angle within ±20 rad and keeps the last good one, so a launcher that stops leaves the masks where they were. Without a launcher they are straight.
+- The angle is read once per frame, at the first eye's draw, for both eyes. Nothing is uploaded: the turning masks are the last vertices of the mesh, and the vertex shader uses a second matrix for them.
+- Once a second the log says `wheel angle in N of M frames, age ms max X`: how old the angle was when a frame used it, which is what the steering adds to the lag.
+
 ### The mask list
 
 M4 draws a list of masks instead of one box (SR-01, SR-07, SR-11, SR-14; IF-02; UT-14, UT-15). Each mask is a `LayerMask` (`FrameHook/LayerMasks.h`): a MaskGeometry box, cylinder or torus with its pose, in the mask anchor's space, plus:
