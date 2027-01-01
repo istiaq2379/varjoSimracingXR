@@ -2,9 +2,11 @@
 #include "WinUtil.h"
 
 #include <windows.h>
+#include <commdlg.h>
 #include <shellapi.h>
 #include <tlhelp32.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
@@ -384,6 +386,28 @@ void postWake(void* hwnd) { PostMessageW(static_cast<HWND>(hwnd), kWakeMessage, 
 void waitForMessage(unsigned int milliseconds)
 {
     MsgWaitForMultipleObjectsEx(0, nullptr, milliseconds, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+}
+
+std::optional<std::filesystem::path> chooseJsonFile(void* hwnd, bool save, const std::string& suggestedName, std::string& error)
+{
+    std::vector<wchar_t> file(32768, L'\0');
+    const std::wstring name = widen(suggestedName);
+    std::copy_n(name.begin(), std::min(name.size(), file.size() - 1), file.begin());
+    OPENFILENAMEW ask{};
+    ask.lStructSize = sizeof(ask);
+    ask.hwndOwner = static_cast<HWND>(hwnd);
+    ask.lpstrFilter = L"SimRacingXR (*.json)\0*.json\0";
+    ask.lpstrFile = file.data();
+    ask.nMaxFile = static_cast<DWORD>(file.size());
+    ask.lpstrDefExt = L"json";
+    ask.Flags = OFN_NOCHANGEDIR | OFN_HIDEREADONLY | (save ? OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST : OFN_FILEMUSTEXIST);
+    if (save ? GetSaveFileNameW(&ask) : GetOpenFileNameW(&ask)) {
+        return std::filesystem::path(file.data());
+    }
+    if (const DWORD code = CommDlgExtendedError(); code != 0) {
+        error = "Windows can't show its file window (code " + std::to_string(code) + ")";
+    }
+    return std::nullopt;
 }
 
 bool openFolder(const std::filesystem::path& folder, std::string& error)

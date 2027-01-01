@@ -19,15 +19,21 @@ enum class MenuKey { ToggleMenu, Up, Down, Left, Right, Enter };
 
 // ---- The lines -------------------------------------------------------------------
 
-enum class MenuLine { CabinMask, WheelMask, ButtonBoxMask, Outlines, Recenter, MaskToMove, PositionX, PositionY, PositionZ, Close };
-
-// From top to bottom.
-inline constexpr std::array<MenuLine, 10> kMenuLines = {
-    MenuLine::CabinMask,  MenuLine::WheelMask, MenuLine::ButtonBoxMask, MenuLine::Outlines,  MenuLine::Recenter,
-    MenuLine::MaskToMove, MenuLine::PositionX, MenuLine::PositionY,     MenuLine::PositionZ, MenuLine::Close,
+enum class MenuLine {
+    CabinMask, WheelMask, ButtonBoxMask, Outlines, Recenter, MaskToMove, PositionX, PositionY, PositionZ,
+    FittedWheel, FittedButtonBox, SettingsOf, SettingsPart, Setting, SettingValue, Close
 };
 
-enum class LineKind { Switch, Button, Choice, Step };
+// From top to bottom.
+inline constexpr std::array<MenuLine, 16> kMenuLines = {
+    MenuLine::CabinMask,  MenuLine::WheelMask, MenuLine::ButtonBoxMask, MenuLine::Outlines,  MenuLine::Recenter,
+    MenuLine::MaskToMove, MenuLine::PositionX, MenuLine::PositionY,     MenuLine::PositionZ,
+    MenuLine::FittedWheel, MenuLine::FittedButtonBox, MenuLine::SettingsOf, MenuLine::SettingsPart, MenuLine::Setting, MenuLine::SettingValue,
+    MenuLine::Close,
+};
+
+// Other: a choice of the launcher's own, which the menu only shows and passes on (M18).
+enum class LineKind { Switch, Button, Choice, Step, Other };
 
 const char* label(MenuLine line);  // "Cabin mask", "Left / right", ...
 LineKind kind(MenuLine line);
@@ -55,7 +61,11 @@ struct MoveMasks {  // move the mask chosen on MaskToMove, or all, by this much,
     Axis axis;
     double meters;
 };
-using MenuAction = std::variant<NoAction, OpenMenu, CloseMenu, SetMask, SetOutlines, RecenterRig, ChooseMask, MoveMasks>;
+struct ChangeOther {  // an Other line: the next one or a step more (+1), or back (-1)
+    MenuLine line;
+    int step;
+};
+using MenuAction = std::variant<NoAction, OpenMenu, CloseMenu, SetMask, SetOutlines, RecenterRig, ChooseMask, MoveMasks, ChangeOther>;
 
 // ---- The menu --------------------------------------------------------------------
 
@@ -83,6 +93,7 @@ public:
     // - A button: Enter presses it. Close also closes the menu.
     // - Mask to move: Left is the one before, Right and Enter the next. Which mask that is,
     //   the caller knows.
+    // - An Other line: Left is -1, Right and Enter +1.
     // - A position: Left is one step in the minus direction of the axis, Right one step plus.
     MenuAction press(MenuKey key, const KnownSwitches& switches);
 

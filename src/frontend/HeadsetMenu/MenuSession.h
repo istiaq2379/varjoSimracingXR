@@ -46,6 +46,12 @@ struct RigMaskList {
 };
 using RigMasks = std::optional<RigMaskList>;  // nullopt: rig.json can't be used
 
+// What an Other line shows now (M18), and a hint for when it is selected.
+struct ChoiceText {
+    std::string value;
+    std::string hint;
+};
+
 class MenuActions {
 public:
     virtual ~MenuActions() = default;
@@ -61,6 +67,10 @@ public:
     // more nothing moves, never another mask.
     virtual MenuMessage moveMask(const std::string& key, const std::string& name, Axis axis, double metres) = 0;
     virtual MenuMessage moveAllMasks(Axis axis, double metres) = 0;
+
+    // The Other lines. nullopt: there is nothing to choose.
+    virtual std::optional<ChoiceText> otherText(MenuLine) { return std::nullopt; }
+    virtual MenuMessage changeOther(MenuLine, int /*step*/) { return {"Nothing to choose here.", true}; }
 };
 
 // ---- The keys ---------------------------------------------------------------------------
@@ -96,6 +106,9 @@ struct MenuView {
 // Equal views need no new picture.
 bool operator==(const MenuView& a, const MenuView& b);
 inline bool operator!=(const MenuView& a, const MenuView& b) { return !(a == b); }
+
+// The first of `shown` rows to draw, so that the selected one is among them.
+std::size_t firstShownRow(const MenuView& view, std::size_t shown);
 
 // "35.0 cm down": the direction in words instead of a sign (rig space: +X right, +Y up, +Z back
 // towards the driver). "0.0 cm" when it rounds to zero.

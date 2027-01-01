@@ -83,6 +83,10 @@ void postWake(void* hwnd);
 // Lets the thread sleep until a message comes or the time is over.
 void waitForMessage(unsigned int milliseconds);
 
+// Windows' own window to choose a .json file to open, or to save under. nullopt: cancelled, or
+// error says why not. Blocks until it is closed; the thread's messages still run.
+std::optional<std::filesystem::path> chooseJsonFile(void* hwnd, bool save, const std::string& suggestedName, std::string& error);
+
 // Opens a folder in Explorer. Returns false and sets error on failure.
 bool openFolder(const std::filesystem::path& folder, std::string& error);
 // Puts UTF-8 text on the clipboard as Unicode text.

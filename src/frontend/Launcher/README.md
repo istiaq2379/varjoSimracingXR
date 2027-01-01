@@ -156,6 +156,8 @@ Edits `%LOCALAPPDATA%\SimRacingXR\config\rig.json`, the file the layer takes its
 | Rig | `active_rig` | Shown, not editable; other rigs in the file are kept as they are. |
 | **Wheel fitted**, **Button box fitted** | `active_wheel`, `active_button_box` | The active rig's wheels (button boxes) and "(none)". Only the fitted one's masks are listed and drawn. |
 | Mask list: checkbox | `enabled` | On: the layer draws it. Off: kept in the file, not drawn. Every mask of the rig, the fitted wheel and the fitted button box, in the order the layer draws them. Click a name to select it. |
+| **Export...**, **Import...** (wheel, button box) | the whole wheel or button box | Saves the fitted one with its masks, and a wheel's rim measurement, in a file you choose; adds one from such a file and fits it (M18) |
+| **Undo the last rim measurement** | the wheel's masks, and calibration.json | Puts back what was there before the bench saved the last rim, from `calibration-undo.json`. Press it again to undo that (M18) |
 | **Hole size** | the shape's sizes | Grows or shrinks the selected mask uniformly, percent of its base sizes (25 % to 300 % by default); as M3, the file holds only base x factor, and selecting a mask starts it at 100 %. |
 | Width, Height, Depth (box); Radius, Length (cylinder); Major radius, Minor radius (torus) | `size_m`; `radius_m`, `length_m`; `major_radius_m`, `minor_radius_m` | Base sizes, cm. |
 | Facets (cylinder, torus) | `segments`; `major_segments`, `minor_segments` | Facets of the mesh, within the schema's 3 to 256. |
@@ -193,7 +195,11 @@ The angle is read every `poll_ms` (input.json, 2 ms) on a thread of its own. Whe
 
 Shows the menu's key, whether the menu is open, the graphics adapter it is drawn on, and in red why there is no menu or which key can't be used. The menu, its keys, moving one mask or all of them, and its settings: [HeadsetMenu](../HeadsetMenu/README.md). A refused `headsetMenu.hotkey` or a broken game list turns only the menu off.
 
-### 10. Run log (IF-09, "Proof of a working change")
+### 10. All settings (M18, SR-14, IF-08, UT-22)
+
+Every setting of the seven config files, as their schemas describe them ([Editor](../Editor/README.md)). Choose a file, open its parts, and point at a setting to read what it does. Nothing is written until you click **Save**. A wrong value is named at once and keeps **Save** grey; **Undo changes** goes back to the file. If the file changed meanwhile, nothing is saved and the window says so.
+
+### 11. Run log (IF-09, "Proof of a working change")
 
 
 | Control | What it does |

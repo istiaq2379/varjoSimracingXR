@@ -130,6 +130,7 @@ public:
 
     void refresh();  // reads both files again
     const config::InputConfig& input() const { return input_; }
+    const config::CalibrationConfig& calibration() const { return calibration_; }
     // For the rig's fitted wheel; no wheel: the default.
     double rangeDeg(const std::string& rig, const std::string& wheel) const { return calibration_.rotationRangeDeg(rig, wheel); }
     const std::string& error() const { return error_; }  // of the last refresh; what was good before stays in use

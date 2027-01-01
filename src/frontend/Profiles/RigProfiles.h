@@ -7,6 +7,7 @@
 // leaves the config as it was and says why.
 #pragma once
 
+#include "DeviceFile.h"
 #include "RigConfig.h"
 #include "RimCalibration.h"
 
@@ -47,8 +48,12 @@ struct DeviceRef {
 Change addDevice(config::RigConfig& config, Device device, const std::string& name, const std::optional<DeviceRef>& from);
 // nullopt: none fitted.
 Change useDevice(config::RigConfig& config, Device device, const std::optional<std::string>& id);
-// The fitted one; the one after the last is the first.
-Change useNextDevice(config::RigConfig& config, Device device);
+// The fitted one; the one after the last is the first. step -1: the one before.
+Change useNextDevice(config::RigConfig& config, Device device, int step = 1);
+// One from a file (M18), under its own name; its id changes when the rig has that id already.
+Change importDevice(config::RigConfig& config, const config::DeviceFile& file);
+// Its rim measurement, for the wheel that importDevice gave this id. True when there is one.
+bool importRecord(config::CalibrationConfig& calibration, const config::DeviceFile& file, const std::string& rig, const std::string& id);
 Change renameDevice(config::RigConfig& config, Device device, const std::string& id, const std::string& name);
 Change removeDevice(config::RigConfig& config, Device device, const std::string& id);  // a fitted one: none is fitted then
 

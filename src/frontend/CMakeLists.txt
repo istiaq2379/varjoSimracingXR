@@ -155,6 +155,14 @@ target_link_libraries(srxr_setup_logic PUBLIC srxr_test_mask_logic srxr_config s
 target_compile_features(srxr_setup_logic PUBLIC cxx_std_17)
 srxr_frontend_warnings(srxr_setup_logic)
 
+# Portable: the forms made from the config files' schemas, for the window and the headset menu
+# (M18; SR-14, IF-08, UT-22).
+add_library(srxr_editor_logic STATIC Editor/SettingsForm.cpp Editor/SettingsStore.cpp Editor/SettingsPicker.cpp)
+target_include_directories(srxr_editor_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Editor")
+target_link_libraries(srxr_editor_logic PUBLIC srxr_menu_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_gameprofiles srxr_config)
+target_compile_features(srxr_editor_logic PUBLIC cxx_std_17)
+srxr_frontend_warnings(srxr_editor_logic)
+
 # Portable: reading the steering wheel without DirectInput (M7; SR-03, UT-42), and its
 # settings in input.json and calibration.json. srxr_panelshare has WheelShare, the
 # launcher's side of IF-14.
@@ -256,8 +264,8 @@ add_executable(SimRacingXR_Launcher WIN32
     Buttons/ButtonInputsWin.cpp
     HeadsetMenu/MenuPictureWin.cpp)
 target_link_libraries(SimRacingXR_Launcher PRIVATE
-    srxr_gameprofiles srxr_button_logic srxr_setup_logic srxr_menu_logic srxr_wheel_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_openxr srxr_diagnostics srxr_diagnostics_win srxr_imgui
-    shell32 user32 advapi32 dinput8 dxguid)
+    srxr_editor_logic srxr_gameprofiles srxr_button_logic srxr_setup_logic srxr_menu_logic srxr_wheel_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_openxr srxr_diagnostics srxr_diagnostics_win srxr_imgui
+    shell32 comdlg32 user32 advapi32 dinput8 dxguid)
 target_compile_definitions(SimRacingXR_Launcher PRIVATE
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
     SRXR_LAUNCHER_VERSION="${SimRacingXRFrontend_VERSION}"

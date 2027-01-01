@@ -265,7 +265,7 @@ Change useDevice(cfg::RigConfig& config, Device device, const std::optional<std:
     return {id.value_or(std::string()), {}};
 }
 
-Change useNextDevice(cfg::RigConfig& config, Device device)
+Change useNextDevice(cfg::RigConfig& config, Device device, int step)
 {
     cfg::RigProfile* rig = activeRig(config);
     if (rig == nullptr) {
@@ -277,8 +277,43 @@ Change useNextDevice(cfg::RigConfig& config, Device device)
     }
     std::optional<std::string>& fitted = fittedOf(*rig, device);
     const auto now = fitted ? findId(devices, *fitted) : devices.end();
-    fitted = now == devices.end() || now + 1 == devices.end() ? devices.front().id : (now + 1)->id;
+    const std::size_t at = static_cast<std::size_t>(now - devices.begin());  // devices.size(): none
+    fitted = devices[step > 0 ? (at + 1 < devices.size() ? at + 1 : 0) : (at > 0 ? at : devices.size()) - 1].id;
     return {*fitted, {}};
+}
+
+Change importDevice(cfg::RigConfig& config, const cfg::DeviceFile& file)
+{
+    const Device device = file.kind == cfg::MaskOwner::Wheel ? Device::Wheel : Device::ButtonBox;
+    cfg::RigConfig next = config;
+    const Change change = addDevice(next, device, file.device.name.empty() ? file.device.id : file.device.name, std::nullopt);
+    if (!change.ok()) {
+        return change;
+    }
+    std::vector<cfg::DeviceConfig>& devices = devicesOf(*activeRig(next), device);
+    cfg::DeviceConfig& added = *findId(devices, change.id);
+    added.masks = file.device.masks;
+    // Its own id, when that is free here: the same file gives the same wheel again.
+    const auto same = findId(devices, file.device.id);
+    if (same == devices.end()) {
+        added.id = file.device.id;
+        fittedOf(*activeRig(next), device) = added.id;
+    }
+    const std::string id = added.id;
+    config = std::move(next);
+    return {id, {}};
+}
+
+bool importRecord(cfg::CalibrationConfig& calibration, const cfg::DeviceFile& file, const std::string& rig, const std::string& id)
+{
+    if (!file.record) {
+        return false;
+    }
+    cfg::DeviceFile here = file;
+    here.rig = here.record->rig = rig;
+    here.device.id = here.record->wheel = id;
+    cfg::restoreRecord(calibration, here);
+    return true;
 }
 
 Change renameDevice(cfg::RigConfig& config, Device device, const std::string& id, const std::string& name)

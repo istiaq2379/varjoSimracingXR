@@ -24,6 +24,7 @@ constexpr float kSmallFont = 30.0f;
 constexpr float kMargin = 28.0f;
 constexpr float kRowHeight = 51.0f;
 constexpr float kFirstRow = 74.0f;
+constexpr std::size_t kRowsShown = 10;  // what fits above the message
 
 constexpr ImU32 kBackground = IM_COL32(16, 19, 24, 255);
 constexpr ImU32 kRule = IM_COL32(58, 66, 78, 255);
@@ -86,7 +87,15 @@ void drawView(ImDrawList& list, const MenuView& view, ImFont* lineFont, ImFont* 
     text(smallFont, margin, (kFirstRow * unit - smallSize) * 0.5f, kQuiet, "SimRacingXR");
 
     float y = kFirstRow * unit;
-    for (const MenuView::Row& row : view.rows) {
+    const std::size_t first = firstShownRow(view, kRowsShown);
+    const std::size_t end = std::min(first + kRowsShown, view.rows.size());
+    const char* const more = end == view.rows.size() ? "More above" : first == 0 ? "More below" : "More above and below";
+    if (view.rows.size() > kRowsShown) {
+        const float moreWidth = smallFont->CalcTextSizeA(smallSize, 1.0e6f, 0.0f, more).x;
+        text(smallFont, width - margin - moreWidth, (kFirstRow * unit - smallSize) * 0.5f, kQuiet, more);
+    }
+    for (std::size_t i = first; i < end; ++i) {
+        const MenuView::Row& row = view.rows[i];
         if (row.selected) {
             list.AddRectFilled(ImVec2(margin * 0.5f, y), ImVec2(width - margin * 0.5f, y + rowHeight), kSelected, 8.0f * unit);
         } else {

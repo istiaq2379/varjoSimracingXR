@@ -32,7 +32,7 @@ const char* hint(MenuLine line, bool known)
     case MenuLine::PositionX: return known ? "Left key: left. Right key: right." : kNoRig;
     case MenuLine::PositionY: return known ? "Left key: down. Right key: up." : kNoRig;
     case MenuLine::PositionZ: return known ? "Left key: forward. Right key: back, towards you." : kNoRig;
-    case MenuLine::Close: break;
+    default: break;
     }
     return "";
 }
@@ -103,6 +103,16 @@ bool operator==(const MenuView& a, const MenuView& b)
         }
     }
     return a.message == b.message && a.keys == b.keys;
+}
+
+std::size_t firstShownRow(const MenuView& view, std::size_t shown)
+{
+    for (std::size_t i = shown; i < view.rows.size(); ++i) {
+        if (view.rows[i].selected) {
+            return i + 1 - shown;
+        }
+    }
+    return 0;
 }
 
 const char* directionText(Axis axis, double metres)
@@ -357,6 +367,8 @@ void MenuSession::press(MenuKey key)
         chooseNext(choice->step);
     } else if (const auto* masks = std::get_if<MoveMasks>(&action)) {
         move(masks->axis, masks->meters);
+    } else if (const auto* other = std::get_if<ChangeOther>(&action)) {
+        message_ = actions_.changeOther(other->line, other->step);
     }
 }
 
@@ -383,9 +395,12 @@ MenuView MenuSession::view() const
         row.kind = kind(rows[i].line);
         row.on = rows[i].on;
         row.selected = rows[i].selected;
+        const std::optional<ChoiceText> other = row.kind == LineKind::Other ? actions_.otherText(rows[i].line) : std::nullopt;
         const bool aboutMasks = row.kind == LineKind::Choice || row.kind == LineKind::Step;
         const bool known = row.kind == LineKind::Switch ? row.on.has_value() : !aboutMasks || list.has_value();
-        if (!known) {
+        if (row.kind == LineKind::Other) {
+            row.value = other ? other->value : "None";
+        } else if (!known) {
             row.value = "Unknown";
         } else if (row.kind == LineKind::Switch) {
             row.value = *row.on ? "On" : "Off";
@@ -416,6 +431,8 @@ MenuView MenuSession::view() const
             view.message = message_;
         } else if (centreNeeded(layer_) || maskingOff(layer_)) {
             view.message = {centreText(layer_, recenterKey_), centreNeeded(layer_)};
+        } else if (row.kind == LineKind::Other) {
+            view.message = {other ? other->hint : std::string(), false};
         } else {
             view.message = {hint(rows[i].line, known), !known};
             if (aboutMasks && now.mask != nullptr && !now.mask->hidden.empty()) {

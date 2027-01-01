@@ -23,6 +23,7 @@
 #include "ButtonMapping.h"
 #include "RecenterHotkey.h"
 #include "RigProfiles.h"
+#include "SettingsPicker.h"
 #include "SetupCheck.h"
 #include "StatusWorker.h"
 #include "TestMaskFile.h"
@@ -123,6 +124,7 @@ private:
     void drawWheel();     // "Steering wheel"
     void drawButtons();   // "Buttons and keys" (M8c)
     void drawHeadsetMenu();
+    void drawSettings();  // "All settings": every file, as its schema says (M18)
     void drawRunLog(const StatusSnapshot& s);
     void startBench(const StatusSnapshot& s, LayerMode mode);
     void writeRunLog(const StatusSnapshot& s, const std::vector<std::string>& acceptedWarnings);
@@ -281,6 +283,30 @@ private:
     std::string buttonError_;
     std::string buttonInfo_;  // the last action
     bool buttonFailed_ = false;
+
+    // Every setting (M18). The draft is what the window shows; only Save writes it.
+    void openDraft();
+    bool drawField(const editor::Field& field);  // true: the draft changed
+    std::optional<editor::SettingsStore> settings_;
+    std::size_t draftFile_ = 0;  // in settingsFiles()
+    editor::SettingsStore::Opened draftOpened_;
+    config::json::Value draft_;
+    std::vector<editor::Field> draftFields_;
+    bool draftChanged_ = false;
+    std::string draftProblem_;  // why the draft can't be saved
+    std::string draftInfo_;
+    std::int64_t draftRefreshMs_ = 0;
+
+    // A wheel or button box to and from a file, and the last rim measurement undone (M18).
+    enum class FileJob { None, ExportWheel, ExportButtonBox, Import, UndoCalibration };
+    void runFileJob(FileJob job);  // between two frames: Windows' file window blocks
+    void undoCalibration();
+    FileJob fileJob_ = FileJob::None;
+    bool undoThere_ = false;  // kCalibrationUndoFileName exists
+
+    std::optional<menu::ChoiceText> otherText(menu::MenuLine line) override;
+    menu::MenuMessage changeOther(menu::MenuLine line, int step) override;
+    std::optional<editor::SettingsPicker> picker_;
 
     // The headset menu (M5): launcher.json's headsetMenu section and its games.
     // Games (M13): games.json, read again once a second while the section is open.

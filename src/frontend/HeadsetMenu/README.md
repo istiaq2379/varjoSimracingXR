@@ -13,7 +13,7 @@ SimRacingXR_Launcher draws the menu and registers its keys; the layer only shows
 | Left, Right | Nothing | A mask: off, on. Mask to move: the one before, the next. A position line: Left moves one step left, down or forward; Right moves one step right, up or back |
 | Enter | Nothing | Recenter or Close: presses it. A mask: flips it. Mask to move: the next |
 
-Lines: Cabin mask, Wheel mask, Button box mask, Recenter, Mask to move, Left / right, Down / up, Forward / back, Close.
+Lines: Cabin mask, Wheel mask, Button box mask, Show outlines, Recenter, Mask to move, Left / right, Down / up, Forward / back, Wheel fitted, Button box fitted, Settings of, Part, Setting, Value, Close. Ten fit in the picture; it scrolls, and says at the top that there is more.
 
 - The menu key is registered only while a game from `launcher.json` is in front (`games[].layerProcess`; without one, the exe srxr starts), and the other keys only while the menu is open as well. They are given back when another window comes to the front, the menu closes or the launcher ends.
 - The launcher makes the menu's texture when it starts and announces it with the menu closed, so the layer prepares for it before the first opening. The first picture and the opening are published together. If the texture can't be made at the start, the window says so and the first opening tries again.
@@ -41,6 +41,12 @@ The file also says whether this game can show the menu: `"menu": "off"`, with a 
 | Recenter | The same request as the recenter hotkey |
 | Mask to move | Chooses what the next three lines move: one of the masks fitted now (the rig's own, then the wheel's, then the button box's), or All masks, the last choice |
 | Left / right (X), Down / up (Y), Forward / back (Z) | Moves the chosen mask in `rig.json`, and no other |
+| Wheel fitted, Button box fitted | The one before or the next of the rig's wheels or button boxes, with its own masks (M18) |
+| Settings of | Chooses a config file (M18) |
+| Part, Setting | Chooses a part of it, such as one mask, and a setting of that part. The setting's description shows below |
+| Value | Changes that setting one step and saves the file at once. Enter is the same as Right |
+
+**Settings (M18).** The last four lines come from the files' schemas ([Editor](../Editor/README.md)), so every switch, choice and number is there. Names and other texts, and settings that aren't in the file yet, can only be changed in the launcher's window. Lengths in metres change by `positionStepMeters`, whole numbers by 1, others by about a hundredth of their range. The menu says when the change counts: `rig.json` at once, some files only at the next start.
 
 **Mask to move.** The first mask is chosen when the launcher starts; after that the choice is kept until the launcher closes. Masks show their name from `rig.json`, else their id, and the owner too when two read the same. "(off)" means that the mask isn't drawn now; it can still be moved, and the menu says why it is off. A long name is cut with "...". If the chosen mask goes away, because another wheel is fitted or the file changed, the first one is chosen. A Left or Right key that is held down then moves nothing until you press another key.
 

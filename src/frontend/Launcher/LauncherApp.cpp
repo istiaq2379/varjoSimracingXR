@@ -173,6 +173,10 @@ LauncherApp::LauncherApp(void* hwnd, LauncherPaths paths)
         updateWheel();
     }
 
+    if (rigFolder_.ok) {
+        settings_.emplace(rigFolder_.path, win::replaceFile);
+    }
+
     recenterFile_ = recenter::requestFilePath(root);
     recenterConfig_ = recenter::loadRecenterConfig(root, paths_.launcherDir, isFileStd, readTextFileStd);
     if (!recenterConfig_.ok) {
@@ -272,6 +276,7 @@ void LauncherApp::draw()
     drawGames();
     drawButtons();
     drawHeadsetMenu();
+    drawSettings();
     drawRunLog(s);
 
     ImGui::Separator();
@@ -1395,6 +1400,28 @@ void LauncherApp::drawProfileButtons(ProfileKind kind, const std::string& id, co
     button("Rename...", ProfileAction::Rename, !id.empty());
     ImGui::SameLine();
     button("Delete...", ProfileAction::Remove, !id.empty() && (kind != ProfileKind::Rig || rigStore_->editor().config().rigs.size() > 1));
+    if (kind == ProfileKind::Wheel || kind == ProfileKind::ButtonBox) {
+        ImGui::SameLine();
+        ImGui::BeginDisabled(id.empty());
+        if (ImGui::SmallButton("Export...")) {
+            fileJob_ = kind == ProfileKind::Wheel ? FileJob::ExportWheel : FileJob::ExportButtonBox;
+        }
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Saves it with its masks, and a wheel's rim measurement, in a file.");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Import...")) {
+            fileJob_ = FileJob::Import;
+        }
+        ImGui::SetItemTooltip("Adds a wheel or button box from such a file, and fits it.");
+    }
+    if (kind == ProfileKind::Wheel) {
+        ImGui::BeginDisabled(!undoThere_);
+        if (ImGui::SmallButton("Undo the last rim measurement")) {
+            fileJob_ = FileJob::UndoCalibration;
+        }
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Puts the wheel's masks and measurement back as they were before the bench saved the last one. Press it again to undo that.");
+    }
     ImGui::PopID();
 }
 
@@ -1748,6 +1775,9 @@ void LauncherApp::startHeadsetMenu(ID3D11Device* device, ID3D11DeviceContext* co
         menuOff_ = "no games: " + games.error;
         return;
     }
+    if (settings_) {
+        picker_.emplace(*settings_, menuConfig_.settings.positionStepMeters);
+    }
     desktopConfig_ = menu::loadDesktopConfig(root, paths_.launcherDir, isFileStd, readTextFileStd);
     menu_ = std::make_unique<menu::HeadsetMenuWin>(hwnd_, device, context, menuConfig_, desktopConfig_.settings, std::move(games.processes),
                                                    static_cast<menu::MenuActions&>(*this));
@@ -1777,6 +1807,12 @@ void LauncherApp::tick(bool windowDrawn)
         wheelStore_->refresh();
         updateWheel();
         updateButtons();
+        undoThere_ = isFileStd(rigFolder_.path / config::kCalibrationUndoFileName);
+    }
+    if (fileJob_ != FileJob::None) {
+        const FileJob job = fileJob_;
+        fileJob_ = FileJob::None;
+        runFileJob(job);
     }
     if (!windowDrawn) {
         rigDragging_ = false;
@@ -2118,6 +2154,9 @@ void LauncherApp::refreshMenuFiles()
     constexpr std::int64_t kRefreshPeriodMs = 1000;  // as the window's Masks in games
     menuRefreshMs_ = steadyMs() + kRefreshPeriodMs;
     maskStore_.refresh();
+    if (picker_) {
+        picker_->refresh();
+    }
     if (rigStore_ && !rigDragging_ && rigStore_->refresh()) {
         rigNotices_ = rigStore_->editable() ? rigStore_->editor().notices() : std::vector<std::string>();
     }
@@ -2156,6 +2195,397 @@ menu::RigMasks LauncherApp::rigMasks() const
         list.masks.push_back(std::move(mask));
     }
     return list;
+}
+
+std::optional<menu::ChoiceText> LauncherApp::otherText(menu::MenuLine line)
+{
+    if (line != menu::MenuLine::FittedWheel && line != menu::MenuLine::FittedButtonBox) {
+        return picker_ ? picker_->text(line) : std::nullopt;
+    }
+    const config::RigProfile* rig = rigStore_ && rigStore_->editable() ? rigStore_->editor().activeRig() : nullptr;
+    if (rig == nullptr) {
+        return std::nullopt;
+    }
+    const bool wheel = line == menu::MenuLine::FittedWheel;
+    const std::optional<std::string>& fitted = wheel ? rig->activeWheel : rig->activeButtonBox;
+    for (const config::DeviceConfig& device : wheel ? rig->wheels : rig->buttonBoxes) {
+        if (fitted && device.id == *fitted) {
+            return menu::ChoiceText{device.name.empty() ? device.id : device.name, "Left, Right: fit another one. Its own masks are used then."};
+        }
+    }
+    return std::nullopt;
+}
+
+menu::MenuMessage LauncherApp::changeOther(menu::MenuLine line, int step)
+{
+    const bool wheel = line == menu::MenuLine::FittedWheel;
+    const bool rigFile = wheel || line == menu::MenuLine::FittedButtonBox ||
+                         (line == menu::MenuLine::SettingValue && picker_ && picker_->file() == config::kRigFileName);
+    if (rigFile) {
+        if (rigStore_) {
+            rigStore_->flush();  // a move that isn't written yet goes first
+            rigStore_->refresh();
+        }
+        if (!rigStore_ || !rigStore_->editable() || rigStore_->conflict() || rigStore_->pending()) {
+            return {"Not changed. See Masks (rig.json) in the launcher's window.", true};
+        }
+    }
+    if (line != menu::MenuLine::FittedWheel && line != menu::MenuLine::FittedButtonBox) {
+        if (!picker_) {
+            return {"The settings can't be used; see the launcher's window.", true};
+        }
+        menu::MenuMessage message = picker_->change(line, step);
+        if (rigFile) {
+            rigStore_->refresh();
+        }
+        return message;
+    }
+    config::RigConfig next = rigStore_->editor().config();
+    const profiles::Change change = profiles::useNextDevice(next, wheel ? profiles::Device::Wheel : profiles::Device::ButtonBox, step);
+    if (!change.ok()) {
+        return {"Not changed: " + change.error + ".", true};
+    }
+    if (rigStore_->editor().replace(std::move(next))) {
+        rigNotices_ = rigStore_->editor().notices();
+        rigStore_->edited();
+        updateWheel();
+    }
+    return {"Fitted: " + change.id + ".", false};
+}
+
+// ---- Files of wheels and button boxes, and undo (M18) ----------------------------------------
+
+void LauncherApp::runFileJob(FileJob job)
+{
+    rigError_.clear();
+    rigInfo_.clear();
+    if (!rigStore_ || !rigStore_->editable() || !wheelStore_) {
+        return;
+    }
+    const config::RigProfile* rig = rigStore_->editor().activeRig();
+    if (rig == nullptr) {
+        return;
+    }
+    if (job == FileJob::UndoCalibration) {
+        undoCalibration();
+        return;
+    }
+    std::string error;
+    if (job != FileJob::Import) {
+        const bool wheel = job == FileJob::ExportWheel;
+        const std::optional<std::string> id = wheel ? rig->activeWheel : rig->activeButtonBox;
+        const std::optional<config::DeviceFile> device =
+            id ? config::deviceOf(rigStore_->editor().config(), wheelStore_->calibration(),
+                                  wheel ? config::MaskOwner::Wheel : config::MaskOwner::ButtonBox, rig->id, *id)
+               : std::nullopt;
+        if (!device) {
+            return;
+        }
+        const std::optional<std::filesystem::path> file = win::chooseJsonFile(hwnd_, true, *id + ".json", error);
+        if (file && writeFileAtomic(*file, config::deviceToJson(*device), win::replaceFile, error)) {
+            rigInfo_ = "Exported to " + pathToUtf8(*file) + ".";
+        }
+        rigError_ = error.empty() ? "" : "Not exported: " + error;
+        return;
+    }
+    const std::optional<std::filesystem::path> file = win::chooseJsonFile(hwnd_, false, {}, error);
+    if (!file) {
+        rigError_ = error;
+        return;
+    }
+    const config::FileRead read = config::readFileFromDisk(*file);
+    config::DeviceFile device;
+    if (read.status != config::FileRead::Status::Ok) {
+        rigError_ = "Not imported: the file can't be read. " + read.error;
+        return;
+    }
+    if (!config::deviceFromJson(read.text, device, error)) {
+        rigError_ = "Not imported: " + error;
+        return;
+    }
+    // rig.json may have changed while the file window was open.
+    rigStore_->refresh();
+    if (!rigStore_->editable()) {
+        rigError_ = "Not imported: rig.json can't be used now.";
+        return;
+    }
+    config::RigConfig next = rigStore_->editor().config();
+    const profiles::Change change = profiles::importDevice(next, device);
+    if (!change.ok()) {
+        rigError_ = "Not imported: " + change.error;
+        return;
+    }
+    const std::string rigId = next.activeRig;
+    if (!rigStore_->editor().replace(std::move(next))) {
+        rigError_ = "Not imported: " + (rigStore_->editor().notices().empty() ? std::string("nothing changed") : rigStore_->editor().notices().front());
+        return;
+    }
+    rigNotices_ = rigStore_->editor().notices();
+    rigStore_->edited();
+    rigInfo_ = "Imported " + change.id + ".";
+    if (!wheelStore_->editCalibration(
+            [&](config::CalibrationConfig& calibration) { return profiles::importRecord(calibration, device, rigId, change.id); }, error)) {
+        rigError_ = "The masks are imported, but not the rim measurement: " + error;
+    }
+    updateWheel();
+}
+
+void LauncherApp::undoCalibration()
+{
+    const std::filesystem::path file = rigFolder_.path / config::kCalibrationUndoFileName;
+    const auto failed = [this](const std::string& why) { rigError_ = "Not undone: " + why; };
+    const config::FileRead read = config::readFileFromDisk(file);
+    config::DeviceFile before;
+    std::string error;
+    if (read.status != config::FileRead::Status::Ok) {
+        return failed("the earlier measurement can't be read. " + read.error);
+    }
+    if (!config::deviceFromJson(read.text, before, error)) {
+        return failed(error);
+    }
+    if (rigStore_) {
+        rigStore_->flush();
+        rigStore_->refresh();
+    }
+    wheelStore_->refresh();
+    if (!rigStore_ || !rigStore_->editable() || rigStore_->conflict() || rigStore_->pending() || !wheelStore_->error().empty()) {
+        return failed("rig.json or calibration.json can't be changed now.");
+    }
+    config::RigConfig next = rigStore_->editor().config();
+    const std::optional<config::DeviceFile> now =
+        config::deviceOf(next, wheelStore_->calibration(), before.kind, before.rig, before.device.id);
+    if (!now || !config::restoreMasks(next, before, error)) {
+        return failed(now ? error : "rig.json has no " + before.device.id + " any more.");
+    }
+    if (before.record && now->record) {
+        before.record->rotationRangeDeg = now->record->rotationRangeDeg;  // typed in, not measured
+    }
+    if (!writeFileAtomic(file, config::deviceToJson(*now), win::replaceFile, error)) {
+        return failed(error);
+    }
+    if (rigStore_->editor().replace(std::move(next))) {
+        rigNotices_ = rigStore_->editor().notices();
+        rigStore_->edited();
+    }
+    if (!wheelStore_->editCalibration(
+            [&](config::CalibrationConfig& calibration) {
+                config::restoreRecord(calibration, before);
+                return true;
+            },
+            error)) {
+        rigError_ = "The masks are back, but not the measurement in calibration.json: " + error;
+    } else {
+        rigInfo_ = "The masks and the rim measurement of " + before.device.id + " are as they were before.";
+    }
+    updateWheel();
+}
+
+// ---- All settings (M18) ----------------------------------------------------------------------
+//
+// The form comes from the file's schema (Editor/SettingsForm.h), so a new setting needs no code
+// here. What is typed stays in the draft until Save, which the file's own checks must allow.
+
+void LauncherApp::openDraft()
+{
+    constexpr std::int64_t kRefreshPeriodMs = 1000;  // as the window's Masks in games
+    draftRefreshMs_ = steadyMs() + kRefreshPeriodMs;
+    const std::string& name = editor::settingsFiles()[draftFile_].name;
+    draftOpened_ = settings_->open(name);
+    draft_ = draftOpened_.document;
+    draftFields_ = draftOpened_.ok ? editor::formFields(settings_->schema(name), draft_) : std::vector<editor::Field>();
+    draftChanged_ = false;
+    draftProblem_.clear();
+}
+
+bool LauncherApp::drawField(const editor::Field& field)
+{
+    using editor::FieldKind;
+    using config::json::Value;
+    const Value& schema = settings_->schema(editor::settingsFiles()[draftFile_].name);
+    const auto set = [&](Value value) { return editor::setField(schema, draft_, field.pointer, std::move(value)); };
+    bool changed = false;
+    const char* const label = field.name.c_str();
+    ImGui::BeginDisabled(field.fixed);
+    if (!field.present) {
+        ImGui::TextColored(kGrey, "%s: not set", label);
+    } else if (field.kind == FieldKind::List || field.kind == FieldKind::Group) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(label);
+    } else if (field.value.type == config::json::Type::Null) {
+        ImGui::Text("%s: none", label);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Set")) {
+            changed = set(Value::makeString("new"));
+        }
+    } else if (field.kind == FieldKind::Toggle) {
+        bool on = field.value.boolean;
+        if (ImGui::Checkbox(label, &on)) {
+            changed = set(Value::makeBool(on));
+        }
+    } else if (field.kind == FieldKind::Choice) {
+        if (ImGui::BeginCombo(label, editor::valueText(field).c_str())) {
+            for (const std::string& choice : field.choices) {
+                if (ImGui::Selectable(choice.c_str(), choice == field.value.text)) {
+                    changed = set(Value::makeString(choice));
+                }
+            }
+            ImGui::EndCombo();
+        }
+    } else if (field.kind == FieldKind::Whole) {
+        ImS64 number = static_cast<ImS64>(field.value.number);
+        if (ImGui::InputScalar(label, ImGuiDataType_S64, &number)) {
+            changed = set(Value::makeInteger(number));
+        }
+    } else if (field.kind == FieldKind::Number) {
+        double number = field.value.number;
+        if (ImGui::InputDouble(label, &number, 0.0, 0.0, "%.6g")) {
+            changed = set(Value::makeNumber(number));
+        }
+    } else {
+        std::string text = field.value.text;
+        if (ImGui::InputText(label, &text)) {
+            changed = set(Value::makeString(std::move(text)));
+        }
+    }
+    ImGui::EndDisabled();
+    if (!field.description.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
+        ImGui::BeginTooltip();
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
+        ImGui::TextUnformatted(field.description.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
+    if (field.nullable && field.present && field.value.type != config::json::Type::Null) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("None")) {
+            changed = set(Value::makeNull());
+        }
+    }
+    if (field.addable && !changed) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Add")) {
+            changed = editor::addField(schema, draft_, field.pointer);
+        }
+    }
+    if (field.removable && !changed) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Remove")) {
+            changed = editor::removeField(schema, draft_, field.pointer);
+        }
+    }
+    return changed;
+}
+
+void LauncherApp::drawSettings()
+{
+    if (!ImGui::CollapsingHeader("All settings")) {
+        return;
+    }
+    if (!settings_ || !settings_->error().empty()) {
+        wrappedColored(kRed, "The settings can't be shown: " + (settings_ ? settings_->error() : rigFolder_.error) + ".");
+        return;
+    }
+    ImGui::PushID("settings");
+    ImGui::PushItemWidth(ImGui::GetFontSize() * 18.0f);
+    const std::vector<editor::SettingsFile>& files = editor::settingsFiles();
+    const editor::SettingsFile& file = files[draftFile_];
+    ImGui::BeginDisabled(draftChanged_);
+    if (ImGui::BeginCombo("File", (file.title + " (" + file.name + ")").c_str())) {
+        for (std::size_t i = 0; i < files.size(); ++i) {
+            if (ImGui::Selectable((files[i].title + " (" + files[i].name + ")").c_str(), i == draftFile_) && i != draftFile_) {
+                draftFile_ = i;
+                draftRefreshMs_ = 0;
+                draftInfo_.clear();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::EndDisabled();
+    const bool isRig = files[draftFile_].name == config::kRigFileName;
+    // While something is being typed the form stays as it is.
+    if (!draftChanged_ && steadyMs() >= draftRefreshMs_ && !ImGui::IsAnyItemActive() && !(isRig && rigStore_ && rigStore_->pending())) {
+        openDraft();
+    }
+    if (!draftOpened_.ok) {
+        wrappedColored(kRed, draftOpened_.error);
+        ImGui::PopItemWidth();
+        ImGui::PopID();
+        return;
+    }
+    wrappedColored(kGrey, files[draftFile_].effect + " Point at a setting to read what it does.");
+
+    ImGui::BeginDisabled(!draftChanged_ || !draftProblem_.empty());
+    if (ImGui::Button("Save")) {
+        std::string error;
+        if (settings_->save(files[draftFile_].name, draft_, draftOpened_, error)) {
+            draftInfo_ = "Saved at " + localTimeText(std::time(nullptr)) + ".";
+            draftChanged_ = false;
+            if (isRig && rigStore_) {
+                rigStore_->refresh();
+            }
+            wheelRefreshMs_ = 0;
+        } else {
+            draftProblem_ = "Not saved: " + error;
+        }
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!draftChanged_);
+    if (ImGui::Button("Undo changes")) {
+        openDraft();
+        draftInfo_.clear();
+    }
+    ImGui::EndDisabled();
+    if (!draftProblem_.empty()) {
+        wrappedColored(kRed, draftProblem_);
+    } else if (draftChanged_) {
+        wrappedColored(kAmber, "Not saved yet.");
+    } else if (!draftInfo_.empty()) {
+        wrappedColored(kGreen, draftInfo_);
+    }
+
+    bool changed = false;
+    std::vector<int> open;      // depths of the open branches
+    int closedAt = -1;          // everything deeper than this is hidden
+    for (const editor::Field& field : draftFields_) {
+        while (!open.empty() && open.back() >= field.depth) {
+            ImGui::TreePop();
+            open.pop_back();
+        }
+        if (closedAt >= 0 && field.depth > closedAt) {
+            continue;
+        }
+        closedAt = -1;
+        ImGui::PushID(field.pointer.c_str());
+        const bool branch = field.present && (field.kind == editor::FieldKind::Group || field.kind == editor::FieldKind::List);
+        bool isOpen = false;
+        if (branch) {
+            isOpen = ImGui::TreeNodeEx("##branch", ImGuiTreeNodeFlags_AllowOverlap);
+            ImGui::SameLine();
+        }
+        changed = drawField(field);
+        ImGui::PopID();
+        if (branch && isOpen) {
+            open.push_back(field.depth);
+        } else if (branch) {
+            closedAt = field.depth;
+        }
+        if (changed) {
+            break;  // the fields are another list now
+        }
+    }
+    for (; !open.empty(); open.pop_back()) {
+        ImGui::TreePop();
+    }
+    if (changed) {
+        const std::string& name = files[draftFile_].name;
+        draftChanged_ = true;
+        draftInfo_.clear();
+        draftFields_ = editor::formFields(settings_->schema(name), draft_);
+        draftProblem_ = settings_->check(name, draft_);
+    }
+    ImGui::PopItemWidth();
+    ImGui::PopID();
 }
 
 menu::MenuMessage LauncherApp::setMask(maskswitch::MaskGroup group, bool on)
