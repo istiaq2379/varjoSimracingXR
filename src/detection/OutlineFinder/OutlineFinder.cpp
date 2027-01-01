@@ -501,6 +501,7 @@ std::optional<PartOutline> outlineFromPicture(const ColourPicture& picture, doub
     PartOutline outline;
     outline.widthM = static_cast<float>(widthM);
     outline.heightM = (bottom - top) * scale;
+    outline.inPicture = {left, top, right, bottom};
     outline.points.resize(limits.points);
     std::size_t segment = 0;
     for (std::size_t i = 0; i < limits.points; ++i) {
