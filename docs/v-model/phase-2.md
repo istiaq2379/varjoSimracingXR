@@ -60,6 +60,7 @@
 | UT-18 | ConfigLoader | Load a file that breaks its schema | Refused; the error names the field | Not run |
 | UT-19 | Pipeline | pipeline.json with one known and one unknown component | Known one built; load fails naming the unknown one | Not run |
 | UT-20 | WheelCalibration | Fit 12 rim points with 1 mm noise | Centre within 1 mm, axis within 0.2° | Pass (044a7bd) |
+| UT-48 | PartDetector and its training tools (M7b) | Give it a fake model's output, no model and a failing one on made-up pictures; read the settings; put a size into the masks; prepare labelled pictures | Each part once at its place, the outline search when the model gives nothing, sizes changed and places kept, every picture in one half and each part in both | Pass on the Mac |
 | UT-21 | PoseFilter | Still pose with jitter, then a fast move | Jitter cut at rest; lag under 1 frame at speed | Not run |
 | UT-38 | HeadsetPanel | Open, update and close the menu, then stop the launcher, keep the texture busy, and have the runtime refuse the frame | Quad added only while open; the game's frame always goes down; masks unaffected | Pass |
 | UT-39 | HeadsetMenu | Read good and refused `headsetMenu` sections; press each key with the menu open and closed | A key without Ctrl, Alt or Win accepted here only; the Down of Shift+Down doesn't move the selection; keys other than the menu key do nothing while it is closed; each press does one thing | Pass |
