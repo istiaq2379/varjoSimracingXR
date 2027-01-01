@@ -124,5 +124,13 @@
     "widthMeters": 1.4,
     "pictureWidthPixels": 2048,
     "framesPerSecond": 30
+  },
+  "pictureFinder": {
+    "minScore": 0.5,
+    "marginShare": 0.1,
+    "backgroundTolerance": 40,
+    "minAreaShare": 0.02,
+    "outlinePoints": 200,
+    "maxPicturePixels": 1600
   }
 }

@@ -173,6 +173,11 @@ LauncherApp::LauncherApp(void* hwnd, LauncherPaths paths)
         updateWheel();
     }
 
+    picturePanel_ = std::make_unique<picture::PicturePanel>(
+        hwnd_, root, paths_.launcherDir, [this](detection::PartKind kind, double widthM, double heightM, std::string& error) {
+            return useSizeFromPicture(kind, widthM, heightM, error);
+        });
+
     recenterFile_ = recenter::requestFilePath(root);
     recenterConfig_ = recenter::loadRecenterConfig(root, paths_.launcherDir, isFileStd, readTextFileStd);
     if (!recenterConfig_.ok) {
@@ -271,6 +276,7 @@ void LauncherApp::draw()
     drawWheel();
     drawGames();
     drawButtons();
+    picturePanel_->draw();
     drawHeadsetMenu();
     drawRunLog(s);
 
@@ -1728,6 +1734,32 @@ void LauncherApp::drawWheel()
         wrappedColored(kRed, wheelError_);
     }
     ImGui::PopID();
+}
+
+// ---- Find in a picture (M7b) ------------------------------------------------------------
+
+void LauncherApp::setDevice(ID3D11Device* device)
+{
+    picturePanel_->setDevice(device);
+}
+
+bool LauncherApp::useSizeFromPicture(detection::PartKind kind, double widthM, double heightM, std::string& error)
+{
+    if (!rigStore_) {
+        error = "there is no rig.json to change.";
+        return false;
+    }
+    rigStore_->refresh();  // what another program changed in the file stays
+    if (!rigStore_->editable() || rigStore_->conflict()) {
+        error = "rig.json can't be changed now; see Masks (rig.json).";
+        return false;
+    }
+    rigmask::RigMaskEditor& editor = rigStore_->editor();
+    const bool taken = kind == detection::PartKind::Wheel ? editor.setWheelWidth(widthM, error) : editor.setButtonBoxSize(widthM, heightM, error);
+    if (taken) {
+        rigStore_->edited();
+    }
+    return taken;
 }
 
 // ---- 8. Headset menu (M5) --------------------------------------------------------------
