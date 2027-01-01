@@ -791,6 +791,8 @@ TEST_F(FrameHookMask, UT15_TheLogNamesTheGamesGraphics)
         {XR_TYPE_GRAPHICS_BINDING_VULKAN_KHR, "Vulkan"}, {XR_TYPE_GRAPHICS_BINDING_OPENGL_WIN32_KHR, "OpenGL"}};
     for (const auto& [binding, name] : games) {
         SCOPED_TRACE(name);
+        srxr_test::resetFakeNext();
+        srxr_test::resetFakeRenderer();
         auto layer = makeActiveLayer(maskSettings(srxr::LayerMode::Mask));
         MaskGame g;
         ASSERT_NO_FATAL_FAILURE(startInstance(g));
