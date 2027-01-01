@@ -49,7 +49,7 @@ private:
     static float share(float cutoffHz, float dt)
     {
         const float turn = 6.2831853f * cutoffHz * dt;
-        return turn / (turn + 1.0f);
+        return std::isfinite(turn) ? turn / (turn + 1.0f) : 1.0f;  // no filter: an infinite cutoff
     }
 
     bool m_set = false;
