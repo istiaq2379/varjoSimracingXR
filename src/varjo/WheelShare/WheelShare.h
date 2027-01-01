@@ -1,7 +1,7 @@
 #pragma once
 
 // WheelShare: the steering angle on its way from the launcher, which reads the wheel, to the
-// layer inside the game, which turns the wheel's masks with it (M7; SR-03, IF-13 in
+// layer inside the game, which turns the wheel's masks with it (M7; SR-03, IF-14 in
 // docs/v-model/architecture.md, UT-15). No input code runs in the game's process.
 //
 // Plain C++17 with no Windows headers. Windows is behind WheelShareOs (WheelShareWin.h), so

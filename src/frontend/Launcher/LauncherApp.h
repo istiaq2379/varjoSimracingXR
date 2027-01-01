@@ -4,7 +4,7 @@
 //
 // Sections, top to bottom: Status, Layer registration, Bench, Recenter, Masks in games,
 // Layer mode (the layer's test-mask.cfg mode key, through TestMaskFile; M3), Masks (rig.json,
-// through RigMaskStore; M4), Headset menu (its state; M5), Run log. The UI thread only draws
+// through RigMaskStore; M4), Steering wheel (M7), Headset menu (its state; M5), Run log. The UI thread only draws
 // and reacts to buttons and hotkeys; the system status comes from StatusWorker.
 //
 // It also carries out the headset menu's actions (MenuActions), the same ones the window
@@ -23,6 +23,7 @@
 #include "StatusWorker.h"
 #include "TestMaskFile.h"
 #include "TestMaskPanelConfig.h"
+#include "WheelReader.h"
 
 #include <array>
 #include <cstdint>
@@ -104,6 +105,7 @@ private:
     void drawMasks();
     void drawTestMask();  // "Layer mode (test-mask.cfg)": the mode key only since M4
     void drawRigMasks();  // "Masks (rig.json)"
+    void drawWheel();     // "Steering wheel"
     void drawHeadsetMenu();
     void drawRunLog(const StatusSnapshot& s);
     void startBench(const StatusSnapshot& s, LayerMode mode);
@@ -215,6 +217,16 @@ private:
     std::vector<std::string> rigNotices_;  // clamps of the last edit that had any
     std::string rigError_;                 // Replace with defaults failed
     std::string rigInfo_;
+
+    // The steering wheel (M7), read on a thread of its own from the start to the end.
+    void updateWheel();                       // the files and the fitted wheel, for the thread
+    std::array<std::string, 2> fittedWheel() const;  // the active rig's and its wheel's id; empty: none
+    std::optional<wheelinput::WheelSettingsStore> wheelStore_;
+    std::unique_ptr<wheelinput::WheelThread> wheel_;
+    std::int64_t wheelRefreshMs_ = 0;  // the next look at the files
+    double wheelRangeDeg_ = 0.0;       // the field, while it is edited
+    bool wheelRangeEdited_ = false;
+    std::string wheelError_;           // a setting wasn't saved
 
     // The headset menu (M5): launcher.json's headsetMenu section and its games.
     menu::MenuConfig menuConfig_;

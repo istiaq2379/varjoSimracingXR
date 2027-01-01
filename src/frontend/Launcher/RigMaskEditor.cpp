@@ -676,6 +676,18 @@ bool RigMaskEditor::setEnabled(const MaskRef& ref, bool enabled)
     return finish(before);
 }
 
+bool RigMaskEditor::setTurnsWithWheel(const MaskRef& ref, bool turns)
+{
+    notices_.clear();
+    MaskConfig* m = ref.owner == config::MaskOwner::Wheel ? findMask(config_, ref) : nullptr;
+    if (m == nullptr) {
+        return false;
+    }
+    const RigConfig before = config_;
+    m->turnsWithWheel = turns;
+    return finish(before);
+}
+
 bool RigMaskEditor::select(const MaskRef& ref)
 {
     notices_.clear();

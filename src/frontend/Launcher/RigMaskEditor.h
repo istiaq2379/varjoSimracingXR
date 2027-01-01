@@ -187,6 +187,8 @@ public:
     bool setActiveButtonBox(const std::optional<std::string>& id);
 
     bool setEnabled(const MaskRef& ref, bool enabled);
+    // turns_with_wheel: only a wheel's mask can turn, false for another.
+    bool setTurnsWithWheel(const MaskRef& ref, bool turns);
 
     // Selects a listed mask: base sizes = its sizes, factor 100 %. False when the ref
     // names no mask.

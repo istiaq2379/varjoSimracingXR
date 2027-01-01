@@ -1,6 +1,8 @@
 // LauncherApp: the one window of SimRacingXR_Launcher (Windows only).
 #include "LauncherApp.h"
 
+#include "WheelDeviceWin.h"
+#include "WheelShareWin.h"
 #include "WinUtil.h"
 
 #include "imgui.h"
@@ -164,6 +166,11 @@ LauncherApp::LauncherApp(void* hwnd, LauncherPaths paths)
         reloadRigFile();
     }
 
+    if (rigFolder_.ok) {
+        wheelStore_.emplace(rigFolder_.path, win::replaceFile);
+        updateWheel();
+    }
+
     recenterFile_ = recenter::requestFilePath(root);
     recenterConfig_ = recenter::loadRecenterConfig(root, paths_.launcherDir, isFileStd, readTextFileStd);
     if (!recenterConfig_.ok) {
@@ -185,6 +192,7 @@ LauncherApp::LauncherApp(void* hwnd, LauncherPaths paths)
 LauncherApp::~LauncherApp()
 {
     releaseHotkeys();
+    wheel_.reset();
     menu_.reset();
     if (rigStore_) {
         rigStore_->flush();
@@ -257,6 +265,7 @@ void LauncherApp::draw()
     drawMasks();
     drawTestMask();
     drawRigMasks();
+    drawWheel();
     drawHeadsetMenu();
     drawRunLog(s);
 
@@ -1137,6 +1146,13 @@ void LauncherApp::drawRigMasks()
             noteEdit(ed.setMarginCm(v));
         }
         ImGui::SetItemTooltip("Grows the mask on every side by this much.");
+        if (ed.selected()->owner == config::MaskOwner::Wheel) {
+            bool turns = m->turnsWithWheel;
+            if (ImGui::Checkbox("Turns with the wheel", &turns)) {
+                noteEdit(ed.setTurnsWithWheel(*ed.selected(), turns));
+            }
+            ImGui::SetItemTooltip("For spokes, buttons and a display on the wheel. A round rim looks the same turned, so it doesn't need it.");
+        }
 
         // rotation_deg is yaw, pitch, roll.
         if (slider("Pitch (tilt forward/back)", m->rotationDeg[1], c.pitchRollDeg.min, c.pitchRollDeg.max, "%.1f deg", v)) {
@@ -1246,6 +1262,132 @@ void LauncherApp::drawRigMasks()
     ImGui::PopID();
 }
 
+// ---- Steering wheel (M7) --------------------------------------------------------------------
+//
+// The masks with turns_with_wheel follow this angle in the game. WheelReader reads and shares
+// it; here are its settings and what it says.
+
+std::array<std::string, 2> LauncherApp::fittedWheel() const
+{
+    const config::RigProfile* rig = rigStore_ && rigStore_->editable() ? rigStore_->editor().activeRig() : nullptr;
+    return rig != nullptr && rig->activeWheel ? std::array<std::string, 2>{rig->id, *rig->activeWheel} : std::array<std::string, 2>{};
+}
+
+void LauncherApp::updateWheel()
+{
+    constexpr std::int64_t kRefreshPeriodMs = 1000;  // as the window's Masks in games
+    wheelRefreshMs_ = steadyMs() + kRefreshPeriodMs;
+    const std::array<std::string, 2> fitted = fittedWheel();
+    const wheelinput::WheelSettings settings{wheelStore_->input(), wheelStore_->rangeDeg(fitted[0], fitted[1])};
+    if (wheel_) {
+        wheel_->use(settings);
+        return;
+    }
+    wheel_ = std::make_unique<wheelinput::WheelThread>(settings, [hwnd = hwnd_](std::string& error) {
+        wheelinput::WheelThread::Parts parts;
+        parts.device = wheelinput::makeDirectInputWheel(hwnd, error);
+        if (parts.device) {
+            wheel::PanelError shareError;
+            parts.share = wheel::makeWindowsWheelShareOs(shareError);
+            if (!parts.share) {
+                error = shareError.text;
+            }
+        }
+        return parts;
+    });
+}
+
+void LauncherApp::drawWheel()
+{
+    if (!ImGui::CollapsingHeader("Steering wheel", ImGuiTreeNodeFlags_DefaultOpen)) {
+        return;
+    }
+    if (!wheelStore_ || !wheel_) {
+        wrappedColored(kRed, "The steering wheel can't be read: no config folder (" + rigFolder_.error + ").");
+        return;
+    }
+    ImGui::PushID("steeringwheel");
+    wrappedColored(kGrey, "Turns the masks marked \"Turns with the wheel\" in Masks (rig.json). The launcher has to run while you drive; "
+                          "it only listens, so the game keeps the wheel and its force feedback.");
+    const wheelinput::WheelStatus status = wheel_->status();
+    if (!status.error.empty()) {
+        wrappedColored(kAmber, "Not read: " + status.error + ". The masks keep the last angle.");
+    } else if (!status.device.empty()) {
+        ImGui::TextColored(kGreen, "%s", status.device.c_str());
+        ImGui::SameLine();
+        ImGui::Text("%+.1f deg", status.angleDeg);
+    } else {
+        ImGui::TextColored(kGrey, "Looking for the wheel");
+    }
+    if (!status.shareError.empty()) {
+        wrappedColored(kRed, "Games don't get the angle: " + status.shareError);
+    }
+
+    config::InputConfig input = wheelStore_->input();
+    bool inputChanged = false;
+    ImGui::PushItemWidth(ImGui::GetFontSize() * 22.0f);
+    const std::string preview = input.device ? *input.device : std::string("First steering wheel found");
+    if (ImGui::BeginCombo("Device", preview.c_str())) {
+        if (ImGui::Selectable("First steering wheel found", !input.device)) {
+            input.device.reset();
+            inputChanged = true;
+        }
+        for (std::size_t i = 0; i < status.found.size(); ++i) {
+            const std::string& name = status.found[i].name;
+            ImGui::PushID(static_cast<int>(i));
+            if (!name.empty() && ImGui::Selectable(name.c_str(), input.device && *input.device == name)) {
+                input.device = name;
+                inputChanged = true;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::BeginCombo("Steering axis", config::toString(input.axis))) {
+        using Axis = config::WheelAxisName;
+        for (const Axis axis : {Axis::X, Axis::Y, Axis::Z, Axis::Rx, Axis::Ry, Axis::Rz}) {
+            if (ImGui::Selectable(config::toString(axis), axis == input.axis)) {
+                input.axis = axis;
+                inputChanged = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    inputChanged |= ImGui::Checkbox("The masks turn the wrong way", &input.invert);
+    if (inputChanged) {
+        wheelError_.clear();
+        std::string error;
+        if (!wheelStore_->saveInput(input, error)) {
+            wheelError_ = "Not saved to input.json: " + error;
+        }
+        updateWheel();
+    }
+
+    const std::array<std::string, 2> fitted = fittedWheel();
+    if (!wheelRangeEdited_) {
+        wheelRangeDeg_ = wheelStore_->rangeDeg(fitted[0], fitted[1]);
+    }
+    ImGui::InputDouble("Steering range", &wheelRangeDeg_, 0.0, 0.0, "%.0f deg");
+    wheelRangeEdited_ = ImGui::IsItemActive();
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        wheelError_.clear();
+        std::string error;
+        if (!wheelStore_->saveRange(fitted[0], fitted[1], wheelRangeDeg_, error)) {
+            wheelError_ = "Not saved to calibration.json: " + error;
+        }
+        updateWheel();
+    }
+    ImGui::PopItemWidth();
+    wrappedColored(kGrey, "The steering range is from full left to full right and must match the range set in the wheel's own software.");
+    if (!wheelStore_->error().empty()) {
+        wrappedColored(kRed, wheelStore_->error());
+    }
+    if (!wheelError_.empty()) {
+        wrappedColored(kRed, wheelError_);
+    }
+    ImGui::PopID();
+}
+
 // ---- 8. Headset menu (M5) --------------------------------------------------------------
 //
 // The menu itself is in ../HeadsetMenu. Here: starting it, its actions and its state.
@@ -1287,6 +1429,10 @@ void LauncherApp::tick(bool windowDrawn)
         constexpr std::int64_t kLayerStatePeriodMs = 500;
         layerStateMs_ = steadyMs() + kLayerStatePeriodMs;
         readLayerState();
+    }
+    if (wheelStore_ && steadyMs() >= wheelRefreshMs_) {
+        wheelStore_->refresh();
+        updateWheel();
     }
     if (!windowDrawn) {
         rigDragging_ = false;

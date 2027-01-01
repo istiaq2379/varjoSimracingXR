@@ -17,7 +17,7 @@ project(SimRacingXRFrontend VERSION 0.1.0 LANGUAGES CXX)
 
 # Static C++ runtime (/MT, /MTd in Debug) for every target of a standalone build:
 # srxr_openxr, srxr_diagnostics, srxr_diagnostics_win, srxr_runlog, srxr_config, srxr_detection, srxr_panelshare,
-# srxr_launcher_logic, srxr_cli_logic, srxr_recenter_logic, srxr_menu_logic, srxr_test_mask_logic, srxr_imgui, SimRacingXR_Launcher and srxr. A launcher built with VS 17.10 or later against
+# srxr_launcher_logic, srxr_cli_logic, srxr_recenter_logic, srxr_menu_logic, srxr_test_mask_logic, srxr_wheel_logic, srxr_imgui, SimRacingXR_Launcher and srxr. A launcher built with VS 17.10 or later against
 # the DLL runtime crashes in std::mutex when the rig has an older msvcp140.dll. Set
 # before any add_subdirectory or FetchContent, since each target takes the value it
 # sees when it is created. Left alone when a parent project (tests/unit, whose
@@ -135,8 +135,18 @@ target_link_libraries(srxr_menu_logic PUBLIC srxr_panelshare srxr_recenter_logic
 target_compile_features(srxr_menu_logic PUBLIC cxx_std_17)
 srxr_frontend_warnings(srxr_menu_logic)
 
+# Portable: reading the steering wheel without DirectInput (M7; SR-03, UT-42), and its
+# settings in input.json and calibration.json. srxr_panelshare has WheelShare, the
+# launcher's side of IF-14.
+find_package(Threads REQUIRED)
+add_library(srxr_wheel_logic STATIC Launcher/WheelReader.cpp)
+target_include_directories(srxr_wheel_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Launcher")
+target_link_libraries(srxr_wheel_logic PUBLIC srxr_panelshare srxr_launcher_logic srxr_config srxr_detection Threads::Threads)
+target_compile_features(srxr_wheel_logic PUBLIC cxx_std_17)
+srxr_frontend_warnings(srxr_wheel_logic)
+
 if(NOT SRXR_FRONTEND_BUILD_APP)
-    message(STATUS "SimRacingXR front end: SRXR_FRONTEND_BUILD_APP is OFF; only srxr_launcher_logic, srxr_cli_logic, srxr_recenter_logic, srxr_test_mask_logic and srxr_menu_logic are built.")
+    message(STATUS "SimRacingXR front end: SRXR_FRONTEND_BUILD_APP is OFF; only srxr_launcher_logic, srxr_cli_logic, srxr_recenter_logic, srxr_test_mask_logic, srxr_menu_logic and srxr_wheel_logic are built.")
     return()
 endif()
 if(NOT WIN32)
@@ -205,11 +215,13 @@ add_executable(SimRacingXR_Launcher WIN32
     Launcher/LauncherApp.cpp
     Launcher/BenchProcess.cpp
     Launcher/StatusWorker.cpp
+    Launcher/WheelDeviceWin.cpp
     Launcher/WinUtil.cpp
     HeadsetMenu/HeadsetMenuWin.cpp
     HeadsetMenu/MenuPictureWin.cpp)
 target_link_libraries(SimRacingXR_Launcher PRIVATE
-    srxr_menu_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_openxr srxr_diagnostics srxr_diagnostics_win srxr_imgui shell32 user32 advapi32)
+    srxr_menu_logic srxr_wheel_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_openxr srxr_diagnostics srxr_diagnostics_win srxr_imgui
+    shell32 user32 advapi32 dinput8 dxguid)
 target_compile_definitions(SimRacingXR_Launcher PRIVATE
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
     SRXR_LAUNCHER_VERSION="${SimRacingXRFrontend_VERSION}"
