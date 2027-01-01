@@ -12,6 +12,8 @@ FrameHook makes the calls, in `FrameHook/FrameHookSpaces.cpp` and in xrEndFrame 
 
 ## The game's immediate context in xrEndFrame
 
+In a D3D12 game (M14) the picture is copied with a context of the layer's own on the game's queue, which takes work from any thread, so the rest of this section is about D3D11 games.
+
 `D3D11PanelPicture` copies the picture on the game's `ID3D11DeviceContext` inside xrEndFrame. **The OpenXR specification does not guarantee that this is safe.** What OpenXR 1.1 says:
 
 - Section 12.12 (`XR_KHR_D3D11_enable`) has no rule about the immediate context: neither which calls the runtime uses it in, nor when the application must keep off it.

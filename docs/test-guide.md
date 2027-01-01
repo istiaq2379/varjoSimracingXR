@@ -23,7 +23,8 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M12 | A full race with SimHub and Crew Chief | Ready to test | 60 min |
 | M12b | Your desktop as a panel in the game | Ready to test | 15 min |
 | M13 | Le Mans Ultimate, and a switch for each game | Ready to test | 60 min |
-| M14 to M19 | Steps are written at the end of this guide | Planned, not built yet | |
+| M14 | Assetto Corsa EVO and EA Sports WRC | Ready to test | 90 min |
+| M15 to M19 | Steps are written at the end of this guide | Planned, not built yet | |
 
 ## Before every session
 
@@ -34,9 +35,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M13, so one install covers all the tests below.
+The newest build contains every milestone up to M14, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `openxr-integration-dev/m13-games`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `varjo-xr4-integration-dev/m14-d3d12`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -407,34 +408,35 @@ You need the masks right in iRacing first (M4 to M9).
 
 **Send:** a photo from Le Mans Ultimate, the layer's log of steps 1, 4 and 7, and the file name from step 2.
 
-## M14 to M19: planned tests
+## M14: Assetto Corsa EVO and EA Sports WRC
+
+**What:** the same masks in two games that draw with Direct3D 12, which needed new code.
+
+Do all of this in Assetto Corsa EVO first. EA Sports WRC is switched off in the launcher: players report that its anti-cheat closes the game when a program like ours is loaded. Decide yourself if you want to try it. If you do, switch it on under **Games** and do only step 1 first.
+
+1. First the anti-cheat. Start Steam. Set **Layer mode** to `passthrough` and type `srxr launch ace` (or `srxr launch eawrc`) in the folder of `srxr.exe`. Drive one lap. If the game refuses to start, stop here and tell me. We don't work around an anti-cheat.
+2. If the game starts without VR, tell me how you normally start it in OpenXR. Look in Task Manager, tab **Details**, for its file name and write it down.
+3. Open the layer's log. It has a line `Game:` with the game's name.
+4. Set **Layer mode** to `mask` and drive 10 minutes. Wheel, rim and hands show. The log says `Masking armed: D3D12 session`.
+5. Look at the edges of the masks, left eye and right eye: no flicker, no shift between the eyes.
+6. Press the recenter key, and open the headset menu.
+7. Drive 10 minutes in `passthrough` and 10 in `mask` with diagnostics on `development`.
+
+**Pass when:** each game starts, the masks look as they do in iRacing, and the health summary says `result=PASS`.
+
+**Send:** a photo from each game, the logs, the CSVs and the file names from step 2.
+
+## M15 to M19: planned tests
 
 **These are not ready to run.** The milestones aren't built yet. The steps come from the plan, so you can see what is coming and what you need for it. Names of buttons and files can still change. Each section moves up and loses the word "planned" when its build is ready.
 
 | Milestone | What it adds | You need | Time |
 | --- | --- | --- | --- |
-| M14 | Assetto Corsa EVO and EA Sports WRC | Both games | 90 min |
 | M15 | RaceRoom, with and without DXVK | RaceRoom | 45 min |
 | M16 | One installer | A backup of your settings | 30 min |
 | M17 | Button box lights up, legs and pedals show | Button box | 30 min |
 | M18 | Every setting on the desktop and in the headset | iRacing | 40 min |
 | M19 | Release | Every game | Several evenings |
-
-## M14 (planned): Assetto Corsa EVO and EA Sports WRC
-
-**What:** the same masks in two games that draw with Direct3D 12, which needs new code.
-
-Do all of this in Assetto Corsa EVO first, then in EA Sports WRC.
-
-1. The anti-cheat first, in `passthrough`, as in M13 step 1. EA Sports WRC is the one most likely to refuse.
-2. Set **Layer mode** to `mask` and drive 10 minutes. Wheel, rim and hands show.
-3. Look at the edges of the masks, left eye and right eye: no flicker, no shift between the eyes.
-4. Press the recenter key, and open the headset menu.
-5. Drive 10 minutes in `passthrough` and 10 in `mask` with diagnostics on `development`.
-
-**Pass when:** each game starts, the masks look as they do in iRacing, and the health summary says `result=PASS`.
-
-**Send:** a photo from each game, the logs and the CSVs.
 
 ## M15 (planned): RaceRoom, with and without DXVK
 

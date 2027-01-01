@@ -129,7 +129,7 @@ In mode mask, `box_center_m`, `box_size_m` and `box_rotation_deg` follow `test-m
 
 ### Errors fall back to pass-through (SR-11)
 
-Each of these turns masking off for the rest of the session: no D3D11 binding (D3D12 or Vulkan), `ALPHA_BLEND` not offered, no mask left to draw (every mask refused, see M4), the renderer failing to start (no D3D11.1, no `d3dcompiler_47.dll`, a D3D11 call failing), an eye swapchain the renderer can't draw into, a failed draw (device removed, say), a failed `xrReleaseSwapchainImage`, or the runtime refusing a masked frame. The cause is logged once and repeated in every mask summary line. The game always gets the downstream result.
+Each of these turns masking off for the rest of the session: no D3D11 or D3D12 binding (Vulkan, say), `ALPHA_BLEND` not offered, no mask left to draw (every mask refused, see M4), the renderer failing to start (no D3D11.1, no `d3dcompiler_47.dll`, a D3D11 call failing), an eye swapchain the renderer can't draw into, a failed draw (device removed, say), a failed `xrReleaseSwapchainImage`, or the runtime refusing a masked frame. The cause is logged once and repeated in every mask summary line. The game always gets the downstream result.
 
 The runtime counts as refusing the mask only when the masked xrEndFrame fails with `XR_ERROR_VALIDATION_FAILURE`, `XR_ERROR_ENVIRONMENT_BLEND_MODE_UNSUPPORTED` or `XR_ERROR_LAYER_INVALID`. The layer then sends the game's own frame. Masking falls back only if that frame succeeds, or if it fails with `XR_ERROR_CALL_ORDER_INVALID`: then the runtime had ended the frame it refused, so the game gets the first error and later frames go unmasked. If the game's frame fails in another way, the game gets that result and masking stays on. Any other error from the masked frame goes back to the game as it is, and masking stays on.
 
@@ -186,7 +186,8 @@ If the box shows black instead of passthrough, the runtime is ignoring alpha: ch
 ### Known limits
 
 - The first frame of a session (and the first after the game changes its swapchain layout) is not masked. The layout is learned from each xrEndFrame, and the image may not be written after its release.
-- D3D11 only. D3D12 and DXVK (Vulkan) games log the cause and pass through. They come in M14 and M15.
+- D3D11 and D3D12 only. A game that gives OpenXR a Vulkan device logs the cause and passes through.
+- **D3D12 games (M14)** use the same drawing code. `D3D12Bridge` makes a D3D11 device on the game's own D3D12 device and queue with Windows' D3D11On12, and `D3D12MaskRenderer` hands it the game's images. Each draw is put on the game's queue before the image is released. D3D11On12 allocates inside Windows, and the masks and the headset menu each have a device of their own, so its cost in memory and time has to be measured in a game (SR-07, SR-08).
 - One session and one stereo projection layer (the game's first). More than 16 swapchains, or more than 16 composition layers in a frame, are passed through unmasked.
 - Wheel masks don't turn with the wheel until RigKinematics. With the test box (no config folder) only its centre, size and rotation are live.
 - A rig.json mask whose soft edge would make a torus tube reach its axis is refused (rig.json's own check covers only `minor_radius_m + margin_m`).
