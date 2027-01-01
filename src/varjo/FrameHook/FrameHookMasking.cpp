@@ -665,6 +665,14 @@ XrResult FrameHookLayer::createSession(XrInstance instance, const XrSessionCreat
             }
         }
     }
+    try {
+        std::lock_guard<std::mutex> lock(m_recorderMutex);
+        if (m_recorder) {
+            m_recorder->useDevice(d3d11DeviceOf(*createInfo));  // the card whose memory is sampled
+        }
+    } catch (...) {
+        noteCaughtException(EntryPoint::CreateSession);
+    }
     std::optional<MenuState> menu;
     try {
         menu = startPanelSession(instance, *createInfo, *session);
@@ -1704,7 +1712,7 @@ const XrFrameEndInfo* FrameHookLayer::prepareSubmit(XrSession session, const XrF
     return &m.submitInfo;
 }
 
-void FrameHookLayer::writeMaskSummary()
+void FrameHookLayer::writeMaskSummary(diagnostics::FrameWindow& window)
 {
     MaskSession& m = *m_mask;
     // Never wait on the frame path: on a miss this window's counts roll into the next one.
@@ -1718,6 +1726,15 @@ void FrameHookLayer::writeMaskSummary()
     if (m.renderer && m.state != MaskState::Inactive) {
         m.renderer->takeTiming(gpu);  // accumulators only, under the lock draw() runs under
     }
+    // A game with a swapchain for each eye has two draws a frame, each timed apart: together
+    // they are at most twice the higher one.
+    const uint32_t drawsPerFrame = m.windowMasked > 0 ? (std::max)(1u, (m.windowDraws + m.windowMasked / 2) / m.windowMasked) : 1;
+    const double gpuP99Ms = gpu.gpuP99Ms * drawsPerFrame;
+    window.maskedFrames = m.windowMasked;
+    if (gpu.gpuSamples > 0) {
+        window.maskGpuP99Ms = gpuP99Ms;
+    }
+    window.layerGpuBytes = m.renderer && m.state != MaskState::Inactive ? m.renderer->allocatedBytes() : 0;
     const uint32_t lockMissFrames = m.windowLockMissFrames.exchange(0, std::memory_order_relaxed);
     const uint32_t lockMisses = m.windowLockMisses.exchange(0, std::memory_order_relaxed);
     char reasons[160];
@@ -1745,10 +1762,10 @@ void FrameHookLayer::writeMaskSummary()
             static_cast<double>(m.windowHandNsSum) / m.windowHandFrames / 1.0e6, static_cast<double>(m.windowHandNsMax) / 1.0e6,
             m.tracking.failedCalls());
     }
-    m_log.write("mask %s | masked %u of %u frames | unmasked because %s | draw cpu ms mean %.4f max %.4f | gpu ms mean %.4f max %.4f (%u) | "
+    m_log.write("mask %s | masked %u of %u frames | unmasked because %s | draw cpu ms mean %.4f max %.4f | gpu ms mean %.4f p99 %.4f max %.4f (%u) | "
                 "pose mismatch %u | lock misses %u%s%s%s%s%s",
         stateName(m.state), m.windowMasked, m.windowFrames + lockMissFrames, reasons, drawMeanMs, static_cast<double>(m.windowDrawNsMax) / 1.0e6,
-        gpu.gpuMeanMs, gpu.gpuMaxMs, gpu.gpuSamples, m.windowPoseMismatch, lockMisses, upload, steering, hands, m.cause[0] != '\0' ? " | cause: " : "", m.cause);
+        gpu.gpuMeanMs, gpuP99Ms, gpu.gpuMaxMs, gpu.gpuSamples, m.windowPoseMismatch, lockMisses, upload, steering, hands, m.cause[0] != '\0' ? " | cause: " : "", m.cause);
     m.windowFrames = 0;
     m.windowMasked = 0;
     m.windowDraws = 0;

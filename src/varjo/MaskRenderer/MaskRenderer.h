@@ -152,6 +152,7 @@ struct MaskEyeDraw {
 struct MaskTiming {
     uint32_t gpuSamples = 0;
     double gpuMeanMs = 0.0;
+    double gpuP99Ms = 0.0;
     double gpuMaxMs = 0.0;
     uint32_t uploadGpuSamples = 0;
     double uploadGpuMeanMs = 0.0;
@@ -244,6 +245,9 @@ public:
     // GPU timing gathered since the last call, then reset. Reads only what draw gathered:
     // no device or context call (it runs on another thread than draw). Never blocks.
     virtual void takeTiming(MaskTiming& timing) = 0;
+
+    // GPU memory of the buffers made in this session, in bytes (SR-08). 0 where not counted.
+    virtual uint64_t allocatedBytes() const { return 0; }
 
     // Session end: release every GPU resource and the device reference. Safe to call twice.
     virtual void endSession() = 0;

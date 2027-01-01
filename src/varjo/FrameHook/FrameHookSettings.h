@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 
+#include "Recorder.h"
 #include "MaskRenderer.h"
 #include "MaskSettings.h"
 #include "RigMasks.h"
@@ -22,6 +23,7 @@ namespace srxr
 struct FrameHookSettings {
     std::filesystem::path logFile;  // the layer's text log, truncated at each instance creation; empty: no log
     uint32_t logQueueLines = 0;     // lines queued for the log writer before new ones are dropped
+    uint64_t logMaxBytes = 0;       // a longer log starts over, the full one is kept beside it; 0: no cap
     int64_t timingWindowNs = 0;     // predicted display time one timing summary covers
     uint32_t timingCapacityFrames = 0;  // frames stored per timing window; a full window closes early
 
@@ -116,7 +118,12 @@ struct FrameHookSettings {
     // masks, and the game's instance is created exactly as it asked.
     std::function<bool()> wantHandTracking;
 
-    // Called before a watcher thread starts (recenter, mask switches, live box, rig centre); false: it
+    // What records the run once a second (RunRecorder.h; SR-07, SR-08). Called once at instance
+    // creation, modes passthrough and mask. Empty: nothing is recorded.
+    std::function<diagnostics::RecorderSetup()> recorderSetup;
+    bool recorderThread = false;  // false: a test calls sampleRunForTesting
+
+    // Called before a watcher thread starts (run recorder, recenter, mask switches, live box, rig centre); false: it
     // doesn't start (ModulePin.h).
     // Not called for a watcher without a thread. A test sets its own to make it fail.
     bool (*pinModule)() noexcept = &pinThisModule;

@@ -165,7 +165,7 @@ Mask 1 'test_box': box half extents 0.300, 0.175, 0.200 m at 0.000, -0.350, -0.5
 Masking armed: D3D11 session, ALPHA_BLEND offered, 1 masks drawn (0 refused), 1 shells, mesh 8 vertices 36 indices (cap 65536, 393216), anchor reference_space, force_alpha_one true
 Swapchain ready for masking: format 29, 2208x2112, array 1, 3 images
 Masking on: first masked frame submitted with ALPHA_BLEND and source alpha (box anchor reference_space)
-mask on | masked 90 of 90 frames | unmasked because - | draw cpu ms mean 0.0400 max 0.0900 | gpu ms mean 0.0300 max 0.0500 (88) | pose mismatch 0 | lock misses 0
+mask on | masked 90 of 90 frames | unmasked because - | draw cpu ms mean 0.0400 max 0.0900 | gpu ms mean 0.0300 p99 0.0450 max 0.0500 (88) | pose mismatch 0 | lock misses 0
 Mask box now (live): size 0.800 x 0.350 x 0.400 m, rotation yaw 0.0 pitch 15.0 roll 0.0 deg, centre 0.000, -0.350, -0.500 m
 ```
 

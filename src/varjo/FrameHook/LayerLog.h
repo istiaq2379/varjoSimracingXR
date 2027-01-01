@@ -25,7 +25,7 @@ namespace srxr
 class LayerLog
 {
 public:
-    static constexpr size_t kLineBytes = 320;  // longer lines are cut, never split; the summary line needs up to about 280
+    static constexpr size_t kLineBytes = 384;  // longer lines are cut, never split; the summary line needs up to about 280
 
     // Allocates the queue. queueLines of 0 is treated as 1.
     explicit LayerLog(uint32_t queueLines);
@@ -37,7 +37,8 @@ public:
     // Creates the folder, truncates the file and starts the writer thread.
     // Returns false, and stays stopped, if the file can't be opened. Call it
     // outside DllMain: it starts a thread.
-    bool start(const std::filesystem::path& file);
+    // maxBytes: a longer log moves to <name>.previous and starts over; 0: no cap.
+    bool start(const std::filesystem::path& file, uint64_t maxBytes = 0);
 
     // Writes every queued line, stops the writer thread and closes the file.
     // Safe to call when stopped or twice.
@@ -81,6 +82,10 @@ private:
     std::thread m_writer;
     std::ofstream m_file;
     int64_t m_startNs = 0;
+    std::filesystem::path m_path;  // the writer thread while it runs, as the two below
+    uint64_t m_maxBytes = 0;
+    uint64_t m_bytes = 0;
+    bool openFile();  // keeps the file before as <name>.previous
     std::atomic<bool> m_running{false};
     std::atomic<uint64_t> m_dropped{0};
 };

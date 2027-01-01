@@ -9,6 +9,7 @@ std::unique_ptr<MaskRenderer> makeD3D11MaskRenderer() { return nullptr; }
 
 #else
 
+#include "GpuTimes.h"
 #include "MaskFormats.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -152,6 +153,7 @@ public:
     bool startHands(const uint32_t* indices, uint32_t indexCount, uint32_t vertexCapacity, MaskRendererError& error) override;
     bool updateHands(const MaskMeshData& mesh, MaskRendererError& error) override;
     void takeTiming(MaskTiming& timing) override;
+    uint64_t allocatedBytes() const override { return m_bufferBytes; }
     void endSession() override;
 
 private:
@@ -205,9 +207,8 @@ private:
     TimingSlot m_slots[kTimingSlots];
     uint32_t m_nextSlot = 0;
     bool m_timingAvailable = false;
-    uint32_t m_gpuSamples = 0;
-    double m_gpuSumMs = 0.0;
-    double m_gpuMaxMs = 0.0;
+    GpuTimes m_gpuTimes;
+    uint64_t m_bufferBytes = 0;  // of every buffer made in this session
     uint32_t m_uploadGpuSamples = 0;
     double m_uploadGpuSumMs = 0.0;
     double m_uploadGpuMaxMs = 0.0;
@@ -248,6 +249,7 @@ bool D3D11MaskRenderer::makeMeshBuffer(UINT bindFlags, const void* data, size_t 
         error.set("creating the mask %s buffer (%zu bytes) failed, hr 0x%08lX", what, capacityBytes, static_cast<unsigned long>(hr));
         return false;
     }
+    m_bufferBytes += capacityBytes;
     return true;
 }
 
@@ -391,6 +393,7 @@ bool D3D11MaskRenderer::startSession(const MaskSessionDesc& desc, MaskRendererEr
         error.set("creating the mask constant buffer failed, hr 0x%08lX", static_cast<unsigned long>(hr));
         return fail();
     }
+    m_bufferBytes += sizeof(MaskConstants);
 
     D3D11_BLEND_DESC blendReplace = {};
     blendReplace.RenderTarget[0].BlendEnable = FALSE;
@@ -574,9 +577,7 @@ void D3D11MaskRenderer::collectTiming()
             m_uploadGpuSumMs += ms;
             m_uploadGpuMaxMs = ms > m_uploadGpuMaxMs ? ms : m_uploadGpuMaxMs;
         } else {
-            ++m_gpuSamples;
-            m_gpuSumMs += ms;
-            m_gpuMaxMs = ms > m_gpuMaxMs ? ms : m_gpuMaxMs;
+            m_gpuTimes.add(ms);
         }
     }
 }
@@ -884,6 +885,7 @@ bool D3D11MaskRenderer::startHands(const uint32_t* indices, uint32_t indexCount,
         m_hands = MeshSet{};
         return false;
     }
+    m_bufferBytes += static_cast<uint64_t>(vertexCapacity) * 4 * sizeof(float);
     m_handVertexCapacity = vertexCapacity;
     m_handIndexCapacity = indexCount;
     return true;
@@ -925,12 +927,7 @@ void D3D11MaskRenderer::takeTiming(MaskTiming& timing)
 {
     // Accumulators only: GetData on the immediate context happens in draw(), on the
     // game's render thread. This runs on the xrEndFrame thread (MaskRenderer.h).
-    timing.gpuSamples = m_gpuSamples;
-    timing.gpuMeanMs = m_gpuSamples > 0 ? m_gpuSumMs / m_gpuSamples : 0.0;
-    timing.gpuMaxMs = m_gpuMaxMs;
-    m_gpuSamples = 0;
-    m_gpuSumMs = 0.0;
-    m_gpuMaxMs = 0.0;
+    m_gpuTimes.take(timing.gpuSamples, timing.gpuMeanMs, timing.gpuP99Ms, timing.gpuMaxMs);
     timing.uploadGpuSamples = m_uploadGpuSamples;
     timing.uploadGpuMeanMs = m_uploadGpuSamples > 0 ? m_uploadGpuSumMs / m_uploadGpuSamples : 0.0;
     timing.uploadGpuMaxMs = m_uploadGpuMaxMs;
@@ -942,6 +939,7 @@ void D3D11MaskRenderer::takeTiming(MaskTiming& timing)
 void D3D11MaskRenderer::endSession()
 {
     m_started = false;
+    m_bufferBytes = 0;
     m_vertexCapacity = 0;
     m_indexCapacity = 0;
     m_uploading = false;

@@ -161,6 +161,7 @@
 #include "LiveMaskBox.h"
 #include "MaskSwitchWatcher.h"
 #include "MaskSwitches.h"
+#include "Recorder.h"
 #include "RecenterWatcher.h"
 #include "ReleaseWatch.h"
 #include "RigAnchorStore.h"
@@ -406,13 +407,16 @@ private:
     // xrEndFrame: the frame info to send down (the game's, or the layer's masked copy).
     const XrFrameEndInfo* prepareSubmit(XrSession session, const XrFrameEndInfo* frameEndInfo);
     void maskFallback(const char* cause, bool onFramePath);  // caller holds the mask lock
-    void writeMaskSummary();
+    void writeMaskSummary(diagnostics::FrameWindow& window);
     void startRecenterWatcher() noexcept;  // the timed instance only, once the log runs; a failure costs only recenter
     void stopRecenterWatcher() noexcept;   // joins the thread; safe when none runs
     void startMaskSwitchWatcher() noexcept;  // the same for the mask switches; reads the file once before it returns
     void stopMaskSwitchWatcher() noexcept;   // joins the thread, then every mask is on; safe when none runs
     void stepAside(const char* cause) noexcept;
-    bool recordEndFrame(int64_t entered, int64_t before, int64_t after);  // true: a timing window closed
+    bool recordEndFrame(int64_t entered, int64_t before, int64_t after, diagnostics::FrameWindow& window);  // true: a timing window closed
+    void startRecorder(const XrInstanceCreateInfo& info, LayerMode mode) noexcept;  // without it the game runs the same, unrecorded
+    void recordWindow(const diagnostics::FrameWindow& window);                      // frame path, once a window; never waits
+    void finishRecorder(bool cleanShutdown) noexcept;                               // joins the thread, writes the run health summary
     void teardown(XrInstance instance, XrResult destroyResult);
 
     const std::string m_layerName;
@@ -502,6 +506,8 @@ private:
     std::atomic<uint32_t> m_maskSwitches{0};
     std::mutex m_maskSwitchMutex;  // m_maskSwitchWatcher itself; never per frame
     std::unique_ptr<MaskSwitchWatcher> m_maskSwitchWatcher;
+    std::mutex m_recorderMutex;  // m_recorder itself; the frame path only tries it
+    std::unique_ptr<diagnostics::Recorder> m_recorder;
 
     // M5 (FrameHookSpaces.cpp). The functions are resolved and cleared with the mask hooks'.
     std::atomic<PFN_xrPollEvent> m_nextPollEvent{nullptr};

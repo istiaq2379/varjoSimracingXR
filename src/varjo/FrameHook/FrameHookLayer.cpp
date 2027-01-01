@@ -333,6 +333,7 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
             return result;
         }
         configureSpaces(next, *instance, mode);  // never throws: at worst no STAGE and no headset menu
+        startRecorder(*info, mode);  // never throws
         startRecenterWatcher();  // never throws: without it there is only no recenter
         startMaskSwitchWatcher();  // never throws either: at worst every mask counts as on
         applyStartMaskSwitches();  // never throws: at worst every mask is drawn until the watcher's next check
@@ -415,6 +416,58 @@ void FrameHookLayer::pollRecenter()
     std::lock_guard<std::mutex> lock(m_recenterMutex);
     if (m_recenterWatcher && m_recenterWatcher->poll()) {
         m_log.writeOutsideFrame("%s", RecenterWatcher::requestLine(recenterRequests()).c_str());
+    }
+}
+
+void FrameHookLayer::startRecorder(const XrInstanceCreateInfo& info, LayerMode mode) noexcept
+{
+    try {
+        if (!m_settings.recorderSetup) {
+            return;
+        }
+        diagnostics::RecorderSetup setup = m_settings.recorderSetup();
+        const char* const name = info.applicationInfo.applicationName;
+        setup.game.assign(name, std::find(name, name + XR_MAX_APPLICATION_NAME_SIZE, '\0'));
+        setup.layerOn = mode == LayerMode::Mask;
+        setup.log = [this](const std::string& line) { m_log.writeOutsideFrame("%s", line.c_str()); };
+        auto recorder = std::make_unique<diagnostics::Recorder>(std::move(setup));
+        if (m_settings.recorderThread) {
+            std::string error = "the layer's DLL can't be kept loaded";
+            if (!m_settings.pinModule() || !recorder->start(error)) {
+                m_log.writeOutsideFrame("Memory and the run health summary are not recorded (%s)", error.c_str());
+                return;
+            }
+        }
+        std::lock_guard<std::mutex> lock(m_recorderMutex);
+        m_recorder = std::move(recorder);
+    } catch (...) {
+        noteCaughtException(EntryPoint::CreateApiLayerInstance);
+    }
+}
+
+void FrameHookLayer::recordWindow(const diagnostics::FrameWindow& window)
+{
+    // Only held while the recorder is set up, given a device or taken down.
+    std::unique_lock<std::mutex> lock(m_recorderMutex, std::try_to_lock);
+    if (lock.owns_lock() && m_recorder) {
+        m_recorder->window(window);
+    }
+}
+
+void FrameHookLayer::finishRecorder(bool cleanShutdown) noexcept
+{
+    try {
+        std::unique_ptr<diagnostics::Recorder> recorder;
+        {
+            std::lock_guard<std::mutex> lock(m_recorderMutex);
+            recorder = std::move(m_recorder);
+        }
+        if (recorder) {
+            const diagnostics::RunHealth health = recorder->finish(cleanShutdown);
+            m_log.writeOutsideFrame("Run health %s: %s", health.result == diagnostics::Verdict::Pass ? "PASS" : "FAIL", diagnostics::kHealthFileName);
+        }
+    } catch (...) {
+        noteCaughtException(EntryPoint::DestroyInstance);
     }
 }
 
@@ -540,7 +593,7 @@ void FrameHookLayer::noteCaughtException(EntryPoint where) noexcept
 bool FrameHookLayer::startLog(const XrInstanceCreateInfo& info)
 {
     try {
-        if (m_settings.logFile.empty() || !m_log.start(m_settings.logFile)) {
+        if (m_settings.logFile.empty() || !m_log.start(m_settings.logFile, m_settings.logMaxBytes)) {
             return false;
         }
         m_log.writeOutsideFrame("SimRacingXR layer %s in \"%.*s\" (engine \"%.*s\"), OpenXR %u.%u requested", m_layerName.c_str(), XR_MAX_APPLICATION_NAME_SIZE,
@@ -751,8 +804,12 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
     }
 
     try {
-        if (recordEndFrame(entered, before, after) && masking) {
-            writeMaskSummary();
+        diagnostics::FrameWindow window;
+        if (recordEndFrame(entered, before, after, window)) {
+            if (masking) {
+                writeMaskSummary(window);
+            }
+            recordWindow(window);
         }
     } catch (...) {
         // Timing is the layer's own business; the game's result stands.
@@ -763,7 +820,7 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
 
 // One try_lock per call, like xrWaitFrame: the call keeps its end time and its own
 // time together, or loses both and counts one lock miss.
-bool FrameHookLayer::recordEndFrame(int64_t entered, int64_t before, int64_t after)
+bool FrameHookLayer::recordEndFrame(int64_t entered, int64_t before, int64_t after, diagnostics::FrameWindow& window)
 {
     std::unique_lock<std::mutex> lock(m_timerMutex, std::try_to_lock);
     if (!lock.owns_lock()) {
@@ -783,6 +840,10 @@ bool FrameHookLayer::recordEndFrame(int64_t entered, int64_t before, int64_t aft
             summary.endFrame.p99Ms, summary.endFrame.maxMs, summary.hookPerFrame.meanMs, summary.hookPerFrame.p99Ms, summary.hookPerFrame.maxMs,
             summary.missedFrames, summary.droppedSamples, static_cast<unsigned long long>(m_timerLockMisses.load(std::memory_order_relaxed)),
             static_cast<unsigned long long>(m_log.droppedLines()), static_cast<unsigned long long>(m_caughtExceptions.load(std::memory_order_relaxed)));
+        window.frames = summary.frames;
+        window.missedFrames = summary.missedFrames;
+        window.hookP99Ms = summary.hookPerFrame.p99Ms;
+        window.exceptionsTotal = m_caughtExceptions.load(std::memory_order_relaxed);
     }
     // The layer's own time in this call, the log line included. When this call closed a
     // window, it counts in the next one, with the rest of its frame.
@@ -842,6 +903,7 @@ void FrameHookLayer::teardown(XrInstance instance, XrResult destroyResult)
         stopRecenterWatcher();
         stopMaskSwitchWatcher();
         stopRigAnchorStore();
+        finishRecorder(XR_SUCCEEDED(destroyResult));
         // Stop the writer before returning: the loader may unload this DLL right after.
         try {
             m_log.writeOutsideFrame("OpenXR instance destroyed (%s); layer idle", XR_SUCCEEDED(destroyResult) ? "ok" : "the runtime returned an error");

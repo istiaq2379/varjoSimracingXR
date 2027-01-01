@@ -23,7 +23,7 @@ LayerLog::LayerLog(uint32_t queueLines)
 
 LayerLog::~LayerLog() { stop(); }
 
-bool LayerLog::start(const std::filesystem::path& file)
+bool LayerLog::start(const std::filesystem::path& file, uint64_t maxBytes)
 {
     stop();
 
@@ -31,8 +31,9 @@ bool LayerLog::start(const std::filesystem::path& file)
     if (file.has_parent_path()) {
         std::filesystem::create_directories(file.parent_path(), ignored);
     }
-    m_file.open(file, std::ios::out | std::ios::trunc | std::ios::binary);
-    if (!m_file.is_open()) {
+    m_path = file;
+    m_maxBytes = maxBytes;
+    if (!openFile()) {
         return false;
     }
 
@@ -46,6 +47,20 @@ bool LayerLog::start(const std::filesystem::path& file)
     m_writer = std::thread(&LayerLog::writerLoop, this);
     m_running.store(true, std::memory_order_release);
     return true;
+}
+
+bool LayerLog::openFile()
+{
+    std::error_code ignored;
+    // The run before stays readable, for a comparison or after a crash.
+    std::filesystem::path previous = m_path;
+    previous.replace_filename(m_path.stem().native() + std::filesystem::path(".previous").native() + m_path.extension().native());
+    if (std::filesystem::is_regular_file(m_path, ignored)) {
+        std::filesystem::rename(m_path, previous, ignored);
+    }
+    m_file.open(m_path, std::ios::out | std::ios::trunc | std::ios::binary);
+    m_bytes = 0;
+    return m_file.is_open();
 }
 
 void LayerLog::stop()
@@ -133,6 +148,11 @@ void LayerLog::writerLoop()
             const size_t bytes = (std::min)(static_cast<size_t>(length), sizeof(out) - 1);
             m_file.write(out, static_cast<std::streamsize>(bytes));
             m_file.flush();
+            m_bytes += bytes;
+            if (m_maxBytes > 0 && m_bytes >= m_maxBytes) {
+                m_file.close();
+                openFile();  // on a failure the lines from here are lost, the game isn't
+            }
         }
 
         lock.lock();

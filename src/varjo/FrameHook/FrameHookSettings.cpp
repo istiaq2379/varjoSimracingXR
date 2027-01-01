@@ -4,6 +4,7 @@
 #include "D3D11PanelPicture.h"
 #include "PanelShareWin.h"
 #include "PipelineConfig.h"
+#include "RunRecorder.h"
 #include "WheelShareWin.h"
 
 #include <cstdlib>
@@ -40,7 +41,12 @@ FrameHookSettings bootstrapFrameHookSettings()
     if (!base.empty()) {  // empty: no log at all
         settings.logFile = base / "SimRacingXR" / "logs" / "SimRacingXR_Layer.log";
     }
-    settings.logQueueLines = 64;              // 64 s of one-a-second summaries if the disk stalls
+    if (!base.empty()) {
+        settings.recorderSetup = [folder = settings.logFile.parent_path()] { return systemRecorderSetup(folder); };
+        settings.recorderThread = true;
+    }
+    settings.logQueueLines = 64;              // half a minute of the lines written each second if the disk stalls
+    settings.logMaxBytes = 32 * 1024 * 1024;  // some ten hours of racing
     settings.timingWindowNs = 1000000000;     // one summary a second
     settings.timingCapacityFrames = 256;      // covers a 1 s window up to 256 Hz
     settings.loadMaskSettings = &loadMaskSettingsFromSystem;
