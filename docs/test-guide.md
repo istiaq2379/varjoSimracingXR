@@ -20,7 +20,8 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M9 | Your hands show wherever they are | Ready to test | 20 min |
 | M10 | Switch parts in a settings file | Ready to test | 15 min |
 | M11 | The cost in numbers: time, memory, missed frames | Ready to test | 60 min |
-| M12 to M19 | See the end of this guide | Not built yet | |
+| M12 | A full race with SimHub and Crew Chief | Ready to test | 60 min |
+| M12b to M19 | Steps are written at the end of this guide | Planned, not built yet | |
 
 ## Before every session
 
@@ -31,9 +32,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M11, so one install covers all the tests below.
+The newest build contains every milestone up to M12, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `diagnostics-dev/m11-numbers`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `varjo-xr4-integration-dev/m12-full-race`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -342,21 +343,169 @@ You need masks that work (M4 or later).
 
 **Send:** `SimRacingXR_Health.txt` and the files `SimRacingXR_Run_....csv`, and which one was without masks.
 
-## M12 to M19: not built yet
+## M12: a full race
 
-There is nothing to test here yet. Each gets its steps when it is built. This is what each test will show.
+**What:** a whole race with your usual programs running. Nothing crashes, and the game never goes black when tracking is lost. New here: the masks of your hands get wider while the car stands still or is in the pits.
 
-| Milestone | What you will test |
-| --- | --- |
-| M12 A full race | Race with SimHub and Crew Chief running. The picture never goes black |
-| M12b Desktop in the headset | Press a button while driving: your desktop opens as a panel, and closes again |
-| M13 Le Mans Ultimate | M2, M3 and M5 again in Le Mans Ultimate |
-| M14 Assetto Corsa EVO and EA Sports WRC | M2, M3 and M5 again in both games |
-| M15 RaceRoom | M2, M3 and M5 again, with and without DXVK |
-| M16 Installer | Install, drive, uninstall, and check that nothing stays behind |
-| M17 Button box and footwell | Press a button: its mask lights up. Your legs and pedals show |
-| M18 Editor and full menu | Change any setting on the desktop or in the headset, and see it in the game |
-| M19 Release | A full race in each game, with every test above passed |
+You need M5, M7 and M9 to work.
+
+1. Start the launcher, SimHub and Crew Chief, then iRacing. Sit in the car with the masks on.
+2. Stand still on the track. Within half a second you see about 4 cm more around your hands. Drive off: it goes back.
+3. Drive through the pit lane. Your hands stay wide until you leave it.
+4. Race for 30 minutes. Use the button box, and listen whether Crew Chief and the SimHub screens work as always.
+5. During a quiet moment, cover the headset's cameras with your hand for 5 seconds. The masks may go dark or away, but the game keeps running. Take your hand off: everything comes back without a key.
+6. Put both hands behind your back for 5 seconds, then back on the wheel.
+7. Take the headset off for 10 seconds and put it on again.
+
+**Pass when:** there was no crash and no black or frozen game image, every button worked, and the masks were right again after steps 5 to 7.
+
+**If step 2 or 3 does nothing:** tell me, and send the log. This is the first time the launcher reads the car's speed and the pit lane from iRacing. The launcher must be running. How much wider is the number `still_margin_m` under `hands` in `rig.json`; 0 switches it off.
+
+**Send:** the layer's log, `SimRacingXR_Health.txt`, and what you saw in steps 2, 3 and 5.
+
+## M12b to M19: planned tests
+
+**These are not ready to run.** The milestones aren't built yet. The steps come from the plan, so you can see what is coming and what you need for it. Names of buttons and files can still change. Each section moves up and loses the word "planned" when its build is ready.
+
+| Milestone | What it adds | You need | Time |
+| --- | --- | --- | --- |
+| M12b | Your desktop as a panel in the game | iRacing | 15 min |
+| M13 | Le Mans Ultimate, and games started as usual | Le Mans Ultimate | 60 min |
+| M14 | Assetto Corsa EVO and EA Sports WRC | Both games | 90 min |
+| M15 | RaceRoom, with and without DXVK | RaceRoom | 45 min |
+| M16 | One installer | A backup of your settings | 30 min |
+| M17 | Button box lights up, legs and pedals show | Button box | 30 min |
+| M18 | Every setting on the desktop and in the headset | iRacing | 40 min |
+| M19 | Release | Every game | Several evenings |
+
+## M12b (planned): the desktop in the headset
+
+**What:** one button shows your Windows desktop as a panel in the game.
+
+1. In the launcher, give the new desktop action a button on the wheel.
+2. Drive in iRacing and press it. Your desktop shows as a panel in front of you.
+3. Use the mouse and keyboard on it: open a web page and type something.
+4. Press the button again: the panel is gone.
+5. Drive 5 minutes with the panel and 5 minutes without it, with diagnostics on `development` as in M11.
+
+**Pass when:** you can read the text, the mouse is where you expect it, the button works every time, and there are no more missed frames than without the panel.
+
+**Send:** a photo through the lens and the CSV of step 5.
+
+## M13 (planned): Le Mans Ultimate, and games started as usual
+
+**What:** the masks work in Le Mans Ultimate, each game has its own switch, and a game started from Steam gets its masks too.
+
+1. First the anti-cheat. Set **Layer mode** to `passthrough` and start Le Mans Ultimate the way the launcher says. Drive one lap. If the game refuses to start, stop here and tell me. We don't work around an anti-cheat.
+2. Set **Layer mode** to `mask` and drive 10 minutes: the wheel, rim and hands show as in iRacing, with the same rig file.
+3. Press the recenter key, and open the headset menu (M5).
+4. Switch Le Mans Ultimate off in the list of games and start it again: no masks. Switch it on: they are back.
+5. Restart the PC. Start iRacing the usual way, without our launcher, three times. The masks are right each time, without a key.
+6. Start another VR program that isn't in the list. It runs with no masks.
+7. If the wheel can change with the car: pick a car with another wheel, and check that its mask is used.
+
+**Pass when:** steps 2 to 6 work, and one calibration is right in both games.
+
+**Send:** a photo from Le Mans Ultimate, and the layer's log of steps 1, 2 and 6.
+
+## M14 (planned): Assetto Corsa EVO and EA Sports WRC
+
+**What:** the same masks in two games that draw with Direct3D 12, which needs new code.
+
+Do all of this in Assetto Corsa EVO first, then in EA Sports WRC.
+
+1. The anti-cheat first, in `passthrough`, as in M13 step 1. EA Sports WRC is the one most likely to refuse.
+2. Set **Layer mode** to `mask` and drive 10 minutes. Wheel, rim and hands show.
+3. Look at the edges of the masks, left eye and right eye: no flicker, no shift between the eyes.
+4. Press the recenter key, and open the headset menu.
+5. Drive 10 minutes in `passthrough` and 10 in `mask` with diagnostics on `development`.
+
+**Pass when:** each game starts, the masks look as they do in iRacing, and the health summary says `result=PASS`.
+
+**Send:** a photo from each game, the logs and the CSVs.
+
+## M15 (planned): RaceRoom, with and without DXVK
+
+**What:** the masks work in RaceRoom, also with the DXVK launch option.
+
+1. Set **Layer mode** to `passthrough`. Start RaceRoom without DXVK, drive one lap and close it. Save the layer's log.
+2. Start it with the DXVK launch option, drive one lap and save that log too. Send me both before you go on. They show which graphics system the game gives us, and so whether more code is needed.
+3. Set **Layer mode** to `mask` and drive 10 minutes without DXVK, then 10 minutes with it.
+4. Do step 3 again with diagnostics on `development`.
+
+**Pass when:** the masks are right both ways, and the health summary says `result=PASS`.
+
+**Send:** both logs from step 2, a photo, and the CSVs.
+
+## M16 (planned): the installer
+
+**What:** one installer puts everything in place, and removes everything again.
+
+Back up your settings first, as in "Install the build".
+
+1. Uninstall the test build: click **Unregister layer** in the launcher and delete `C:\SimRacingXR\rig`.
+2. Run the installer. Windows may warn about an unknown publisher.
+3. Start SimRacingXR from the Start menu. Your rig, wheels and masks are still there.
+4. Race 10 minutes in iRacing with SimHub and Crew Chief.
+5. Install the same version over it. Nothing changes.
+6. Uninstall it. Start iRacing: it runs with no masks and no error.
+7. Look in Windows' list of installed apps and in the Start menu: nothing is left. The uninstaller says what it does with your settings.
+
+**Pass when:** every step works, and after step 6 your PC is as it was before.
+
+**Send:** screenshots of the installer's pages, and anything that stayed behind.
+
+## M17 (planned): button box and footwell
+
+**What:** a button's mask lights up when you press it, and your legs and pedals show.
+
+1. Choose your button box in the launcher and line its mask up with the real one.
+2. Sit in the car in iRacing and press every button, one after the other. Each time, the mask of that button lights up, and the game still gets the press.
+3. Look down: your legs and the pedals show. Press each pedal: your foot stays in the picture.
+4. Switch the footwell mask off and on in the launcher.
+5. If you have a second button box: choose it, and check that its own masks are used.
+
+**Pass when:** every button lights its own mask and no other, and the legs and pedals show without the game's floor cut away around them.
+
+**Send:** a photo of a lit button and one of the footwell, and a list of buttons that did nothing.
+
+## M18 (planned): the full editor and headset menu
+
+**What:** you can change every setting on the desktop and in the headset, and see it in the game at once.
+
+1. With iRacing running, make a mask bigger in the desktop editor and save. It changes in the game.
+2. Do the same in the headset menu. The desktop editor shows the new value.
+3. Load another wheel profile, and switch a mask off and on, both ways.
+4. Type a wrong value, such as a negative size. The editor names the field and doesn't save.
+5. Export your wheel to a file, delete the wheel, and import the file. The mask is the same as before.
+6. Calibrate the rim badly on purpose, then undo it. The old calibration is back.
+
+**Pass when:** each change shows in the game without a restart, and nothing is lost in steps 5 and 6.
+
+**Send:** a screenshot of the editor, a photo of the menu, and `rig.json`.
+
+## M19 (planned): release
+
+**What:** a full race in every game, and every requirement checked once more.
+
+1. **Mask edge:** touch marked points on the rim and compare them with the edge of the mask. At most 10 mm apart.
+2. **Steering:** turn the wheel slowly and fast from lock to lock. At most 2 degrees off, with no lag you can see.
+3. **Head:** lean, turn your head, recenter, and take the headset off and on. The masks move at most 5 mm.
+4. **Long run:** 60 minutes in iRacing with diagnostics on `development`, for the memory.
+5. **Every game:** a 30 minute race in iRacing, Le Mans Ultimate, Assetto Corsa EVO and EA Sports WRC, each with its anti-cheat, SimHub and Crew Chief running.
+6. **Crash reports:** with a special test build, a fault in our layer leaves a report on your PC and the game goes on.
+7. **License:** watch for a license message from Varjo Base during all of this. There must be none.
+8. **Your verdict**, after the races:
+   - My hands were visible on the wheel all race.
+   - The rim was visible and turned with me.
+   - One press of the recenter key was enough for the whole session.
+   - It felt as smooth as without SimRacingXR.
+   - The button box, legs and pedals were visible when I looked at them.
+   - I set it up once, and on later days I only started the game.
+
+**Pass when:** every line passes, and every section above has a pass.
+
+**Send:** the CSVs, one clip from each game, and your answers to step 8.
 
 ## What to send after each test
 
