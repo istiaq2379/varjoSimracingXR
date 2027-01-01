@@ -4,10 +4,10 @@
 
 **Step 8: Game profiles and coexistence**
 
-- [ ] GameProfiles entries for iRacing, LMU, ACE, AC and RaceRoom, with the per-game switch
+- [~] GameProfiles entries for iRacing, LMU, ACE, AC and RaceRoom, with the per-game switch (M13: the switch, iRacing and LMU are in games.json; LMU's exe name is unchecked)
 - [ ] iRacing first, then LMU and ACE, then AC and RaceRoom through OpenComposite
 - [ ] One installer
-- [ ] Tests: UT-17
+- [x] Tests: UT-17
 - [ ] Run IT-02, IT-08, IT-11, IT-13 and IT-15
 
 **Step 9: Diagnostics and performance**
@@ -39,7 +39,7 @@
 | ID | Module | Check | Pass when | Status |
 | --- | --- | --- | --- | --- |
 | UT-16 | Sampler, Logger | Write 10 samples and 10 log lines, then end the session | Fixed CSV header and columns; all lines in the log; a health summary whose values match the samples | Not run |
-| UT-17 | GameProfiles, GameQuirks | iRacingSim64DX11.exe listed in games.json with its quirks, unknown.exe not | Only listed games enabled; the listed game's quirks come back as written | Not run |
+| UT-17 | GameProfiles, GameQuirks | iRacingSim64DX11.exe listed in games.json with its quirks, unknown.exe not | Only listed games enabled; the listed game's quirks come back as written | Pass on the Mac stand-in, M13 |
 
 ### Integration tests
 

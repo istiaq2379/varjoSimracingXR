@@ -22,7 +22,8 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M11 | The cost in numbers: time, memory, missed frames | Ready to test | 60 min |
 | M12 | A full race with SimHub and Crew Chief | Ready to test | 60 min |
 | M12b | Your desktop as a panel in the game | Ready to test | 15 min |
-| M13 to M19 | Steps are written at the end of this guide | Planned, not built yet | |
+| M13 | Le Mans Ultimate, and a switch for each game | Ready to test | 60 min |
+| M14 to M19 | Steps are written at the end of this guide | Planned, not built yet | |
 
 ## Before every session
 
@@ -33,9 +34,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M12b, so one install covers all the tests below.
+The newest build contains every milestone up to M13, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `varjo-xr4-integration-dev/m12b-desktop-panel`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `openxr-integration-dev/m13-games`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -384,35 +385,40 @@ You need the headset menu (M5) to work.
 
 **Send:** a photo through the lens, the CSV of step 6, and when you had the panel open.
 
-## M13 to M19: planned tests
+## M13: Le Mans Ultimate, and a switch for each game
+
+**What:** the masks work in Le Mans Ultimate, each game has its own switch, and every other program is left alone.
+
+You need the masks right in iRacing first (M4 to M9).
+
+1. First the anti-cheat. Start Steam. In the launcher, set **Layer mode** to `passthrough` and close the game if it runs. Open a command window in the folder of `srxr.exe` and type `srxr launch lmu`. Drive one lap. If the game refuses to start, stop here and tell me. We don't work around an anti-cheat.
+2. While it runs, look in Task Manager, tab **Details**, for the game's file name. Write it down if it isn't `Le Mans Ultimate.exe`.
+3. Open the layer's log. It has a line `Game: Le Mans Ultimate`. If the log is still iRacing's, the name or the launch option is wrong: send me what you wrote down.
+4. Set **Layer mode** to `mask` and drive 10 minutes: the wheel, rim and hands show as in iRacing, with the same rig file.
+5. Press the recenter key, and open the headset menu (M5).
+6. In the launcher, under **Games**, switch Le Mans Ultimate off and start it again: no masks. Switch it on and start it again: they are back.
+7. Only if steps 1 to 6 worked: open `layer\SimRacingXR_Layer.json` in Notepad, keep a copy of it, delete the line with `enable_environment` and save. Start Le Mans Ultimate from Steam, without `srxr`. The masks show. Do the same with iRacing.
+8. Start another VR program that isn't under **Games**. It runs with no masks.
+9. Put the copy of the file from step 7 back.
+
+**Pass when:** steps 1 to 8 work, and one calibration is right in both games.
+
+**Not in this build:** the wheel doesn't change by itself with the car.
+
+**Send:** a photo from Le Mans Ultimate, the layer's log of steps 1, 4 and 7, and the file name from step 2.
+
+## M14 to M19: planned tests
 
 **These are not ready to run.** The milestones aren't built yet. The steps come from the plan, so you can see what is coming and what you need for it. Names of buttons and files can still change. Each section moves up and loses the word "planned" when its build is ready.
 
 | Milestone | What it adds | You need | Time |
 | --- | --- | --- | --- |
-| M13 | Le Mans Ultimate, and games started as usual | Le Mans Ultimate | 60 min |
 | M14 | Assetto Corsa EVO and EA Sports WRC | Both games | 90 min |
 | M15 | RaceRoom, with and without DXVK | RaceRoom | 45 min |
 | M16 | One installer | A backup of your settings | 30 min |
 | M17 | Button box lights up, legs and pedals show | Button box | 30 min |
 | M18 | Every setting on the desktop and in the headset | iRacing | 40 min |
 | M19 | Release | Every game | Several evenings |
-
-## M13 (planned): Le Mans Ultimate, and games started as usual
-
-**What:** the masks work in Le Mans Ultimate, each game has its own switch, and a game started from Steam gets its masks too.
-
-1. First the anti-cheat. Set **Layer mode** to `passthrough` and start Le Mans Ultimate the way the launcher says. Drive one lap. If the game refuses to start, stop here and tell me. We don't work around an anti-cheat.
-2. Set **Layer mode** to `mask` and drive 10 minutes: the wheel, rim and hands show as in iRacing, with the same rig file.
-3. Press the recenter key, and open the headset menu (M5).
-4. Switch Le Mans Ultimate off in the list of games and start it again: no masks. Switch it on: they are back.
-5. Restart the PC. Start iRacing the usual way, without our launcher, three times. The masks are right each time, without a key.
-6. Start another VR program that isn't in the list. It runs with no masks.
-7. If the wheel can change with the car: pick a car with another wheel, and check that its mask is used.
-
-**Pass when:** steps 2 to 6 work, and one calibration is right in both games.
-
-**Send:** a photo from Le Mans Ultimate, and the layer's log of steps 1, 2 and 6.
 
 ## M14 (planned): Assetto Corsa EVO and EA Sports WRC
 
