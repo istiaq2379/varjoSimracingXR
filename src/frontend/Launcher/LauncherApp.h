@@ -19,6 +19,7 @@
 #include "RigMaskStore.h"
 #include "MaskHotkeys.h"
 #include "MaskSwitchStore.h"
+#include "ButtonMapping.h"
 #include "RecenterHotkey.h"
 #include "RigProfiles.h"
 #include "SetupCheck.h"
@@ -90,6 +91,9 @@ public:
     // was. It doesn't know what triggered it (a hotkey, a checkbox). UI thread only.
     void toggleMaskGroup(maskswitch::MaskGroup group);
 
+    // Does what the keys and buttons of input.json's actions ask for (M8c). No ImGui, as onHotkey.
+    void onButtons();
+
     // Gives every hotkey back to Windows, while the window still exists. Safe to call twice.
     void releaseHotkeys();
 
@@ -115,6 +119,7 @@ private:
     bool drawProfileWindow();       // true: rig.json changed
     std::string applyProfileEdit();  // why it can't be done; empty: done
     void drawWheel();     // "Steering wheel"
+    void drawButtons();   // "Buttons and keys" (M8c)
     void drawHeadsetMenu();
     void drawRunLog(const StatusSnapshot& s);
     void startBench(const StatusSnapshot& s, LayerMode mode);
@@ -253,6 +258,22 @@ private:
     double wheelRangeDeg_ = 0.0;       // the field, while it is edited
     bool wheelRangeEdited_ = false;
     std::string wheelError_;           // a setting wasn't saved
+
+    // input.json's actions (M8c, SR-18): what is listened for, and the row being added.
+    void updateButtons();  // starts the listener, or gives it what the files say now
+    void runAction(const config::Binding& binding);
+    void say(const std::string& text, bool failed);  // in the window and, when open, the headset menu
+    void saveActions(std::vector<config::Binding> actions);
+    buttons::Mapping mapping_;
+    std::vector<std::string> buttonGames_;  // process names
+    std::string buttonGamesError_;
+    bool buttonGamesRead_ = false;
+    std::unique_ptr<buttons::ButtonThread> buttons_;
+    config::Binding newAction_;
+    bool learnButton_ = false;
+    std::string buttonError_;
+    std::string buttonInfo_;  // the last action
+    bool buttonFailed_ = false;
 
     // The headset menu (M5): launcher.json's headsetMenu section and its games.
     menu::MenuConfig menuConfig_;

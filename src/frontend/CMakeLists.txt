@@ -160,8 +160,16 @@ target_link_libraries(srxr_wheel_logic PUBLIC srxr_panelshare srxr_launcher_logi
 target_compile_features(srxr_wheel_logic PUBLIC cxx_std_17)
 srxr_frontend_warnings(srxr_wheel_logic)
 
+# Keys, wheel buttons and button box buttons that do something in a game (M8c; SR-18, IF-11,
+# UT-37). Builds anywhere; ButtonInputsWin is the launcher's.
+add_library(srxr_button_logic STATIC Buttons/ButtonMapping.cpp)
+target_include_directories(srxr_button_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Buttons")
+target_link_libraries(srxr_button_logic PUBLIC srxr_recenter_logic srxr_config Threads::Threads)
+target_compile_features(srxr_button_logic PUBLIC cxx_std_17)
+srxr_frontend_warnings(srxr_button_logic)
+
 if(NOT SRXR_FRONTEND_BUILD_APP)
-    message(STATUS "SimRacingXR front end: SRXR_FRONTEND_BUILD_APP is OFF; only srxr_launcher_logic, srxr_cli_logic, srxr_recenter_logic, srxr_test_mask_logic, srxr_menu_logic, srxr_calibration_logic, srxr_setup_logic and srxr_wheel_logic are built.")
+    message(STATUS "SimRacingXR front end: SRXR_FRONTEND_BUILD_APP is OFF; only srxr_launcher_logic, srxr_cli_logic, srxr_recenter_logic, srxr_test_mask_logic, srxr_menu_logic, srxr_calibration_logic, srxr_setup_logic, srxr_button_logic and srxr_wheel_logic are built.")
     return()
 endif()
 if(NOT WIN32)
@@ -233,9 +241,10 @@ add_executable(SimRacingXR_Launcher WIN32
     Launcher/WheelDeviceWin.cpp
     Launcher/WinUtil.cpp
     HeadsetMenu/HeadsetMenuWin.cpp
+    Buttons/ButtonInputsWin.cpp
     HeadsetMenu/MenuPictureWin.cpp)
 target_link_libraries(SimRacingXR_Launcher PRIVATE
-    srxr_setup_logic srxr_menu_logic srxr_wheel_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_openxr srxr_diagnostics srxr_diagnostics_win srxr_imgui
+    srxr_button_logic srxr_setup_logic srxr_menu_logic srxr_wheel_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_openxr srxr_diagnostics srxr_diagnostics_win srxr_imgui
     shell32 user32 advapi32 dinput8 dxguid)
 target_compile_definitions(SimRacingXR_Launcher PRIVATE
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN

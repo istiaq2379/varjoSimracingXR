@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://simracingxr.local/schemas/input.schema.json",
   "title": "SimRacingXR input devices (input.json)",
-  "description": "Which steering wheel the launcher reads for the masks that turn with it (milestone M7; SR-03, SR-14, IF-03), and the bench's keys. Read from %LOCALAPPDATA%\\SimRacingXR\\config\\input.json by SimRacingXR_Launcher, which rewrites the whole file when a wheel is chosen there, so comments in it are lost. Without that file the copy of config/input.json built into SimRacingXR is used. The launcher only listens: the game keeps the wheel and its force feedback. How far the wheel turns is in calibration.json.",
+  "description": "Which steering wheel the launcher reads for the masks that turn with it (milestone M7; SR-03, SR-14, IF-03), what keys and buttons do in a game, and the bench's keys. Read from %LOCALAPPDATA%\\SimRacingXR\\config\\input.json by SimRacingXR_Launcher, which rewrites the whole file when a wheel is chosen there, so comments in it are lost. Without that file the copy of config/input.json built into SimRacingXR is used. The launcher only listens: the game keeps the wheel and its force feedback. How far the wheel turns is in calibration.json.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "wheel"],
@@ -41,7 +41,49 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 20,
-          "description": "How often the wheel is read, in milliseconds. A game frame at 90 Hz is 11 ms."
+          "description": "How often the wheel, the mapped buttons and the mapped keys are read, in milliseconds. A game frame at 90 Hz is 11 ms."
+        }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "maxItems": 64,
+      "description": "What keys and controller buttons do while you drive (milestone M8c; SR-18). The launcher listens and the game gets every press too, so pick ones the game doesn't use. One input has one action. Left out: none.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action"],
+        "description": "One action with either key, or device and button.",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["recenter", "cabin", "wheel", "button_box", "all_masks", "mask", "outline", "next_wheel", "next_button_box"],
+            "description": "recenter: put the masks where you sit. cabin, wheel, button_box, all_masks: those masks on or off. mask: one mask on or off. outline: the line around each mask on or off. next_wheel, next_button_box: fit the rig's next one."
+          },
+          "mask": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]*$",
+            "maxLength": 64,
+            "description": "For the action mask: the mask's id in rig.json, of the active rig, its fitted wheel or its fitted button box."
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "A key with any of Ctrl, Alt, Shift and Win, such as Ctrl+F5. Keys: A-Z, 0-9, F1-F24, Home, End, PageUp, PageDown, Insert, Delete, Up, Down, Left, Right, Space, Numpad0-Numpad9. Counts only while a game is in front."
+          },
+          "device": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 260,
+            "description": "The wheel's or button box's name as Windows shows it. A second one of the same name ends in #2."
+          },
+          "button": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128,
+            "description": "The button's number, from 1."
+          }
         }
       }
     },

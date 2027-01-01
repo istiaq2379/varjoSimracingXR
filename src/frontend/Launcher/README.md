@@ -223,6 +223,8 @@ For a pull request, copy the run log to `tests/results/runs/<branch with / as ->
 | `MaskSwitchStore.{h,cpp}` | The state in `mask-switches.cfg` and the actions that switch one group or set it | Portable C++17, unit-testable (`srxr_launcher_logic`) |
 | `../Profiles/RigProfiles.{h,cpp}` | Adding, copying, renaming and removing rigs, wheels, button boxes and masks, and what calibration.json needs with it (UT-43) | Portable C++17 (`srxr_setup_logic`) |
 | `../Setup/SetupCheck.{h,cpp}` | The **Setup** list: for each saved part ready, not set up, can't be read or set up again, and what to do next (UT-41) | Portable C++17 (`srxr_setup_logic`) |
+| `../Buttons/ButtonMapping.{h,cpp}` | **Buttons and keys**: `actions` of input.json, what counts as a press, and the thread that listens (M8c, UT-37) | Portable C++17 (`srxr_button_logic`) |
+| `../Buttons/ButtonInputsWin.{h,cpp}` | The same through DirectInput 8 and the key state; the game gets every press too | Windows |
 | `WheelReader.{h,cpp}` | Which wheel to read, its angle, the thread that shares it, and its settings in input.json and calibration.json | Portable C++17, unit-testable (`srxr_wheel_logic`) |
 | `WheelDeviceWin.{h,cpp}` | The wheel through DirectInput 8 | Windows |
 | `StatusWorker.{h,cpp}` | The once-a-second status query on its own thread | Windows |

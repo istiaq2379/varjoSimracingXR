@@ -95,7 +95,7 @@ The default file reproduces the M3 hole exactly: the M3 test box as the enabled 
 
 ## input.json
 
-`%LOCALAPPDATA%\SimRacingXR\config\input.json` (M7): the steering wheel the launcher reads: `device` (its name, or null for the first wheel found), `axis`, `invert` and `poll_ms`. `InputConfig.h` reads and writes it; `schemas/input.schema.json` describes each field.
+`%LOCALAPPDATA%\SimRacingXR\config\input.json` (M7): the steering wheel the launcher reads: `device` (its name, or null for the first wheel found), `axis`, `invert` and `poll_ms`; and since M8c `actions`, what keys and controller buttons do in a game. `InputConfig.h` reads and writes it; `schemas/input.schema.json` describes each field.
 
 ## For the layer (IF-06)
 

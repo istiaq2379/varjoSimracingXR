@@ -124,6 +124,11 @@ LRESULT WINAPI wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             return 0;
         }
         break;
+    case srxr::frontend::win::kWakeMessage:
+        if (gApp != nullptr) {
+            gApp->onButtons();  // here for the same reason as WM_HOTKEY
+        }
+        return 0;
     case WM_DESTROY:
         if (gApp != nullptr) {
             gApp->releaseHotkeys();  // the window is gone when the app's destructor runs

@@ -388,6 +388,21 @@ Change removeMask(cfg::RigConfig& config, cfg::MaskOwner owner, const std::strin
     return {};
 }
 
+Change toggleMask(cfg::RigConfig& config, const std::string& id)
+{
+    for (const cfg::MaskOwner owner : {cfg::MaskOwner::Rig, cfg::MaskOwner::Wheel, cfg::MaskOwner::ButtonBox}) {
+        std::string nothingFitted;
+        if (std::vector<cfg::MaskConfig>* masks = masksOf(config, owner, nothingFitted)) {
+            const auto mask = findId(*masks, id);
+            if (mask != masks->end()) {
+                mask->enabled = !mask->enabled;
+                return {id, {}};
+            }
+        }
+    }
+    return failed("no mask " + id + " on the rig, its fitted wheel or its fitted button box");
+}
+
 std::vector<WheelCopy> wheelCopies(const cfg::RigConfig& before, const cfg::RigConfig& after,
                                    const std::optional<std::string>& fromRig, const std::optional<DeviceRef>& fromWheel)
 {

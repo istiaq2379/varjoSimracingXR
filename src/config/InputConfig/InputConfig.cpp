@@ -105,6 +105,43 @@ bool benchFromJson(const json::Value& bench, BenchConfig& out, std::string& erro
     return true;
 }
 
+constexpr const char* kActionNames[] = {"recenter", "cabin",   "wheel",      "button_box",     "all_masks",
+                                       "mask",     "outline", "next_wheel", "next_button_box"};
+static_assert(std::size(kActionNames) == kInputActions, "one name per action");
+
+bool bindingFromJson(const json::Value& item, const std::string& field, Binding& out, std::string& error)
+{
+    const auto text = [&item](const char* name) {
+        const json::Value* v = member(item, name, json::Type::String);
+        return v != nullptr ? v->text : std::string();
+    };
+    const std::string action = text("action");
+    std::size_t index = 0;
+    while (index < kInputActions && action != kActionNames[index]) {
+        ++index;
+    }
+    if (index == kInputActions) {
+        error = json::describeField(field + "/action", item, "is not an action");
+        return false;
+    }
+    out.action = static_cast<InputAction>(index);
+    out.mask = text("mask");
+    out.key = text("key");
+    out.device = text("device");
+    const json::Value* button = member(item, "button", json::Type::Number);
+    out.button = button != nullptr && button->number >= 1.0 && button->number <= 1000.0 ? static_cast<int>(button->number) : 0;
+    if ((out.action == InputAction::Mask) == out.mask.empty()) {
+        error = json::describeField(field, item, "needs \"mask\" for the action mask, and only for that one");
+        return false;
+    }
+    const bool byButton = !out.device.empty() && out.button > 0;
+    if (out.key.empty() ? !byButton : !out.device.empty() || button != nullptr) {
+        error = json::describeField(field, item, "needs either \"key\", or \"device\" and \"button\"");
+        return false;
+    }
+    return true;
+}
+
 bool checkInputDocument(const json::Value& document, std::string& error)
 {
     InputConfig config;
@@ -149,10 +186,22 @@ std::string keyName(char key)
     return key == '\t' ? "Tab" : key == ' ' ? "Space" : key == '\r' ? "Enter" : std::string(1, key);
 }
 
+const char* toString(InputAction action) { return kActionNames[static_cast<std::size_t>(action)]; }
+
+bool operator==(const Binding& a, const Binding& b)
+{
+    return a.action == b.action && a.mask == b.mask && a.key == b.key && a.device == b.device && a.button == b.button;
+}
+
+std::string describeInput(const Binding& binding)
+{
+    return !binding.key.empty() ? binding.key : "button " + std::to_string(binding.button) + " of " + binding.device;
+}
+
 bool operator==(const InputConfig& a, const InputConfig& b)
 {
     return a.schemaRef == b.schemaRef && a.device == b.device && a.axis == b.axis && a.invert == b.invert && a.pollMs == b.pollMs &&
-           a.bench == b.bench;
+           a.actions == b.actions && a.bench == b.bench;
 }
 
 bool inputFromJson(const json::Value& document, InputConfig& out, std::string& error)
@@ -186,6 +235,24 @@ bool inputFromJson(const json::Value& document, InputConfig& out, std::string& e
     }
     config.invert = invert->boolean;
     config.pollMs = static_cast<int>(poll->number);
+    if (const json::Value* actions = member(document, "actions", json::Type::Array)) {
+        for (std::size_t i = 0; i < actions->items.size(); ++i) {
+            const std::string field = "/actions/" + std::to_string(i);
+            Binding binding;
+            if (!bindingFromJson(actions->items[i], field, binding, error)) {
+                return false;
+            }
+            for (std::size_t j = 0; j < config.actions.size(); ++j) {
+                const Binding& other = config.actions[j];
+                if (other.key == binding.key && other.device == binding.device && other.button == binding.button) {
+                    error = json::describeField(field, actions->items[i], describeInput(binding) + " is already used by /actions/" + std::to_string(j) +
+                                                                              " (" + toString(other.action) + ")");
+                    return false;
+                }
+            }
+            config.actions.push_back(std::move(binding));
+        }
+    }
     if (const json::Value* bench = document.find("bench")) {
         config.bench.emplace();
         if (!benchFromJson(*bench, *config.bench, error)) {
@@ -208,6 +275,23 @@ std::string inputToJson(const InputConfig& config)
     wheel.add("axis", json::Value::makeString(toString(config.axis)));
     wheel.add("invert", json::Value::makeBool(config.invert));
     wheel.add("poll_ms", json::Value::makeInteger(config.pollMs));
+    if (!config.actions.empty()) {
+        json::Value& actions = root.add("actions", json::Value::makeArray());
+        for (const Binding& binding : config.actions) {
+            json::Value item = json::Value::makeObject();
+            item.add("action", json::Value::makeString(toString(binding.action)));
+            if (!binding.mask.empty()) {
+                item.add("mask", json::Value::makeString(binding.mask));
+            }
+            if (!binding.key.empty()) {
+                item.add("key", json::Value::makeString(binding.key));
+            } else {
+                item.add("device", json::Value::makeString(binding.device));
+                item.add("button", json::Value::makeInteger(binding.button));
+            }
+            actions.items.push_back(std::move(item));
+        }
+    }
     if (config.bench) {
         const BenchConfig& b = *config.bench;
         json::Value& bench = root.add("bench", json::Value::makeObject());

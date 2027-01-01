@@ -378,6 +378,9 @@ std::string processExeName(unsigned long processId)
     return name;
 }
 
+static_assert(kWakeMessage == WM_APP + 1, "a message of the launcher's own");
+void postWake(void* hwnd) { PostMessageW(static_cast<HWND>(hwnd), kWakeMessage, 0, 0); }
+
 void waitForMessage(unsigned int milliseconds)
 {
     MsgWaitForMultipleObjectsEx(0, nullptr, milliseconds, QS_ALLINPUT, MWMO_INPUTAVAILABLE);

@@ -1,6 +1,7 @@
 // LauncherApp: the one window of SimRacingXR_Launcher (Windows only).
 #include "LauncherApp.h"
 
+#include "ButtonInputsWin.h"
 #include "WheelDeviceWin.h"
 #include "WheelShareWin.h"
 #include "WinUtil.h"
@@ -267,6 +268,7 @@ void LauncherApp::draw()
     drawTestMask();
     drawRigMasks();
     drawWheel();
+    drawButtons();
     drawHeadsetMenu();
     drawRunLog(s);
 
@@ -635,6 +637,7 @@ void LauncherApp::requestRecenter()
 
 void LauncherApp::releaseHotkeys()
 {
+    buttons_.reset();  // no press is taken without the window
     if (menu_) {
         menu_->release();
     }
@@ -1692,6 +1695,7 @@ void LauncherApp::tick(bool windowDrawn)
     if (wheelStore_ && steadyMs() >= wheelRefreshMs_) {
         wheelStore_->refresh();
         updateWheel();
+        updateButtons();
     }
     if (!windowDrawn) {
         rigDragging_ = false;
@@ -1707,6 +1711,250 @@ void LauncherApp::tick(bool windowDrawn)
     if (menu_) {
         menu_->update();
     }
+}
+
+// ---- Buttons and keys (M8c) --------------------------------------------------------------------
+
+void LauncherApp::updateButtons()
+{
+    if (!buttonGamesRead_) {
+        buttonGamesRead_ = true;
+        menu::GameProcessesLoad games = menu::loadGameProcesses(win::dataRoot(), paths_.launcherDir, isFileStd, readTextFileStd);
+        buttonGames_ = std::move(games.processes);
+        buttonGamesError_ = games.error;
+    }
+    std::vector<buttons::ReservedKey> reserved;
+    if (recenterConfig_.ok) {
+        reserved.push_back({recenterConfig_.hotkey, "the recenter key"});
+    }
+    for (const maskswitch::MaskGroup group : maskswitch::kMaskGroups) {
+        if (maskHotkeys_[group].hotkey) {
+            reserved.push_back({*maskHotkeys_[group].hotkey, std::string("the key of the ") + maskswitch::displayName(group) + " mask"});
+        }
+    }
+    if (menuConfig_.hotkey) {
+        for (const menu::KeyBinding& key : menu::keyBindings({true, true}, *menuConfig_.hotkey)) {
+            reserved.push_back({key.hotkey, "a key of the headset menu"});
+        }
+    }
+    mapping_ = buttons::makeMapping(wheelStore_->input().actions, reserved);
+    const buttons::ListenSettings settings{mapping_.inputs, buttonGames_, wheelStore_->input().pollMs, learnButton_};
+    if (buttons_) {
+        buttons_->use(settings);
+        return;
+    }
+    buttons_ = std::make_unique<buttons::ButtonThread>(
+        settings, [hwnd = hwnd_](std::string& error) { return buttons::makeWindowsButtonInputs(hwnd, error); },
+        [hwnd = hwnd_] { win::postWake(hwnd); });
+}
+
+void LauncherApp::say(const std::string& text, bool failed)
+{
+    buttonInfo_ = localTimeText(std::time(nullptr)) + ": " + text;
+    buttonFailed_ = failed;
+    if (menu_) {
+        menu_->say({text, failed});
+    }
+}
+
+void LauncherApp::onButtons()
+{
+    if (!buttons_) {
+        return;
+    }
+    for (const config::Binding& binding : buttons_->take()) {
+        runAction(binding);
+    }
+}
+
+void LauncherApp::runAction(const config::Binding& binding)
+{
+    using Action = config::InputAction;
+    const std::string input = config::describeInput(binding);
+    const auto switched = [&](const std::string& what) { say(maskWriteError_.empty() ? what + " (" + input + ")." : maskWriteError_, !maskWriteError_.empty()); };
+    switch (binding.action) {
+    case Action::Recenter:
+        requestRecenter();
+        say(recenterWriteError_.empty() ? "Recentered (" + input + ")." : recenterWriteError_, !recenterWriteError_.empty());
+        return;
+    case Action::Cabin:
+    case Action::Wheel:
+    case Action::ButtonBox: {
+        const maskswitch::MaskGroup group = binding.action == Action::Cabin   ? maskswitch::MaskGroup::Cabin
+                                            : binding.action == Action::Wheel ? maskswitch::MaskGroup::Wheel
+                                                                              : maskswitch::MaskGroup::ButtonBox;
+        toggleMaskGroup(group);
+        switched(std::string(maskswitch::displayName(group)) + " mask switched");
+        return;
+    }
+    case Action::AllMasks: {
+        maskStore_.refresh();
+        bool anyOn = false;
+        for (const maskswitch::MaskGroup group : maskswitch::kMaskGroups) {
+            anyOn |= maskStore_.known() && maskswitch::isOn(maskStore_.switches(), group);
+        }
+        std::string error;
+        for (const maskswitch::MaskGroup group : maskswitch::kMaskGroups) {
+            switchMaskGroup(group, !anyOn);
+            error = error.empty() ? maskWriteError_ : error;  // the next one clears it
+        }
+        maskWriteError_ = error;
+        switched(std::string("All masks switched ") + (anyOn ? "off" : "on"));
+        return;
+    }
+    case Action::Outline: {
+        maskStore_.refresh();
+        const bool on = !(maskStore_.known() && maskStore_.switches().outline);
+        switchOutlines(on);
+        switched(std::string("Outlines switched ") + (on ? "on" : "off"));
+        return;
+    }
+    case Action::Mask:
+    case Action::NextWheel:
+    case Action::NextButtonBox:
+        break;
+    }
+    if (!rigStore_) {
+        say("Not done (" + input + "): rig.json can't be used.", true);
+        return;
+    }
+    rigStore_->refresh();
+    if (!rigStore_->editable() || rigStore_->conflict()) {
+        say("Not done (" + input + "). See Masks (rig.json) in the launcher's window.", true);
+        return;
+    }
+    rigmask::RigMaskEditor& ed = rigStore_->editor();
+    config::RigConfig next = ed.config();
+    const profiles::Change change = binding.action == Action::Mask        ? profiles::toggleMask(next, binding.mask)
+                                    : binding.action == Action::NextWheel ? profiles::useNextDevice(next, profiles::Device::Wheel)
+                                                                          : profiles::useNextDevice(next, profiles::Device::ButtonBox);
+    if (!change.ok()) {
+        say("Not done (" + input + "): " + change.error + ".", true);
+        return;
+    }
+    if (ed.replace(std::move(next))) {
+        rigNotices_ = ed.notices();
+        rigStore_->edited();
+        updateWheel();
+    }
+    say((binding.action == Action::Mask ? "Mask " + change.id + " switched" : "Fitted: " + change.id) + " (" + input + ").", false);
+}
+
+void LauncherApp::saveActions(std::vector<config::Binding> actions)
+{
+    config::InputConfig input = wheelStore_->input();
+    input.actions = std::move(actions);
+    buttonError_.clear();
+    std::string error;
+    if (!wheelStore_->saveInput(input, error)) {
+        buttonError_ = "Not saved to input.json: " + error;
+    }
+    updateButtons();
+}
+
+void LauncherApp::drawButtons()
+{
+    if (!ImGui::CollapsingHeader("Buttons and keys", ImGuiTreeNodeFlags_DefaultOpen)) {
+        return;
+    }
+    if (!wheelStore_ || !buttons_) {
+        ImGui::TextColored(kGrey, "Not listening yet.");
+        return;
+    }
+    using Action = config::InputAction;
+    ImGui::PushID("buttonsandkeys");
+    wrappedColored(kGrey, "What a wheel button, a button box button or a key does while you drive. The game gets every press too, so pick "
+                          "ones it doesn't use. Keys count only while a game is in front.");
+    const auto actionText = [](const config::Binding& b) {
+        return std::string(config::toString(b.action)) + (b.mask.empty() ? "" : " " + b.mask);
+    };
+    std::optional<std::vector<config::Binding>> changed;
+    const std::vector<config::Binding>& actions = wheelStore_->input().actions;
+    for (std::size_t i = 0; i < actions.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::SmallButton("Remove")) {
+            changed = actions;
+            changed->erase(changed->begin() + static_cast<std::ptrdiff_t>(i));
+        }
+        ImGui::SameLine();
+        ImGui::Text("%s: %s", actionText(actions[i]).c_str(), config::describeInput(actions[i]).c_str());
+        ImGui::PopID();
+    }
+
+    // A new one: its action, then either a button that is pressed or a key that is written.
+    ImGui::PushItemWidth(ImGui::GetFontSize() * 22.0f);
+    if (ImGui::BeginCombo("Action", config::toString(newAction_.action))) {
+        for (std::size_t i = 0; i < config::kInputActions; ++i) {
+            const Action action = static_cast<Action>(i);
+            if (ImGui::Selectable(config::toString(action), action == newAction_.action)) {
+                newAction_.action = action;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (newAction_.action != Action::Mask) {
+        newAction_.mask.clear();
+    } else if (ImGui::BeginCombo("Mask", newAction_.mask.c_str())) {
+        if (rigStore_ && rigStore_->editable()) {
+            for (const rigmask::MaskListEntry& entry : rigmask::listMasks(rigStore_->editor().config())) {
+                ImGui::PushID(entry.key.c_str());
+                if (ImGui::Selectable(entry.id.c_str(), entry.id == newAction_.mask)) {
+                    newAction_.mask = entry.id;
+                }
+                ImGui::PopID();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    const bool ready = newAction_.action != Action::Mask || !newAction_.mask.empty();
+    ImGui::InputText("Key, such as Ctrl+F5", &newAction_.key);
+    ImGui::BeginDisabled(!ready || newAction_.key.empty());
+    if (ImGui::Button("Add this key")) {
+        changed = actions;
+        changed->push_back(newAction_);
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!ready);
+    if (ImGui::Button(learnButton_ ? "Cancel" : "Add a button: click, then press it")) {
+        learnButton_ = !learnButton_;
+        updateButtons();
+    }
+    ImGui::EndDisabled();
+    ImGui::PopItemWidth();
+    if (learnButton_) {
+        ImGui::SameLine();
+        ImGui::TextColored(kAmber, "Press the button now.");
+        if (const std::optional<buttons::LearnedButton> learned = buttons_->takeLearned(); learned && ready) {
+            learnButton_ = false;
+            changed = actions;
+            changed->push_back({newAction_.action, newAction_.mask, {}, learned->device, learned->button});
+        }
+    }
+    if (changed) {
+        saveActions(std::move(*changed));
+    }
+
+    const buttons::ListenStatus status = buttons_->status();
+    for (const std::string& problem : mapping_.problems) {
+        wrappedColored(kRed, problem + ".");
+    }
+    for (const std::string& missing : status.missing) {
+        wrappedColored(kAmber, missing + ".");
+    }
+    if (!status.error.empty()) {
+        wrappedColored(kRed, "Not listening to buttons: " + status.error + ".");
+    }
+    if (!buttonGamesError_.empty()) {
+        wrappedColored(kRed, "Keys don't work: no games: " + buttonGamesError_);
+    }
+    if (!buttonError_.empty()) {
+        wrappedColored(kRed, buttonError_);
+    }
+    if (!buttonInfo_.empty()) {
+        wrappedColored(buttonFailed_ ? kRed : kGrey, buttonInfo_);
+    }
+    ImGui::PopID();
 }
 
 unsigned int LauncherApp::idleWaitMs() const

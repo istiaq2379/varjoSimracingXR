@@ -75,6 +75,11 @@ bool isKeyDown(std::uint32_t virtualKey);
 // looked up in the process list.
 std::string processExeName(unsigned long processId);
 
+// Posts kWakeMessage to the window, from any thread: its procedure then takes what another
+// thread has for it, also while the window is dragged.
+inline constexpr unsigned int kWakeMessage = 0x8001;  // WM_APP + 1
+void postWake(void* hwnd);
+
 // Lets the thread sleep until a message comes or the time is over.
 void waitForMessage(unsigned int milliseconds);
 
