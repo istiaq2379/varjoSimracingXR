@@ -1,0 +1,8 @@
+# For training only, on the PC with the graphics card. Nothing here is in the installer.
+# body.ps1 installs PyTorch and torchvision first, from PyTorch's own list.
+numpy
+pillow
+onnx
+onnxscript
+onnxruntime
+sam2==1.1.0

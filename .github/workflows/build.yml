@@ -211,6 +211,12 @@ jobs:
       - name: Test the detector's training tools
         run: python -m unittest discover -s tools/part-detector -p "test_*.py"
 
+      - name: Test the body model's training tools
+        run: |
+          python -m pip install --quiet numpy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tools/body-model -p "test_*.py"
+
       - name: Configure (fetches GoogleTest)
         run: cmake -S tests/unit -B build/unit -A x64
 
