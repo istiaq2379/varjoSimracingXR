@@ -5,4 +5,4 @@ add_executable(ut_varjo_seatedanchor
 target_include_directories(ut_varjo_seatedanchor PRIVATE "${SRXR_VARJO_DIR}/simracingxr" "${SRXR_OPENXR_INCLUDE}")
 target_link_libraries(ut_varjo_seatedanchor PRIVATE GTest::gtest_main)
 srxr_unit_test_warnings(ut_varjo_seatedanchor)
-gtest_discover_tests(ut_varjo_seatedanchor DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_varjo_seatedanchor DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)

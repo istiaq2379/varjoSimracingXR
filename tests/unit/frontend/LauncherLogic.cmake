@@ -21,4 +21,4 @@ add_executable(ut_frontend_launcherlogic
 target_link_libraries(ut_frontend_launcherlogic PRIVATE srxr_launcher_logic GTest::gtest_main)
 srxr_unit_test_warnings(ut_frontend_launcherlogic)
 
-gtest_discover_tests(ut_frontend_launcherlogic DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_frontend_launcherlogic DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)

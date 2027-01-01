@@ -6,4 +6,4 @@ target_link_libraries(ut_openxr_gameprofiles PRIVATE srxr_gameprofiles GTest::gt
 target_compile_definitions(ut_openxr_gameprofiles PRIVATE SRXR_UT17_REPO_ROOT="${SRXR_REPO_ROOT}")
 srxr_unit_test_warnings(ut_openxr_gameprofiles)
 
-gtest_discover_tests(ut_openxr_gameprofiles DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_openxr_gameprofiles DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)

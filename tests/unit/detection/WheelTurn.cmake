@@ -5,4 +5,4 @@ add_executable(ut_detection_wheelturn
 target_link_libraries(ut_detection_wheelturn PRIVATE srxr_detection GTest::gtest_main)
 srxr_unit_test_warnings(ut_detection_wheelturn)
 
-gtest_discover_tests(ut_detection_wheelturn DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_detection_wheelturn DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)

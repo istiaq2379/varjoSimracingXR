@@ -25,5 +25,5 @@ if(NOT TARGET ut_frontend_testmask)
     target_compile_definitions(ut_frontend_testmask PRIVATE SRXR_UT36_REPO_ROOT="${SRXR_REPO_ROOT}")
     srxr_unit_test_warnings(ut_frontend_testmask)
 
-    gtest_discover_tests(ut_frontend_testmask DISCOVERY_MODE PRE_TEST)
+    gtest_discover_tests(ut_frontend_testmask DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
 endif()

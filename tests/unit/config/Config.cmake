@@ -28,5 +28,5 @@ if(NOT TARGET ut_config)
     target_compile_definitions(ut_config PRIVATE SRXR_CONFIG_TEST_REPO_ROOT="${SRXR_REPO_ROOT}")
     srxr_unit_test_warnings(ut_config)
 
-    gtest_discover_tests(ut_config DISCOVERY_MODE PRE_TEST)
+    gtest_discover_tests(ut_config DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
 endif()

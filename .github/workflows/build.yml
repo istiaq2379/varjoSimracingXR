@@ -191,7 +191,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force unit-results | Out-Null
           ctest --test-dir build/unit -C Debug --output-on-failure --no-tests=error --timeout 300 --output-junit "$PWD/unit-results/junit-Debug.xml" | Tee-Object unit-results/ctest-Debug.txt
-          exit $LASTEXITCODE
+          $code = $LASTEXITCODE
+          Select-String -Path unit-results/ctest-Debug.txt -Pattern '^\s*\d+ - .+ \((Failed|Timeout|SEGFAULT|.*Exception.*)\)' | Select-Object -First 8 | ForEach-Object { "::error::Debug: $($_.Line.Trim())" }
+          exit $code
 
       - name: Run unit tests, Release
         id: test_release
@@ -199,7 +201,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force unit-results | Out-Null
           ctest --test-dir build/unit -C Release --output-on-failure --no-tests=error --timeout 300 --output-junit "$PWD/unit-results/junit-Release.xml" | Tee-Object unit-results/ctest-Release.txt
-          exit $LASTEXITCODE
+          $code = $LASTEXITCODE
+          Select-String -Path unit-results/ctest-Release.txt -Pattern '^\s*\d+ - .+ \((Failed|Timeout|SEGFAULT|.*Exception.*)\)' | Select-Object -First 8 | ForEach-Object { "::error::Release: $($_.Line.Trim())" }
+          exit $code
 
       - name: Run the performance report's tests
         if: ${{ !cancelled() }}

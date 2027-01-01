@@ -10,4 +10,4 @@ add_executable(ut_detection_anchoring
 target_link_libraries(ut_detection_anchoring PRIVATE srxr_detection GTest::gtest_main)
 srxr_unit_test_warnings(ut_detection_anchoring)
 
-gtest_discover_tests(ut_detection_anchoring DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_detection_anchoring DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)

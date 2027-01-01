@@ -16,4 +16,4 @@ add_executable(ut_diagnostics
 target_link_libraries(ut_diagnostics PRIVATE srxr_diagnostics GTest::gtest_main)
 srxr_unit_test_warnings(ut_diagnostics)
 
-gtest_discover_tests(ut_diagnostics DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_diagnostics DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)

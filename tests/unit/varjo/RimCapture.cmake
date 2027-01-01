@@ -6,4 +6,4 @@ add_executable(ut_varjo_rimcapture
 target_include_directories(ut_varjo_rimcapture PRIVATE "${SRXR_VARJO_DIR}/simracingxr")
 target_link_libraries(ut_varjo_rimcapture PRIVATE srxr_config srxr_detection GTest::gtest_main)
 srxr_unit_test_warnings(ut_varjo_rimcapture)
-gtest_discover_tests(ut_varjo_rimcapture DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_varjo_rimcapture DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)

@@ -15,4 +15,4 @@ target_link_libraries(ut_frontend_srxrcli PRIVATE srxr_cli_logic GTest::gtest_ma
 target_compile_definitions(ut_frontend_srxrcli PRIVATE SRXR_UT34_REPO_ROOT="${SRXR_REPO_ROOT}")
 srxr_unit_test_warnings(ut_frontend_srxrcli)
 
-gtest_discover_tests(ut_frontend_srxrcli DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_frontend_srxrcli DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)

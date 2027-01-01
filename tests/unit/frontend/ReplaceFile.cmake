@@ -14,5 +14,5 @@ if(WIN32)
     target_link_libraries(ut_frontend_replacefile PRIVATE srxr_recenter_logic srxr_launcher_logic srxr_config GTest::gtest_main)
     srxr_unit_test_warnings(ut_frontend_replacefile)
 
-    gtest_discover_tests(ut_frontend_replacefile DISCOVERY_MODE PRE_TEST)
+    gtest_discover_tests(ut_frontend_replacefile DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
 endif()

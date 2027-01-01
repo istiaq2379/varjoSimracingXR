@@ -10,4 +10,4 @@ add_executable(ut_detection_wheelcalibration
 target_link_libraries(ut_detection_wheelcalibration PRIVATE srxr_detection GTest::gtest_main)
 srxr_unit_test_warnings(ut_detection_wheelcalibration)
 
-gtest_discover_tests(ut_detection_wheelcalibration DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_detection_wheelcalibration DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
