@@ -103,4 +103,12 @@ CalibrationLoad loadCalibration(ConfigLoader& loader);
 // breaks the checks of either file; both are unchanged then.
 bool applyRimFit(RigConfig& rig, CalibrationConfig& calibration, const detection::RimFit& fit, std::string& error);
 
+// Puts a part found in the camera pictures (OutlineFinder, M7b, SR-20) into rig.json: a ring
+// into the active wheel's first torus mask, a box into the first box mask of the active wheel
+// or button box (owner), and switches that mask on. Its place and sizes change, the rest
+// stays; a missing mask is made like the built-in rig.json's. False with the cause when
+// nothing of that kind is fitted or the result breaks rig.json's checks; rig is unchanged then.
+bool applyFoundRing(RigConfig& rig, const detection::Torus& ring, std::string& error);
+bool applyFoundBox(RigConfig& rig, MaskOwner owner, const detection::Box& box, std::string& error);
+
 }  // namespace srxr::config

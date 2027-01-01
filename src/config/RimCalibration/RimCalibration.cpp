@@ -341,14 +341,15 @@ std::array<double, 3> yawPitchRollDeg(det::Quat q)
     return {rounded(yaw * kDegPerRad, 1000.0), rounded(pitch * kDegPerRad, 1000.0), rounded(roll * kDegPerRad, 1000.0)};
 }
 
-// The torus of the built-in rig.json, for a wheel that has none. Nothing when it has none.
-const MaskConfig* firstTorus(const std::vector<MaskConfig>& masks)
+const MaskConfig* firstOf(const std::vector<MaskConfig>& masks, MaskShape shape)
 {
-    const auto at = std::find_if(masks.begin(), masks.end(), [](const MaskConfig& m) { return m.shape == MaskShape::Torus; });
+    const auto at = std::find_if(masks.begin(), masks.end(), [shape](const MaskConfig& m) { return m.shape == shape; });
     return at != masks.end() ? &*at : nullptr;
 }
 
-bool defaultTorus(MaskConfig& out)
+// The first mask of this shape in the built-in rig.json, a wheel's or button box's before the
+// rig's own. False when there is none.
+bool defaultMask(MaskShape shape, MaskConfig& out)
 {
     const json::ParseResult parsed = json::parse(embeddedDefault(kRigFileName));
     RigConfig config;
@@ -357,9 +358,17 @@ bool defaultTorus(MaskConfig& out)
         return false;
     }
     for (const RigProfile& rig : config.rigs) {
+        std::vector<const std::vector<MaskConfig>*> lists;
         for (const DeviceConfig& wheel : rig.wheels) {
-            if (const MaskConfig* torus = firstTorus(wheel.masks)) {
-                out = *torus;
+            lists.push_back(&wheel.masks);
+        }
+        for (const DeviceConfig& box : rig.buttonBoxes) {
+            lists.push_back(&box.masks);
+        }
+        lists.push_back(&rig.masks);
+        for (const std::vector<MaskConfig>* masks : lists) {
+            if (const MaskConfig* mask = firstOf(*masks, shape)) {
+                out = *mask;
                 return true;
             }
         }
@@ -378,6 +387,63 @@ T* byId(std::vector<T>& list, const std::string& id)
     return nullptr;
 }
 
+// The device's first mask of this shape, made like the built-in rig.json's when it has none.
+MaskConfig* firstOrMade(DeviceConfig& device, MaskShape shape, std::string& error)
+{
+    if (firstOf(device.masks, shape) == nullptr) {
+        MaskConfig made;
+        if (!defaultMask(shape, made)) {
+            error = std::string("The built-in rig.json has no ") + toString(shape) + " to start from.";
+            return nullptr;
+        }
+        const std::string base = made.id;
+        for (int n = 2; byId(device.masks, made.id) != nullptr; ++n) {
+            made.id = base + "_" + std::to_string(n);
+        }
+        device.masks.push_back(std::move(made));
+    }
+    return byId(device.masks, firstOf(device.masks, shape)->id);
+}
+
+// Changes the active wheel's or button box's mask of this shape and takes the result if
+// rig.json's checks do.
+template <class Change>
+bool placeFound(RigConfig& rig, MaskOwner owner, MaskShape shape, const det::Pose& pose, Change&& change, std::string& error)
+{
+    error.clear();
+    RigConfig next = rig;
+    RigProfile* profile = byId(next.rigs, next.activeRig);
+    DeviceConfig* device = nullptr;
+    if (profile != nullptr && owner == MaskOwner::Wheel && profile->activeWheel) {
+        device = byId(profile->wheels, *profile->activeWheel);
+    } else if (profile != nullptr && owner == MaskOwner::ButtonBox && profile->activeButtonBox) {
+        device = byId(profile->buttonBoxes, *profile->activeButtonBox);
+    }
+    if (device == nullptr) {
+        error = std::string("rig.json has no active ") + (owner == MaskOwner::ButtonBox ? "button box" : "wheel") + ". Choose one in the launcher's Masks panel.";
+        return false;
+    }
+    MaskConfig* mask = firstOrMade(*device, shape, error);
+    if (mask == nullptr) {
+        return false;
+    }
+    mask->enabled = true;
+    mask->positionM = metres(pose.position);
+    mask->rotationDeg = yawPitchRollDeg(pose.orientation);
+    change(*mask);
+    ConfigLoader checker{std::filesystem::path()};
+    if (!registerRigFile(checker, error)) {
+        return false;
+    }
+    const LoadResult checked = checker.check(kRigFileName, rigToJson(next));
+    if (!checked.accepted) {
+        error = checked.error;
+        return false;
+    }
+    rig = std::move(next);
+    return true;
+}
+
 }  // namespace
 
 bool applyRimFit(RigConfig& rig, CalibrationConfig& calibration, const det::RimFit& fit, std::string& error)
@@ -391,19 +457,11 @@ bool applyRimFit(RigConfig& rig, CalibrationConfig& calibration, const det::RimF
         error = "rig.json has no active wheel to calibrate. Choose one in the launcher's Masks panel.";
         return false;
     }
-    if (firstTorus(wheel->masks) == nullptr) {
-        MaskConfig made;
-        if (!defaultTorus(made)) {
-            error = "The built-in rig.json has no rim to start from.";
-            return false;
-        }
-        const std::string base = made.id;
-        for (int n = 2; byId(wheel->masks, made.id) != nullptr; ++n) {
-            made.id = base + "_" + std::to_string(n);
-        }
-        wheel->masks.push_back(std::move(made));
+    MaskConfig* const found = firstOrMade(*wheel, MaskShape::Torus, error);
+    if (found == nullptr) {
+        return false;
     }
-    MaskConfig& rim = *byId(wheel->masks, firstTorus(wheel->masks)->id);
+    MaskConfig& rim = *found;
     const det::Pose pose = det::rimPose(fit);
     rim.enabled = true;
     rim.positionM = metres(pose.position);
@@ -445,6 +503,21 @@ bool applyRimFit(RigConfig& rig, CalibrationConfig& calibration, const det::RimF
     rig = std::move(newRig);
     calibration = std::move(newCalibration);
     return true;
+}
+
+bool applyFoundRing(RigConfig& rig, const det::Torus& ring, std::string& error)
+{
+    return placeFound(rig, MaskOwner::Wheel, MaskShape::Torus, ring.pose, [&ring](MaskConfig& mask) {
+        mask.majorRadiusM = metres(ring.majorRadius);
+        mask.minorRadiusM = metres(ring.minorRadius);
+    }, error);
+}
+
+bool applyFoundBox(RigConfig& rig, MaskOwner owner, const det::Box& box, std::string& error)
+{
+    return placeFound(rig, owner, MaskShape::Box, box.pose, [&box](MaskConfig& mask) {
+        mask.sizeM = metres(box.halfExtents * 2.0f);
+    }, error);
 }
 
 }  // namespace srxr::config
