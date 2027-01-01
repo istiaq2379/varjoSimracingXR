@@ -27,6 +27,7 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M15 | RaceRoom, with and without DXVK | Ready to test | 45 min |
 | M16 | The installer, and Assetto Corsa | Ready to test | 90 min |
 | M17 | Button box lights up, legs and pedals show | Ready to test | 45 min |
+| M17b | Your body shows along its real outline | Planned, on hold | Nothing to test yet |
 | M18 | Every setting on the desktop and in the headset | Ready to test | 40 min |
 | M19 | Crash reports, and the tests that close the project | Ready to test | Several evenings |
 
@@ -487,6 +488,12 @@ Back up your settings first, as in "Install the build".
 **Pass when:** every button lights its own mask and no other, the legs and pedals show without much of the game's floor cut away around them, and nothing stutters.
 
 **Send:** a photo of a lit button and one of the footwell, the diagnostics files, and a list of buttons that did nothing.
+
+## M17b: body detection
+
+**What:** your arms, body and legs show along their real outline, found in the headset's camera picture, instead of through fixed boxes.
+
+Planned and on hold: nothing is built into SimRacingXR, so there is nothing to test yet. When you decide to start it, the first step is a 30-second recording from the headset cameras.
 
 ## M18: the full editor and headset menu
 

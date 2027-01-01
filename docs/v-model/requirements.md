@@ -4,7 +4,7 @@
 
 ## Stakeholder requirements
 
-Thirteen requirements, written from the driver’s seat, define what done means. Each one has an acceptance test with the same number (UR-03 is accepted by AT-03).
+Fifteen requirements, written from the driver’s seat, define what done means. Each one has an acceptance test with the same number (UR-03 is accepted by AT-03).
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
@@ -22,10 +22,11 @@ Thirteen requirements, written from the driver’s seat, define what done means.
 | UR-12 | Work in Assetto Corsa and RaceRoom | Should |
 | UR-13 | Change settings, and which parts run, in JSON files without rebuilding | Must |
 | UR-15 | Open SimRacingXR's own menu in the headset with one key while I drive | Must |
+| UR-18 | See my arms, body and legs along their real outline, wherever they are | Should (M17b, on hold) |
 
 ## System requirements
 
-Sixteen system requirements turn the driver’s wishes into things that can be measured; the system tests check each one. The numbers in Target are proposals to confirm after the first measurements.
+Eighteen system requirements turn the driver’s wishes into things that can be measured; the system tests check each one. The numbers in Target are proposals to confirm after the first measurements.
 
 | ID | Requirement | Target | From | Verified by |
 | --- | --- | --- | --- | --- |
@@ -46,6 +47,7 @@ Sixteen system requirements turn the driver’s wishes into things that can be m
 | SR-15 | Offer development diagnostics, switched on in diagnostics.json and off in the shipped defaults: counters (frames seen by xrEndFrame, calls per hooked OpenXR function, masks drawn, pass-through fallbacks, errors), a QPC timestamp per frame and event, trace-level log, Tracy zones and the diagnostics CSV | Off: no measurable cost; on at the default rate: ≤ 0.05 ms CPU per frame and the SR-07 budget still held | UR-05, UR-13 | UT-32, IT-16, ST-05 |
 | SR-16 | Ship production crash diagnostics, always on: a minidump and a crash record on any crash in the layer or the bench, a size-capped info log and the run health summary; kept on the PC only | Every crash leaves one dump and one record that symbolise against the release PDBs; nothing sent over the network; at most the configured number of dumps kept; diagnostics never crash the game themselves | UR-05, UR-09 | UT-33, IT-16, ST-10 |
 | SR-19 | Show SimRacingXR's menu as a panel in the headset, opened and closed with one key (Shift+Down by default, set in launcher.json) while the game is in front; no interface or keyboard code runs in the game | Masks on or off, recenter and the position of each mask, one at a time or all together, work from the menu; the SR-07 budget still held; if the launcher stops, the panel goes and the game carries on | UR-15 | UT-38, UT-39, IT-18 |
+| SR-22 | Find the person in the headset's camera picture with an existing person-outline model and cut the game frame along that outline; switched off in the shipped defaults, with the fixed mask volumes as the fallback; camera pictures never leave the PC and are saved only in a recording the person agreed to | Outline and drawing together about 0.9 ms GPU per frame for both eyes, a target to confirm by measurement; it is above SR-07's mask budget, so that is decided before building; the game never waits for an outline | UR-18 | UT-47, IT-22 |
 
 ## Traceability
 
@@ -67,3 +69,4 @@ Every stakeholder requirement traces through a system requirement to the tests t
 | UR-12 AC, RaceRoom | SR-09 | IT-11 | ST-09 | AT-12 |
 | UR-13 JSON config | SR-14, SR-15 | IT-13, IT-14, IT-16 |  | AT-13 |
 | UR-15 Headset menu | SR-19 | IT-18 | ST-05 | AT-15 |
+| UR-18 Body outline (M17b) | SR-22, SR-07 | IT-22 | ST-05 | AT-18 |

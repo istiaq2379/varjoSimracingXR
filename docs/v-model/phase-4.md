@@ -12,6 +12,18 @@
 - [x] Tests: UT-22 and UT-46, on the Mac with a stand-in for GoogleTest
 - [ ] Run IT-12 and IT-14
 
+**Milestone M17b: body detection (on hold; doesn't block G4)**
+
+Your arms, body and legs cut out along their real outline, instead of through fixed boxes (UR-18, SR-22). Planned only: nothing runs until the person says so. A trial outside git, on the PC on Dec 24, 2026, timed two existing person-outline models on test pictures; nothing was trained. The small one (PPHumanSeg), at half precision with both eyes in one call, took about 0.5 ms of GPU time per frame (0.45 to 0.86), with no game running. Not known yet: how well it outlines the driver, its cost beside iRacing, and the cost of drawing the mask.
+
+- [ ] With the person's OK: a 30-second recording from the headset cameras, kept on the PC. It shows whether the pictures arrive (832 × 640 per eye), whether the Legacy license covers them (SR-06), and how good the outline is
+- [ ] Decide from that recording whether to go on, and set the GPU budget: the target of about 0.9 ms with drawing is above SR-07's
+- [ ] Check the licenses of the chosen model's code and weights, for shipping
+- [ ] Decide where the camera stream and the model run, so that the game never waits for an outline
+- [ ] Outline to mask in MaskRenderer, with a switch, and the boxes when no outline comes
+- [ ] Tests: UT-47
+- [ ] Run IT-22, then AT-18
+
 **Step 11: Release and acceptance**
 
 - [ ] Run the remaining system tests, then the acceptance tests after full races
@@ -36,6 +48,7 @@
 | --- | --- | --- | --- | --- |
 | UT-22 | ConfigEditor | Build forms from every schema | Every schema field gets a control; a wrong value is named and not saved | Pass on the Mac (M18) |
 | UT-46 | DeviceFile | Export a wheel or button box and read it back; restore it | The same device and measurement; nothing else changes; another file is refused with the reason | Pass on the Mac (M18) |
+| UT-47 | Body outline (M17b) | Outline a person in test pictures, then run a picture without one, a late picture and a model that fails | Outline within the limit set after the recording; no person: no outline; late or failed: the boxes are used and nothing waits | Not written (on hold) |
 | UT-33 | CrashReporter | Real faults in our work, below it and unhandled; the record, the names, how many are kept; the layer after a fault | One record and dump; our fault becomes an exception and every later call passes through; a fault below us is left alone; the oldest crashes go | Portable part: pass on the Mac (M19). Windows part: see the Windows check |
 
 ### Integration tests
@@ -44,6 +57,7 @@
 | --- | --- | --- | --- | --- |
 | IT-12 | IF-05 | Press each button on the button box | Its mask lights up | Not run |
 | IT-14 | IF-08 | Change a mask size in the desktop editor, then in the headset menu | JSON saved; change visible in the game | Not run |
+| IT-22 | SR-22 | In iRacing with body detection on: hold and turn the wheel, reach for the button box, look at your legs; then cover the cameras (M17b, on hold) | Outline follows you; GPU cost within the budget set for M17b; with the cameras covered the boxes come back and the game runs on | Not run |
 
 ### System tests
 
@@ -75,3 +89,4 @@
 | AT-12 | Works in AC and RaceRoom | Not run |
 | AT-13 | A change in a JSON file took effect without a rebuild | Not run |
 | AT-15 | Pressing the menu key while driving opened SimRacingXR's menu in the headset, a change made there took effect, and the key closed it again | Not run |
+| AT-18 | My arms, body and legs showed along their real outline in a race, without stutter (M17b, on hold) | Not run |
