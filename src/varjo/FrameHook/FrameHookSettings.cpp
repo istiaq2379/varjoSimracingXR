@@ -59,6 +59,7 @@ FrameHookSettings bootstrapFrameHookSettings()
     settings.rigMaskSource = &systemRigMaskSource;
     settings.maskUploadBytesPerFrame = 256 * 1024;  // a cap-sized mesh in about ten frames
     settings.menuRigCheckMs = 100;                  // as often as the launcher writes while a key is held
+    settings.buttonCheckMs = 20;                    // about two frames; a check costs microseconds
     settings.maskWatcherThread = true;
     settings.recenterFile = &systemRecenterFile;
     settings.recenterPollMs = 250;            // quick enough for a key press; a check costs microseconds

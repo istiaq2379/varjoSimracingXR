@@ -11,6 +11,13 @@ uint32_t ticksOf(int64_t steadyNs) noexcept { return static_cast<uint32_t>(stati
 
 bool isGood(float angleRad) noexcept { return std::isfinite(angleRad) && std::fabs(angleRad) <= kMaxWheelAngleRad; }
 
+// A time of the block that is at most kCarMaxAgeNs away from now.
+bool isFresh(uint32_t ticks, int64_t steadyNs) noexcept
+{
+    const int32_t age = static_cast<int32_t>(ticksOf(steadyNs) - ticks);
+    return age <= kCarMaxAgeNs / kWheelTickNs && age >= -(kCarMaxAgeNs / kWheelTickNs);
+}
+
 float angleOf(uint64_t sample) noexcept
 {
     const uint32_t bits = static_cast<uint32_t>(sample);
@@ -31,6 +38,7 @@ bool WheelShareWriter::start(PanelError& error) noexcept
     if (m_block->magic.load(std::memory_order_relaxed) != kWheelMagic || m_block->version.load(std::memory_order_relaxed) != kWheelVersion) {
         m_block->sample.store(0, std::memory_order_relaxed);
         m_block->car.store(0, std::memory_order_relaxed);
+        m_block->buttonsAt.store(0, std::memory_order_relaxed);
         m_block->version.store(kWheelVersion, std::memory_order_relaxed);
         m_block->magic.store(kWheelMagic, std::memory_order_release);
     }
@@ -60,6 +68,18 @@ bool WheelShareWriter::publishCar(const CarState& car, int64_t steadyNs) noexcep
     return true;
 }
 
+bool WheelShareWriter::publishButtons(const PressedButtons& pressed, int64_t steadyNs) noexcept
+{
+    if (m_block == nullptr) {
+        return false;
+    }
+    for (size_t i = 0; i < kMaxPressedButtons; ++i) {
+        m_block->buttons[i].store(pressed[i], std::memory_order_relaxed);
+    }
+    m_block->buttonsAt.store(ticksOf(steadyNs) | 1u, std::memory_order_release);
+    return true;
+}
+
 void WheelShareWriter::stop() noexcept
 {
     m_block = nullptr;
@@ -79,12 +99,23 @@ bool WheelShareReader::attached(int64_t steadyNs) noexcept
 std::optional<CarState> WheelShareReader::car(int64_t steadyNs) noexcept
 {
     const uint64_t car = attached(steadyNs) ? m_block->car.load(std::memory_order_acquire) : 0;
-    const int32_t age = static_cast<int32_t>(ticksOf(steadyNs) - static_cast<uint32_t>(car >> 32));
-    if (car == 0 || age > kCarMaxAgeNs / kWheelTickNs || age < -(kCarMaxAgeNs / kWheelTickNs)) {
+    if (car == 0 || !isFresh(static_cast<uint32_t>(car >> 32), steadyNs)) {
         return std::nullopt;
     }
     const uint32_t low = static_cast<uint32_t>(car);
     return CarState{static_cast<float>(low & ~kCarInPits) / 100.0f, (low & kCarInPits) != 0};
+}
+
+PressedButtons WheelShareReader::buttons(int64_t steadyNs) noexcept
+{
+    PressedButtons pressed{};
+    const uint64_t at = attached(steadyNs) ? m_block->buttonsAt.load(std::memory_order_acquire) : 0;
+    if (at != 0 && isFresh(static_cast<uint32_t>(at), steadyNs)) {
+        for (size_t i = 0; i < kMaxPressedButtons; ++i) {
+            pressed[i] = m_block->buttons[i].load(std::memory_order_relaxed);
+        }
+    }
+    return pressed;
 }
 
 std::optional<WheelAngle> WheelShareReader::read(int64_t steadyNs) noexcept

@@ -477,7 +477,24 @@ void FrameHookLayer::startMaskWatcher()
                 m_settings.maskReloadLogIntervalNs);
             watcher->setMaskSwitches([this]() { return m_maskSwitches.load(std::memory_order_acquire); }, m_rigStartMasks, 0u, m_rigStartOutline,
                 m_rigStartHands);
-            watcher->setPeriod(m_maskSettings.liveReloadMs, m_settings.menuRigCheckMs, [this]() { return m_menuShown.load(std::memory_order_relaxed); });
+            watcher->setPeriod(m_maskSettings.liveReloadMs, m_settings.menuRigCheckMs, [this]() { return m_menuShown.load(std::memory_order_relaxed); },
+                m_settings.buttonCheckMs);
+            if (m_settings.makeWheelShareOs) {
+                // A reader of the watcher's own: m_wheel belongs to the frame path.
+                struct Buttons {
+                    std::unique_ptr<wheel::WheelShareOs> os;
+                    std::optional<wheel::WheelShareReader> reader;
+                };
+                const auto buttons = std::make_shared<Buttons>();
+                panel::PanelError why;
+                buttons->os = m_settings.makeWheelShareOs(why);
+                if (buttons->os) {
+                    buttons->reader.emplace(*buttons->os, m_settings.wheelLookupIntervalNs);
+                    watcher->setButtons([buttons, clock = m_clock]() { return buttons->reader->buttons(clock()); });
+                } else {
+                    m_log.writeOutsideFrame("No button lights a mask: %s", why.text);
+                }
+            }
             if (m_settings.maskWatcherThread) {
                 const ClockNs clock = m_clock;
                 std::string error;

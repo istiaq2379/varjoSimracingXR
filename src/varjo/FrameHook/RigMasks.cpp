@@ -107,6 +107,9 @@ std::vector<LayerMask> layerMasksFromRig(const config::ActiveMasks& active)
         if (a.turnsWithWheel) {
             mask.turnsAbout = active.hub;
         }
+        if (a.button) {
+            mask.buttonKey = wheel::buttonKey(a.button->device, a.button->button);
+        }
         masks.push_back(std::move(mask));
     }
     return masks;
@@ -261,22 +264,64 @@ void RigMaskWatcher::setMaskSwitches(SwitchBits switchBits, std::vector<LayerMas
     m_builtSwitches = builtWith;
     m_outline = outline;
     m_hands = hands;
+    noteButtons();
+}
+
+void RigMaskWatcher::setButtons(Pressed pressed)
+{
+    std::lock_guard<std::mutex> lock(m_pollMutex);
+    m_pressed = std::move(pressed);
+    noteButtons();
+}
+
+void RigMaskWatcher::noteButtons()
+{
+    m_hasButtons = m_pressed && std::any_of(m_allMasks.begin(), m_allMasks.end(), [](const LayerMask& mask) { return mask.buttonKey != 0; });
+}
+
+namespace
+{
+// The buttons of these masks that are held, in the masks' order; the rest are 0.
+wheel::PressedButtons litFor(const std::vector<LayerMask>& masks, const wheel::PressedButtons& pressed)
+{
+    wheel::PressedButtons lit{};
+    std::size_t count = 0;
+    for (const LayerMask& mask : masks) {
+        const auto end = lit.begin() + static_cast<std::ptrdiff_t>(count);
+        if (mask.buttonKey != 0 && count < lit.size() && std::find(pressed.begin(), pressed.end(), mask.buttonKey) != pressed.end() &&
+            std::find(lit.begin(), end, mask.buttonKey) == end) {
+            lit[count++] = mask.buttonKey;
+        }
+    }
+    return lit;
+}
+}  // namespace
+
+std::vector<LayerMask> RigMaskWatcher::wantedMasks(const std::vector<LayerMask>& all, uint32_t bits, const wheel::PressedButtons& lit, uint32_t* hidden) const
+{
+    std::vector<LayerMask> masks = m_switchBits ? switchedOnMasks(all, bits, hidden) : all;
+    for (LayerMask& mask : masks) {
+        if (mask.buttonKey != 0 && std::find(lit.begin(), lit.end(), mask.buttonKey) != lit.end()) {
+            mask.realWorld = 1.0f;
+        }
+    }
+    return masks;
 }
 
 void RigMaskWatcher::applySwitchesLocked(std::vector<std::string>& logLines)
 {
-    if (!m_switchBits) {
+    const uint32_t bits = m_switchBits ? m_switchBits() : m_builtSwitches;
+    const wheel::PressedButtons lit = m_hasButtons ? litFor(m_allMasks, m_pressed()) : wheel::PressedButtons{};
+    if (bits == m_builtSwitches && lit == m_builtLit) {
         return;
     }
-    const uint32_t bits = m_switchBits();
-    if (bits == m_builtSwitches) {
-        return;
-    }
+    const bool switched = bits != m_builtSwitches;
     // Tried once per change of the switches: a publish that fails keeps the masks in use
     // and is not repeated every check.
     m_builtSwitches = bits;
+    m_builtLit = lit;
     uint32_t hidden = 0;
-    const std::vector<LayerMask> on = switchedOnMasks(m_allMasks, bits, &hidden);
+    const std::vector<LayerMask> on = wantedMasks(m_allMasks, bits, lit, &hidden);
     std::vector<std::string> lines;  // the per-mask lines of a switch are left out: the masks didn't change
     MaskMeshCounts counts = buildLayerMesh(on, m_limits, m_mesh, m_alphas, lines, "Rig masks now (mask switches)", wantedOutline(m_outline, bits));
     counts.hands = wantedHands(m_hands, bits);
@@ -284,6 +329,12 @@ void RigMaskWatcher::applySwitchesLocked(std::vector<std::string>& logLines)
     std::string why;
     if (!m_store.publish(m_mesh, m_alphas, counts, &why)) {
         logLines.push_back("Mask switches now " + switches + ": the new mesh could not be handed to the renderer (" + why + "); the masks in use stay");
+        return;
+    }
+    if (!switched) {
+        if (m_lightChanges++ == 0) {
+            logLines.push_back("A button lights its mask; later presses aren't logged");
+        }
         return;
     }
     ++m_switchChanges;
@@ -373,7 +424,8 @@ void RigMaskWatcher::pollLocked(int64_t nowNs, std::vector<std::string>& logLine
     std::vector<std::string> lines = load.logLines;
     const uint32_t bits = m_switchBits ? m_switchBits() : 0u;
     uint32_t hidden = 0;
-    const std::vector<LayerMask> on = m_switchBits ? switchedOnMasks(load.masks, bits, &hidden) : load.masks;
+    const wheel::PressedButtons lit = m_pressed ? litFor(load.masks, m_pressed()) : wheel::PressedButtons{};
+    const std::vector<LayerMask> on = wantedMasks(load.masks, bits, lit, &hidden);
     if (hidden > 0) {
         lines.push_back("Rig masks: " + std::to_string(hidden) + " of " + std::to_string(load.masks.size()) + " hidden by the mask switches (" +
                         describeMaskSwitches(unpackMaskSwitches(bits)) + ")");
@@ -386,9 +438,11 @@ void RigMaskWatcher::pollLocked(int64_t nowNs, std::vector<std::string>& logLine
         return;
     }
     m_allMasks = load.masks;
+    noteButtons();
     m_outline = load.outline;
     m_hands = load.hands;
     m_builtSwitches = bits;
+    m_builtLit = lit;
     ++m_applied;
     m_appliedLines = std::move(lines);
     if (!m_loggedAny || nowNs - m_lastLogNs >= m_logIntervalNs) {
@@ -401,14 +455,34 @@ void RigMaskWatcher::pollLocked(int64_t nowNs, std::vector<std::string>& logLine
     }
 }
 
-void RigMaskWatcher::setPeriod(uint32_t periodMs, uint32_t fastMs, std::function<bool()> wantFast)
+void RigMaskWatcher::setPeriod(uint32_t periodMs, uint32_t fastMs, std::function<bool()> wantFast, uint32_t buttonMs)
 {
     m_periodMs = periodMs;
     m_fastMs = wantFast ? fastMs : 0;
     m_wantFast = std::move(wantFast);
+    m_buttonMs = buttonMs;
 }
 
-uint32_t RigMaskWatcher::periodMs() const { return m_fastMs > 0 && m_fastMs < m_periodMs && m_wantFast() ? m_fastMs : m_periodMs; }
+uint32_t RigMaskWatcher::shortestLookMs() const
+{
+    uint32_t ms = m_periodMs;
+    for (const uint32_t other : {m_fastMs, m_buttonMs}) {
+        ms = other > 0 ? std::min(ms, other) : ms;
+    }
+    return ms;
+}
+
+uint32_t RigMaskWatcher::periodMs() const
+{
+    uint32_t ms = m_periodMs;
+    if (m_fastMs > 0 && m_fastMs < ms && m_wantFast()) {
+        ms = m_fastMs;
+    }
+    if (m_buttonMs > 0 && m_buttonMs < ms && m_hasButtons) {
+        ms = m_buttonMs;
+    }
+    return ms;
+}
 
 bool RigMaskWatcher::start(uint32_t periodMs, ClockNs clock, LogSink sink, std::string& error)
 {
@@ -432,7 +506,7 @@ bool RigMaskWatcher::start(ClockNs clock, LogSink sink, std::string& error)
         m_thread = std::thread([this, clock = std::move(clock), sink = std::move(sink)]() {
             using Steady = std::chrono::steady_clock;
             using Ms = std::chrono::milliseconds;
-            const Ms look(m_fastMs > 0 && m_fastMs < m_periodMs ? m_fastMs : m_periodMs);
+            const Ms look(shortestLookMs());
             Steady::time_point last = Steady::now();
             std::vector<std::string> lines;
             std::unique_lock<std::mutex> lock(m_threadMutex);
@@ -492,6 +566,12 @@ uint64_t RigMaskWatcher::switchChanges() const
 {
     std::lock_guard<std::mutex> lock(m_pollMutex);
     return m_switchChanges;
+}
+
+uint64_t RigMaskWatcher::lightChanges() const
+{
+    std::lock_guard<std::mutex> lock(m_pollMutex);
+    return m_lightChanges;
 }
 
 uint64_t RigMaskWatcher::checks() const

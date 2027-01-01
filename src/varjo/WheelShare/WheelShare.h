@@ -15,10 +15,12 @@
 
 #include "PanelError.h"
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
 
 namespace srxr::wheel
 {
@@ -30,6 +32,21 @@ inline constexpr size_t kWheelMappingBytes = 4096;  // in every version
 // More than three turns to a side: no wheel does that.
 inline constexpr float kMaxWheelAngleRad = 20.0f;
 
+// The buttons that light a mask and are held now (M17, IF-05), each as one number made from the
+// controller's name and the button's, so that neither side needs the other's list. 0: none.
+inline constexpr size_t kMaxPressedButtons = 8;
+using PressedButtons = std::array<uint64_t, kMaxPressedButtons>;
+
+constexpr uint64_t buttonKey(std::string_view device, int button) noexcept  // FNV-1a, never 0
+{
+    uint64_t hash = 0xcbf29ce484222325u;
+    for (const char c : device) {
+        hash = (hash ^ static_cast<unsigned char>(c)) * 0x100000001b3u;
+    }
+    hash = (hash ^ static_cast<uint64_t>(button + 256)) * 0x100000001b3u;
+    return hash == 0 ? 1 : hash;
+}
+
 // New sections are all zeros.
 struct WheelShareBlock {
     std::atomic<uint32_t> magic;
@@ -40,9 +57,12 @@ struct WheelShareBlock {
     // The car, since M12: low half the speed in cm/s with kCarInPits on top, high half the time as
     // above. 0: nothing known (also an older launcher).
     std::atomic<uint64_t> car;
+    // Since M17: when the buttons were looked at last (ticks as above, never 0), and which are held.
+    std::atomic<uint64_t> buttonsAt;
+    std::atomic<uint64_t> buttons[kMaxPressedButtons];
 };
 static_assert(std::atomic<uint64_t>::is_always_lock_free && sizeof(std::atomic<uint64_t>) == 8, "the block is shared between processes");
-static_assert(sizeof(WheelShareBlock) == 24 && offsetof(WheelShareBlock, car) == 16, "a changed layout needs a new kWheelVersion");
+static_assert(sizeof(WheelShareBlock) == 96 && offsetof(WheelShareBlock, car) == 16 && offsetof(WheelShareBlock, buttonsAt) == 24, "a changed layout needs a new kWheelVersion");
 
 inline constexpr int64_t kWheelTickNs = 10000;
 
@@ -87,6 +107,9 @@ public:
     bool publish(float angleRad, int64_t steadyNs) noexcept;
     // The same for a speed that is negative, not finite or above 1000 m/s.
     bool publishCar(const CarState& car, int64_t steadyNs) noexcept;
+    // At every look, also when nothing is held: the layer forgets buttons older than kCarMaxAgeNs.
+    // Another writer on the same block may publish the angle and the car meanwhile.
+    bool publishButtons(const PressedButtons& pressed, int64_t steadyNs) noexcept;
     void stop() noexcept;
 
 private:
@@ -108,6 +131,8 @@ public:
     std::optional<WheelAngle> read(int64_t steadyNs) noexcept;
     // What the game said about the car; nullopt when that is older than kCarMaxAgeNs, or never came.
     std::optional<CarState> car(int64_t steadyNs) noexcept;
+    // The buttons held; none when that is older than kCarMaxAgeNs, or never came.
+    PressedButtons buttons(int64_t steadyNs) noexcept;
 
 private:
     bool attached(int64_t steadyNs) noexcept;  // a good block is there

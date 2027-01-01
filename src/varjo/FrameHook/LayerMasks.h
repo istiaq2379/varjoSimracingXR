@@ -93,6 +93,7 @@ struct LayerMask {
     uint32_t majorSegments = 0;     // torus: segments around the axis (>= kMinSegments)
     uint32_t minorSegments = 0;     // torus: segments around the tube (>= kMinSegments)
     std::optional<detection::WheelHub> turnsAbout;  // it turns with the steering wheel about this hub
+    uint64_t buttonKey = 0;  // wheel::buttonKey of the button that lights it; 0: none
 };
 
 // The outline view's line, from rig.json (config::OutlineConfig).

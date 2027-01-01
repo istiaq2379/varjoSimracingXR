@@ -33,6 +33,8 @@ In mode mask the masks come from `%LOCALAPPDATA%\SimRacingXR\config\rig.json` (S
 
 A wheel's mask with `turns_with_wheel` turns about the hub, which is the middle and axis of that wheel's first torus (SR-03, UT-14, UT-15, UT-35). The launcher reads the wheel and shares the angle through a small block of shared memory ([WheelShare/WheelShare.h](WheelShare/WheelShare.h), IF-14), `Local\SimRacingXR.Wheel.<user SID>`; no input code runs in the game.
 
+A mask with a `button` shows only the real world while that button is held (IF-05, UR-08, UT-15, UT-35). The launcher puts the held buttons in the same block, and the rig.json watcher looks at them every 20 ms while a mask in use has a button; a change is a new mesh like any other, so the frame path does nothing for it. Buttons older than two seconds count as released, so nothing stays lit when the launcher is gone.
+
 - The layer maps the block read-only, looks for it once a second while there is none, and never waits. It accepts a finite angle within ±20 rad and keeps the last good one, so a launcher that stops leaves the masks where they were. Without a launcher they are straight.
 - The angle is read once per frame, at the first eye's draw, for both eyes. Nothing is uploaded: the turning masks are the last vertices of the mesh, and the vertex shader uses a second matrix for them.
 - Once a second the log says `wheel angle in N of M frames, age ms max X`: how old the angle was when a frame used it, which is what the steering adds to the lag.

@@ -35,7 +35,9 @@
 #include "MaskSettings.h"
 #include "PipelineConfig.h"
 #include "RigConfig.h"
+#include "WheelShare.h"
 
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
@@ -134,14 +136,22 @@ public:
     void setMaskSwitches(SwitchBits switchBits, std::vector<LayerMask> allMasks, uint32_t builtWith, const MaskOutline& outline = {},
         const detection::HandMaskSettings& hands = {});
 
+    // The buttons that light masks (M17, IF-05): pressed returns those held now. While one of
+    // a mask's is held, the mesh has that mask with real_world 1. Such a press is a mesh like
+    // any other change's, so it shows a check and an upload later. Only the first is logged.
+    // Call before start(), from no other thread after it.
+    using Pressed = std::function<wheel::PressedButtons()>;
+    void setButtons(Pressed pressed);
+
     // One check at time nowNs (monotonic). Log lines are appended to logLines.
     void poll(int64_t nowNs, std::vector<std::string>& logLines);
 
     // How often the thread polls: every periodMs, or every fastMs while wantFast says so and
     // that is shorter (fastMs 0: never). The thread asks wantFast itself, at least every
     // fastMs, so whoever changes its answer needn't wake the thread; it must not wait.
+    // buttonMs: the same while a mask in use has a button (0: never).
     // Call before start().
-    void setPeriod(uint32_t periodMs, uint32_t fastMs, std::function<bool()> wantFast);
+    void setPeriod(uint32_t periodMs, uint32_t fastMs, std::function<bool()> wantFast, uint32_t buttonMs = 0);
     uint32_t periodMs() const;  // the one that holds now
 
     // Runs poll every periodMs() on a thread, lines to sink. False, with the cause, when the
@@ -153,9 +163,13 @@ public:
 
     uint64_t appliedChanges() const;  // meshes published by poll for a rig.json change
     uint64_t switchChanges() const;   // meshes published by poll for a change of the mask switches
+    uint64_t lightChanges() const;    // meshes published by poll for a button
     uint64_t checks() const;
 
 private:
+    std::vector<LayerMask> wantedMasks(const std::vector<LayerMask>& all, uint32_t bits, const wheel::PressedButtons& lit, uint32_t* hidden) const;
+    void noteButtons();  // after a change of m_allMasks
+    uint32_t shortestLookMs() const;
     void pollLocked(int64_t nowNs, std::vector<std::string>& logLines);
     void logApplied(std::vector<std::string>& logLines) const;
     void applySwitchesLocked(std::vector<std::string>& logLines);
@@ -183,11 +197,16 @@ private:
     detection::HandMaskSettings m_hands;  // the same for the hands
     uint32_t m_builtSwitches = 0;       // the switch word the mesh in use was built with
     uint64_t m_switchChanges = 0;
+    Pressed m_pressed;                  // empty: no buttons
+    wheel::PressedButtons m_builtLit{};  // the buttons the mesh in use is lit for, in the masks' order
+    uint64_t m_lightChanges = 0;
+    std::atomic<bool> m_hasButtons{false};  // a mask in m_allMasks has one
     uint64_t m_checks = 0;
 
     // Set before start(), then only read.
     uint32_t m_periodMs = 0;
     uint32_t m_fastMs = 0;
+    uint32_t m_buttonMs = 0;
     std::function<bool()> m_wantFast;
 
     std::mutex m_threadMutex;
