@@ -26,7 +26,8 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M14 | Assetto Corsa EVO and EA Sports WRC | Ready to test | 90 min |
 | M15 | RaceRoom, with and without DXVK | Ready to test | 45 min |
 | M16 | The installer, and Assetto Corsa | Ready to test | 90 min |
-| M17 to M19 | Steps are written at the end of this guide | Planned, not built yet | |
+| M17 | Button box lights up, legs and pedals show | Ready to test | 45 min |
+| M18 and M19 | Steps are written at the end of this guide | Planned, not built yet | |
 
 ## Before every session
 
@@ -37,9 +38,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M16, so one install covers all the tests below.
+The newest build contains every milestone up to M17, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `openxr-integration-dev/m16-installer`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `model-algorithm-dev/m17-button-box`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -465,29 +466,35 @@ Back up your settings first, as in "Install the build".
 
 **Send:** screenshots of the installer's pages, and anything that stayed behind.
 
-## M17 to M19: planned tests
+## M17: button box and footwell
+
+**What:** a button's mask lights up while you hold that button, and your legs and pedals show.
+
+"Lights up" means that the mask shows only the real world while the button is held. It doesn't glow in a colour. For that to be visible, the mask must normally be partly see-through.
+
+1. Start the launcher. In **Masks (rig.json)**, choose your button box, or make one with **New...**, and line its mask up with the real one.
+2. Add a small mask for one of its buttons with **New...**. Set its own real world blend to about 30 %.
+3. Click **Light it with a button**, then press that button. The launcher shows its number. Do the same for two or three more buttons.
+4. Sit in the car in iRacing, in `mask`, and leave the launcher open. Press each of those buttons. Each time, only its own mask turns clear, and the game still gets the press. Hold one for five seconds: it stays clear until you let go.
+5. Tap a button as fast as you can: its mask still turns clear for a moment.
+6. Close the launcher while you hold a button. The mask goes back to normal within about two seconds, and the game keeps running.
+7. Start the launcher again and click **Show legs and pedals**. Move and size the two masks until they fit your footwell. Press each pedal: your foot stays in the picture. The masks stand still and don't follow your legs.
+8. Switch both masks off and on in the launcher.
+9. If you have a second button box: choose it, and check that its own masks are used.
+10. Drive 10 minutes and press the buttons often. Watch for stutter.
+
+**Pass when:** every button lights its own mask and no other, the legs and pedals show without much of the game's floor cut away around them, and nothing stutters.
+
+**Send:** a photo of a lit button and one of the footwell, the diagnostics files, and a list of buttons that did nothing.
+
+## M18 and M19: planned tests
 
 **These are not ready to run.** The milestones aren't built yet. The steps come from the plan, so you can see what is coming and what you need for it. Names of buttons and files can still change. Each section moves up and loses the word "planned" when its build is ready.
 
 | Milestone | What it adds | You need | Time |
 | --- | --- | --- | --- |
-| M17 | Button box lights up, legs and pedals show | Button box | 30 min |
 | M18 | Every setting on the desktop and in the headset | iRacing | 40 min |
 | M19 | Release | Every game | Several evenings |
-
-## M17 (planned): button box and footwell
-
-**What:** a button's mask lights up when you press it, and your legs and pedals show.
-
-1. Choose your button box in the launcher and line its mask up with the real one.
-2. Sit in the car in iRacing and press every button, one after the other. Each time, the mask of that button lights up, and the game still gets the press.
-3. Look down: your legs and the pedals show. Press each pedal: your foot stays in the picture.
-4. Switch the footwell mask off and on in the launcher.
-5. If you have a second button box: choose it, and check that its own masks are used.
-
-**Pass when:** every button lights its own mask and no other, and the legs and pedals show without the game's floor cut away around them.
-
-**Send:** a photo of a lit button and one of the footwell, and a list of buttons that did nothing.
 
 ## M18 (planned): the full editor and headset menu
 

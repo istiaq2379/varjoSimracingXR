@@ -4,8 +4,8 @@
 
 **Step 10: Button box, footwell and front end**
 
-- [ ] Button box detection over HID, with its mask lit on a press
-- [ ] Legs and pedals mask geometry
+- [x] Button box detection over HID, with its mask lit on a press: a mask's `button` in rig.json; the launcher looks at the button through DirectInput and the layer shows that mask as the real world only while it is held (M17, IF-05, UT-15, UT-35, UT-37). Not run on the rig
+- [x] Legs and pedals mask geometry: two boxes in the built-in rig, off until **Show legs and pedals** in the launcher (M17, UT-43). They don't follow the legs, since the XR-4 doesn't track them. Not run on the rig
 - [ ] ConfigEditor forms from the schemas, and the M5 HeadsetMenu grown to the same forms
 - [ ] Desktop and headset save paths; changes take effect as the Configuration table in [architecture.md](architecture.md) says
 - [ ] Tests: UT-22
