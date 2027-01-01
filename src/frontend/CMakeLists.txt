@@ -82,7 +82,7 @@ srxr_frontend_warnings(srxr_launcher_logic)
 # Portable: srxr's decisions (arguments, the game list from launcher.json, the launch
 # plan and the whole program behind a platform interface). The JSON reader comes from
 # srxr_config. Builds anywhere, so unit tests (proposed UT-34) link it on any platform.
-add_library(srxr_cli_logic STATIC Cli/SrxrCli.cpp)
+add_library(srxr_cli_logic STATIC Cli/SrxrCli.cpp Cli/LaunchProfile.cpp)
 target_include_directories(srxr_cli_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Cli")
 target_link_libraries(srxr_cli_logic PUBLIC srxr_launcher_logic srxr_openxr srxr_config)
 target_compile_features(srxr_cli_logic PUBLIC cxx_std_17)

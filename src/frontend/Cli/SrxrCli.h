@@ -10,15 +10,17 @@
 //
 //   srxr list
 //   srxr launch <game> [--no-layer] [--loader-debug <level>] [--exe <path>]
+//                      [--rig <rig>] [--wheel <wheel>] [--button-box <box>] [--mask <mask>=on|off]...
 //                      [--manifest <path>] [--config <path>] [--force] [--dry-run]
 //                      [-- <game arguments>]
 //   srxr help | --help | -h
 //   srxr --version
 //
-// M8d adds launch options (--rig, --wheel, --mask) to the option table in
-// SrxrCli.cpp and fields to LaunchRequest; nothing else changes shape.
+// --rig, --wheel, --button-box and --mask (M8d, LaunchProfile.h) change rig.json and
+// mask-switches.cfg, as the launcher's window does, just before the game starts.
 #pragma once
 
+#include "LaunchProfile.h"      // ProfileChoice
 #include "LauncherLogic.h"      // LayerMode, LayerVariables, buildChildEnvironment
 #include "LayerRegistration.h"  // srxr::openxr::LayerManifestInfo, RegistrationStatus
 
@@ -50,6 +52,7 @@ struct LaunchRequest {
     std::filesystem::path manifest;         // --manifest: replaces <exe dir>\layer\SimRacingXR_Layer.json
     bool force = false;                     // --force: a conflicting process or a layer the loader won't load warns instead of refusing
     bool dryRun = false;                    // --dry-run: print the plan, start nothing
+    ProfileChoice profile;                  // --rig, --wheel, --button-box, --mask
     std::vector<std::string> gameArguments; // after "--", passed on as given
 };
 
@@ -226,6 +229,8 @@ public:
     // Replaces the file with these lines; false on failure (srxr then only warns).
     virtual bool writeLines(const std::filesystem::path& file, const std::vector<std::string>& lines,
                             std::string& error) = 0;
+    // Replaces the file with this text in one step, so that no reader sees half of it.
+    virtual bool replaceText(const std::filesystem::path& file, const std::string& text, std::string& error) = 0;
     virtual void out(const std::string& text) = 0;  // stdout, text ends with '\n' where needed
     virtual void err(const std::string& text) = 0;  // stderr
 };

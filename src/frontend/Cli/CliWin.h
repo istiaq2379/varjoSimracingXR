@@ -27,6 +27,7 @@ public:
     // plan has one that isn't valid UTF-8, instead of passing on a cut or changed block.
     bool start(const LaunchPlan& plan, std::uint32_t& processId, std::string& error) override;
     bool writeLines(const std::filesystem::path& file, const std::vector<std::string>& lines, std::string& error) override;
+    bool replaceText(const std::filesystem::path& file, const std::string& text, std::string& error) override;
     // WriteConsoleW on a console, UTF-8 bytes with CRLF when redirected to a file or pipe.
     // A failed write (closed pipe, full disk) is ignored: there is nowhere left to report it.
     void out(const std::string& text) override;

@@ -76,9 +76,8 @@ std::optional<std::string> environmentValue(const std::vector<std::string>& envi
 
 // ---- Option table ------------------------------------------------------------------
 //
-// M8d adds its launch options here (--rig, --wheel, --mask) and to LaunchRequest.
 
-enum class OptionId { NoLayer, LoaderDebug, Exe, Manifest, Config, Force, DryRun };
+enum class OptionId { Rig, Wheel, ButtonBox, Mask, NoLayer, LoaderDebug, Exe, Manifest, Config, Force, DryRun };
 
 struct OptionSpec {
     const char* name;
@@ -89,6 +88,11 @@ struct OptionSpec {
 };
 
 const OptionSpec kOptions[] = {
+    {"--rig", OptionId::Rig, "<rig>", true, "Use this rig of rig.json: its id, its name, or the last word of its name (srxr list)."},
+    {"--wheel", OptionId::Wheel, "<wheel>", true, "The wheel that is fitted, named the same way, or none."},
+    {"--button-box", OptionId::ButtonBox, "<box>", true, "The button box that is fitted, named the same way, or none."},
+    {"--mask", OptionId::Mask, "<mask>=on|off", true,
+     "Switch a mask, or cabin, wheel or button_box for all of those. Can be given more than once."},
     {"--no-layer", OptionId::NoLayer, nullptr, true,
      "Start the game without the layer (the comparison run): the enable variable removed, the disable variable set."},
     {"--loader-debug", OptionId::LoaderDebug, "<level>", true,
@@ -374,7 +378,7 @@ ParseResult parseArguments(const std::vector<std::string>& args)
             if (spec == nullptr || (spec->launchOnly && q.command != Command::Launch)) {
                 return usageError("unknown option '" + name + "' for " + commandName + " (see srxr help)");
             }
-            if (std::find(seen.begin(), seen.end(), spec->id) != seen.end()) {
+            if (spec->id != OptionId::Mask && std::find(seen.begin(), seen.end(), spec->id) != seen.end()) {
                 return usageError(std::string(spec->name) + " given twice");
             }
             seen.push_back(spec->id);
@@ -392,6 +396,18 @@ ParseResult parseArguments(const std::vector<std::string>& args)
                 return usageError(std::string(spec->name) + " takes no value");
             }
             switch (spec->id) {
+            case OptionId::Rig: q.launch.profile.rig = value; break;
+            case OptionId::Wheel: q.launch.profile.wheel = value; break;
+            case OptionId::ButtonBox: q.launch.profile.buttonBox = value; break;
+            case OptionId::Mask: {
+                MaskChoice choice;
+                std::string error;
+                if (!parseMaskChoice(value, choice, error)) {
+                    return usageError("--mask " + error);
+                }
+                q.launch.profile.masks.push_back(std::move(choice));
+                break;
+            }
             case OptionId::NoLayer: q.launch.mode = LayerMode::WithoutLayer; break;
             case OptionId::LoaderDebug: {
                 const std::string level = lower(value);
@@ -430,7 +446,7 @@ std::string helpText()
         "srxr: starts a sim racing game with the SimRacingXR OpenXR layer enabled for that game only.\n"
         "\n"
         "Usage:\n"
-        "  srxr list                     the games srxr knows, from launcher.json\n"
+        "  srxr list                     the games srxr knows, and your rigs, wheels, button boxes and masks\n"
         "  srxr launch <game> [options] [-- <game arguments>]\n"
         "  srxr help                     this text\n"
         "  srxr --version\n"
@@ -447,10 +463,12 @@ std::string helpText()
     }
     text +=
         "\n"
+        "--rig, --wheel, --button-box and --mask are saved, as in the launcher: the next start without them uses the same.\n"
         "The layer's enable variable is set in the started game's environment only, never user-wide.\n"
         "Close the game fully before srxr starts it: a process already running doesn't get the variable.\n"
         "\n"
         "Examples:\n"
+        "  srxr launch iracing --rig A --wheel 1 --mask footwell=off\n"
         "  srxr launch iracing --loader-debug info\n"
         "  srxr launch iracing --no-layer\n"
         "\n"
@@ -836,6 +854,88 @@ std::string listText(const GameList& list, const std::filesystem::path& source,
     return text;
 }
 
+// ---- Rigs, wheels and masks (M8d) -------------------------------------------------------
+
+namespace {
+
+// rig.json and mask-switches.cfg, read and checked as the layer does.
+struct ProfileFiles {
+    std::filesystem::path rigFile;
+    std::filesystem::path switchesFile;
+    config::RigConfig rig;
+    maskswitch::MaskSwitches switches;
+    std::string error;
+};
+
+config::FileReader readerOf(CliPlatform& platform)
+{
+    return [&platform](const std::filesystem::path& file) {
+        using Status = config::FileRead::Status;
+        if (!platform.isFile(file)) {
+            return config::FileRead{Status::Missing, {}, {}};
+        }
+        std::optional<std::string> text = platform.readFile(file);
+        return text ? config::FileRead{Status::Ok, std::move(*text), {}} : config::FileRead{Status::Failed, {}, "can't read it"};
+    };
+}
+
+ProfileFiles readProfileFiles(CliPlatform& platform, const std::filesystem::path& dataRoot)
+{
+    ProfileFiles files;
+    if (dataRoot.empty()) {
+        files.error = "there is no config folder (LOCALAPPDATA isn't set)";
+        return files;
+    }
+    files.switchesFile = maskswitch::switchesFilePath(dataRoot);
+    files.rigFile = files.switchesFile.parent_path() / config::kRigFileName;
+    config::ConfigLoader loader(files.rigFile.parent_path(), readerOf(platform));
+    const config::RigLoad load = config::loadRigConfig(loader);
+    if (!load.ok || (!load.load.accepted && platform.isFile(files.rigFile))) {
+        files.error = pathToUtf8(files.rigFile) + " is refused: " + load.load.error;
+        return files;
+    }
+    files.rig = load.config;  // no file: the built-in one
+    if (platform.isFile(files.switchesFile)) {
+        const std::optional<std::string> text = platform.readFile(files.switchesFile);
+        const maskswitch::ParseResult parsed = text ? maskswitch::parseSwitches(*text) : maskswitch::ParseResult{};
+        if (!parsed.switches) {
+            files.error = pathToUtf8(files.switchesFile) + " can't be used";
+            return files;
+        }
+        files.switches = *parsed.switches;
+    }
+    return files;
+}
+
+// Writes what differs from before. False with the cause, naming the file.
+bool saveProfileFiles(CliPlatform& platform, const ProfileFiles& before, const ProfileFiles& after, std::string& error)
+{
+    const auto save = [&](const std::filesystem::path& file, const std::string& text) {
+        if (!platform.replaceText(file, text, error)) {
+            error = "can't write " + pathToUtf8(file) + ": " + error;
+            return false;
+        }
+        return true;
+    };
+    if (after.rig != before.rig) {
+        // The layer's own check, on the text that is written: too many masks at once, for one.
+        const std::string text = config::rigToJson(after.rig);
+        config::ConfigLoader check(after.rigFile.parent_path(),
+                                   [&text](const std::filesystem::path&) { return config::FileRead{config::FileRead::Status::Ok, text, {}}; });
+        const config::RigLoad load = config::loadRigConfig(check);
+        if (!load.load.accepted) {
+            error = "the layer would refuse that: " + load.load.error;
+            return false;
+        }
+        if (!save(after.rigFile, text)) {
+            return false;
+        }
+    }
+    return after.switches == before.switches || save(after.switchesFile, maskswitch::switchesText(after.switches));
+}
+
+}  // namespace
+
 // ---- The whole program ------------------------------------------------------------------
 
 int runCli(const std::vector<std::string>& args, CliPlatform& platform, const BuildInfo& build)
@@ -892,6 +992,9 @@ int runCli(const std::vector<std::string>& args, CliPlatform& platform, const Bu
     const std::vector<std::string> environment = platform.environment();
     if (q.command == Command::List) {
         platform.out(listText(games.list, gameListFile, environment, isFile));
+        const ProfileFiles files = readProfileFiles(platform, dataRoot);
+        platform.out(files.error.empty() ? "\nYour rigs (* is in use), for --rig, --wheel, --button-box and --mask:\n\n" + profilesText(files.rig)
+                                         : "\nYour rigs: " + files.error + "\n");
         return kExitOk;
     }
 
@@ -905,6 +1008,25 @@ int runCli(const std::vector<std::string>& args, CliPlatform& platform, const Bu
         platform.err("srxr: unknown game '" + q.launch.gameId + "' (known: " + join(ids, ", ") + ", from " +
                      pathToUtf8(gameListFile) + ")\n");
         return kExitUsage;
+    }
+
+    // What --rig, --wheel, --button-box and --mask ask for; written only when the game can start.
+    ProfileFiles profileBefore;
+    ProfileFiles profileAfter;
+    std::vector<std::string> profileLines;
+    if (!q.launch.profile.empty()) {
+        profileBefore = readProfileFiles(platform, dataRoot);
+        if (!profileBefore.error.empty()) {
+            platform.err("srxr: " + profileBefore.error + "\n");
+            return kExitRefused;
+        }
+        profileAfter = profileBefore;
+        ProfileChange change = applyProfile(q.launch.profile, profileAfter.rig, profileAfter.switches);
+        if (!change.error.empty()) {
+            platform.err("srxr: " + change.error + "\n");
+            return kExitUsage;
+        }
+        profileLines = std::move(change.lines);
     }
 
     LaunchInput in;
@@ -943,6 +1065,9 @@ int runCli(const std::vector<std::string>& args, CliPlatform& platform, const Bu
     }
 
     std::vector<std::string> lines = planText(plan);
+    for (const std::string& line : profileLines) {
+        lines.push_back("# " + line);
+    }
     std::string printed;
     for (const std::string& line : lines) {
         printed += line + "\n";
@@ -961,6 +1086,10 @@ int runCli(const std::vector<std::string>& args, CliPlatform& platform, const Bu
 
     std::uint32_t processId = 0;
     std::string error;
+    if (!q.launch.profile.empty() && !saveProfileFiles(platform, profileBefore, profileAfter, error)) {
+        platform.err("srxr: " + game->name + " not started: " + error + "\n");
+        return kExitRefused;
+    }
     if (!platform.start(plan, processId, error)) {
         lines.push_back("# start failed: " + error);
         std::string ignored;

@@ -1,6 +1,7 @@
 // CliWin: the Windows side of srxr (Windows only).
 #include "CliWin.h"
 
+#include "FileAccess.h"
 #include "WinUtil.h"
 
 #include <windows.h>
@@ -169,6 +170,11 @@ bool WindowsCliPlatform::start(const LaunchPlan& plan, std::uint32_t& processId,
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     return true;
+}
+
+bool WindowsCliPlatform::replaceText(const std::filesystem::path& file, const std::string& text, std::string& error)
+{
+    return writeFileAtomic(file, text, win::replaceFile, error);
 }
 
 bool WindowsCliPlatform::writeLines(const std::filesystem::path& file, const std::vector<std::string>& lines,

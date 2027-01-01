@@ -131,7 +131,9 @@ With the rig bundle unpacked (layer registered with SimRacingXR_Launcher or `scr
 
 srxr reads launcher.json with `srxr_config`'s JSON reader (`src/config/Json/JsonValue.h`, namespace `srxr::config::json`: line and column for each value, comments allowed, duplicate names refused). srxr also reuses `srxr_launcher_logic` (`buildChildEnvironment`, `quoteCommandLineArgument`, `LayerVariables`, `LayerMode`), the launcher's `WinUtil.cpp`, and `srxr_openxr` (`parseLayerManifest`, `layerLibraryFile`, `queryRegistration`).
 
-For M8d, new launch options (`--rig A`, `--wheel 1`, `--mask footwell=off`) go into the option table in `SrxrCli.cpp` and new fields of `LaunchRequest`; the help text is built from that table.
+`LaunchProfile.{h,cpp}` (M8d, UT-44) is `--rig`, `--wheel`, `--button-box` and `--mask`: they change rig.json and mask-switches.cfg as the launcher's window does, just before the game starts, and stay that way. Nothing is written on a dry run or when the game isn't started.
+
+A desktop shortcut: right-click the desktop, **New**, **Shortcut**, and type the whole command, for example `C:\SimRacingXR\rig\srxr.exe launch iracing --rig A --wheel 1`.
 
 ## Build
 
