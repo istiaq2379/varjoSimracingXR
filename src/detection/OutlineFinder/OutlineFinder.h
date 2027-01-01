@@ -37,6 +37,11 @@ struct OutlineLimits {
     std::size_t points = 0;       // points along the outline, at least 16
 };
 
+// A place in a picture, in pixels from its top left corner.
+struct PixelRect {
+    float left = 0.0f, top = 0.0f, right = 0.0f, bottom = 0.0f;
+};
+
 // The part's outer edge as seen from straight ahead, in metres, x right and y up, around the
 // middle of its bounding rectangle. Evenly spaced points.
 struct PartOutline {
@@ -47,6 +52,7 @@ struct PartOutline {
     std::vector<Point> points;
     float widthM = 0.0f;
     float heightM = 0.0f;
+    PixelRect inPicture;  // its bounding rectangle, in the picture it came from
 };
 
 // The picture shows the whole part from straight ahead, either cut out (transparent around it)
