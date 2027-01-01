@@ -57,7 +57,8 @@ void WheelReader::open()
     if (!status_.error.empty()) {
         return;
     }
-    const int index = chooseDevice(status_.found, settings_.input.device, status_.error);
+    const bool any = device_.givesAngle() && !status_.found.empty();
+    const int index = any ? 0 : chooseDevice(status_.found, settings_.input.device, status_.error);
     if (index < 0) {
         return;
     }
@@ -66,7 +67,7 @@ void WheelReader::open()
         status_.error = name + ": " + status_.error;
         return;
     }
-    if (!detection::isUsable(range_)) {
+    if (!device_.givesAngle() && !detection::isUsable(range_)) {
         status_.error = name + " gives no range for axis " + config::toString(settings_.input.axis);
         device_.close();
         return;
@@ -106,8 +107,9 @@ void WheelReader::step(std::int64_t nowNs)
         lastTryNs_ = nowNs;
         return;
     }
-    const double normalised = detection::normalisedAxis(range_, raw) * (settings_.input.invert ? -1.0 : 1.0);
-    const double angleRad = detection::steeringAngle(normalised, settings_.rangeDeg);
+    const double sign = settings_.input.invert ? -1.0 : 1.0;
+    const double angleRad = device_.givesAngle() ? sign * 1.0e-6 * static_cast<double>(raw)
+                                                 : detection::steeringAngle(sign * detection::normalisedAxis(range_, raw), settings_.rangeDeg);
     status_.angleDeg = angleRad * 180.0 / detection::kPi;
     writer_.publish(static_cast<float>(angleRad), nowNs);
 }

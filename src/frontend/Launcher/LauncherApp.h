@@ -26,6 +26,7 @@
 #include "StatusWorker.h"
 #include "TestMaskFile.h"
 #include "TestMaskPanelConfig.h"
+#include "PipelineConfig.h"
 #include "WheelReader.h"
 
 #include <array>
@@ -255,6 +256,7 @@ private:
     std::array<std::string, 2> fittedWheel() const;  // the active rig's and its wheel's id; empty: none
     std::optional<wheelinput::WheelSettingsStore> wheelStore_;
     std::unique_ptr<wheelinput::WheelThread> wheel_;
+    config::PipelineLoad pipeline_;  // pipeline.json as it was when the launcher started
     std::int64_t wheelRefreshMs_ = 0;  // the next look at the files
     double wheelRangeDeg_ = 0.0;       // the field, while it is edited
     bool wheelRangeEdited_ = false;

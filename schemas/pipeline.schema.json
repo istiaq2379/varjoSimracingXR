@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simracingxr.local/schemas/pipeline.schema.json",
+  "title": "SimRacingXR pipeline (pipeline.json)",
+  "description": "Which parts run and how they connect (milestone M10; SR-14, IF-07). Read from %LOCALAPPDATA%\\SimRacingXR\\config\\pipeline.json when the launcher starts (angle_source) and when a game starts (the rest), so a change shows after a restart. A name that isn't listed here refuses the whole file, with the field named, and the built-in copy of config/pipeline.json is used. The same copy is used when there is no file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "angle_source", "anchor_source", "mask_sources", "filters", "render_route"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path or URL of this schema, for editors. Ignored by SimRacingXR."
+    },
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "description": "File format version. 1 is the only format so far; any other value is refused."
+    },
+    "angle_source": {
+      "type": "string",
+      "enum": ["directinput", "iracing", "none"],
+      "description": "Where the steering angle comes from. directinput: the wheel itself (input.json). iracing: iRacing's own telemetry, in iRacing only and 60 times a second. none: the masks don't turn."
+    },
+    "anchor_source": {
+      "type": "string",
+      "enum": ["stage_space"],
+      "description": "What the rig is fixed to. stage_space: the headset's own idea of the room, set with the recenter key."
+    },
+    "mask_sources": {
+      "type": "array",
+      "maxItems": 4,
+      "items": { "type": "string", "enum": ["cabin", "wheel", "button_box", "hands"] },
+      "description": "The masks that are built at all. One left out costs nothing and its switch does nothing; without hands the headset isn't asked for hand tracking."
+    },
+    "filters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hands"],
+      "description": "Smoothing of what is tracked.",
+      "properties": {
+        "hands": {
+          "type": "string",
+          "enum": ["one_euro", "none"],
+          "description": "one_euro: steady at rest and quick when moving, with the numbers in rig.json's hands. none: as the headset gives them."
+        }
+      }
+    },
+    "render_route": {
+      "type": "string",
+      "enum": ["alpha_in_game_frame"],
+      "description": "How the real world gets into the picture. alpha_in_game_frame: the game's picture is made transparent inside the masks."
+    }
+  }
+}

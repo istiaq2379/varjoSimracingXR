@@ -1,6 +1,7 @@
 // WheelDeviceWin: DirectInput 8, all on the thread that made it (M7, SR-03).
 #include "WheelDeviceWin.h"
 
+#include "IracingAngle.h"
 #include "WinUtil.h"
 
 #define DIRECTINPUT_VERSION 0x0800
@@ -8,6 +9,7 @@
 #include <dinput.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdio>
 
@@ -174,7 +176,67 @@ private:
     HANDLE timer_ = nullptr;
 };
 
+// Opens iRacing's block for reading only, and lets go of it when iRacing stops.
+class IracingWheel final : public WheelDevice {
+public:
+    ~IracingWheel() override { IracingWheel::close(); }
+
+    std::vector<FoundDevice> list(std::string&) override { return {{"iRacing's telemetry", true}}; }
+    bool givesAngle() const override { return true; }
+
+    bool open(std::size_t, config::WheelAxisName, detection::WheelAxis&, std::string& error) override
+    {
+        close();
+        mapping_ = OpenFileMappingW(FILE_MAP_READ, FALSE, kIracingMemoryName);
+        if (mapping_ != nullptr) {
+            block_ = static_cast<const unsigned char*>(MapViewOfFile(mapping_, FILE_MAP_READ, 0, 0, 0));
+        }
+        MEMORY_BASIC_INFORMATION info{};
+        if (block_ != nullptr && VirtualQuery(block_, &info, sizeof(info)) != 0) {
+            size_ = info.RegionSize;
+        }
+        long raw = 0;
+        if (read(raw, error)) {
+            return true;
+        }
+        close();
+        return false;
+    }
+
+    bool read(long& raw, std::string& error) override
+    {
+        double angleRad = 0.0;
+        if (!readIracingAngle(block_, size_, angleRad, error)) {
+            return false;
+        }
+        raw = static_cast<long>(std::clamp(angleRad, -100.0, 100.0) * 1.0e6);
+        return true;
+    }
+
+    void close() override
+    {
+        if (block_ != nullptr) {
+            UnmapViewOfFile(block_);
+            block_ = nullptr;
+        }
+        if (mapping_ != nullptr) {
+            CloseHandle(mapping_);
+            mapping_ = nullptr;
+        }
+        size_ = 0;
+    }
+
+    void wait(int ms) override { Sleep(static_cast<DWORD>(ms)); }
+
+private:
+    HANDLE mapping_ = nullptr;
+    const unsigned char* block_ = nullptr;
+    std::size_t size_ = 0;
+};
+
 }  // namespace
+
+std::unique_ptr<WheelDevice> makeIracingWheel() { return std::make_unique<IracingWheel>(); }
 
 std::unique_ptr<WheelDevice> makeDirectInputWheel(void* hwnd, std::string& error)
 {

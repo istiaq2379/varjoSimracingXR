@@ -154,7 +154,7 @@ srxr_frontend_warnings(srxr_setup_logic)
 # settings in input.json and calibration.json. srxr_panelshare has WheelShare, the
 # launcher's side of IF-14.
 find_package(Threads REQUIRED)
-add_library(srxr_wheel_logic STATIC Launcher/WheelReader.cpp)
+add_library(srxr_wheel_logic STATIC Launcher/WheelReader.cpp Launcher/IracingAngle.cpp)
 target_include_directories(srxr_wheel_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Launcher")
 target_link_libraries(srxr_wheel_logic PUBLIC srxr_panelshare srxr_launcher_logic srxr_config srxr_detection Threads::Threads)
 target_compile_features(srxr_wheel_logic PUBLIC cxx_std_17)
@@ -204,6 +204,8 @@ add_custom_command(TARGET srxr POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/schemas/calibration.schema.json" "$<TARGET_FILE_DIR:srxr>/schemas/calibration.schema.json"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/config/input.json" "$<TARGET_FILE_DIR:srxr>/config/input.json"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/schemas/input.schema.json" "$<TARGET_FILE_DIR:srxr>/schemas/input.schema.json"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/config/pipeline.json" "$<TARGET_FILE_DIR:srxr>/config/pipeline.json"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/schemas/pipeline.schema.json" "$<TARGET_FILE_DIR:srxr>/schemas/pipeline.schema.json"
     VERBATIM)
 
 

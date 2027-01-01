@@ -168,6 +168,7 @@ LauncherApp::LauncherApp(void* hwnd, LauncherPaths paths)
     }
 
     if (rigFolder_.ok) {
+        pipeline_ = config::loadPipeline(rigFolder_.path);
         wheelStore_.emplace(rigFolder_.path, win::replaceFile);
         updateWheel();
     }
@@ -1569,9 +1570,13 @@ void LauncherApp::updateWheel()
         wheel_->use(settings);
         return;
     }
-    wheel_ = std::make_unique<wheelinput::WheelThread>(settings, [hwnd = hwnd_](std::string& error) {
+    const config::AngleSource source = pipeline_.config.angleSource;
+    if (source == config::AngleSource::None) {
+        return;
+    }
+    wheel_ = std::make_unique<wheelinput::WheelThread>(settings, [hwnd = hwnd_, source](std::string& error) {
         wheelinput::WheelThread::Parts parts;
-        parts.device = wheelinput::makeDirectInputWheel(hwnd, error);
+        parts.device = source == config::AngleSource::IRacing ? wheelinput::makeIracingWheel() : wheelinput::makeDirectInputWheel(hwnd, error);
         if (parts.device) {
             wheel::PanelError shareError;
             parts.share = wheel::makeWindowsWheelShareOs(shareError);
@@ -1588,7 +1593,14 @@ void LauncherApp::drawWheel()
     if (!ImGui::CollapsingHeader("Steering wheel", ImGuiTreeNodeFlags_DefaultOpen)) {
         return;
     }
-    if (!wheelStore_ || !wheel_) {
+    if (!pipeline_.error.empty()) {
+        wrappedColored(kRed, "pipeline.json isn't used: " + pipeline_.error);
+    }
+    if (wheelStore_ && !wheel_) {
+        wrappedColored(kGrey, "The masks don't turn with the wheel: pipeline.json has angle_source none.");
+        return;
+    }
+    if (!wheelStore_) {
         wrappedColored(kRed, "The steering wheel can't be read: no config folder (" + rigFolder_.error + ").");
         return;
     }
@@ -1611,6 +1623,9 @@ void LauncherApp::drawWheel()
 
     config::InputConfig input = wheelStore_->input();
     bool inputChanged = false;
+    if (pipeline_.config.angleSource == config::AngleSource::IRacing) {
+        wrappedColored(kGrey, "pipeline.json takes the angle from iRacing, so the device, the axis and the range below aren't used.");
+    }
     ImGui::PushItemWidth(ImGui::GetFontSize() * 22.0f);
     const std::string preview = input.device ? *input.device : std::string("First steering wheel found");
     if (ImGui::BeginCombo("Device", preview.c_str())) {

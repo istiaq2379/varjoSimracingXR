@@ -93,6 +93,20 @@ The default file reproduces the M3 hole exactly: the M3 test box as the enabled 
 
 `%LOCALAPPDATA%\SimRacingXR\config\calibration.json` (M6): `capture`, how rim points are taken on the bench and what a fit must meet, and `wheels`, one entry per rig and wheel with what was measured and how well it fitted. Every field is described in `schemas/calibration.schema.json`; the default has no wheels. The bench writes the file when a calibration is saved. Nothing draws from it: the masks come from rig.json, where the same fit is written. M7: `default_rotation_range_deg` (900 when missing) and a wheel's own `rotation_range_deg`, lock to lock; the launcher turns the wheel's axis into an angle with it (`CalibrationConfig::rotationRangeDeg`).
 
+## pipeline.json
+
+`%LOCALAPPDATA%\SimRacingXR\config\pipeline.json` (M10, IF-07): which parts run. `PipelineConfig.h` reads it; the names each field takes are the enums of `schemas/pipeline.schema.json`, so an unknown name refuses the whole file, names the field, and the built-in copy of `config/pipeline.json` runs. There is no file until you copy one there.
+
+| Field | Names | Read by | Takes effect |
+| --- | --- | --- | --- |
+| `angle_source` | `directinput`, `iracing` (iRacing's telemetry, 60 times a second), `none` | The launcher | Next start of the launcher |
+| `anchor_source` | `stage_space` | The layer | |
+| `mask_sources` | any of `cabin`, `wheel`, `button_box`, `hands` | The layer | Next start of the game |
+| `filters.hands` | `one_euro`, `none` | The layer | Next start of the game |
+| `render_route` | `alpha_in_game_frame` | The layer | |
+
+A new part: write its code, add its name to the schema and its value to `PipelineConfig`, and build it where that value is switched on (`LauncherApp::updateWheel`, `RigMaskReader::load`).
+
 ## input.json
 
 `%LOCALAPPDATA%\SimRacingXR\config\input.json` (M7): the steering wheel the launcher reads: `device` (its name, or null for the first wheel found), `axis`, `invert` and `poll_ms`; and since M8c `actions`, what keys and controller buttons do in a game. `InputConfig.h` reads and writes it; `schemas/input.schema.json` describes each field.

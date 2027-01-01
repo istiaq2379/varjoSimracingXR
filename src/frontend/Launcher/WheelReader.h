@@ -47,6 +47,9 @@ public:
     virtual std::vector<FoundDevice> list(std::string& error) = 0;  // the attached game controllers
     // Opens the one at this index of the last list, for reading one axis.
     virtual bool open(std::size_t index, config::WheelAxisName axis, detection::WheelAxis& range, std::string& error) = 0;
+    // True for a source that knows the angle itself: read then gives millionths of a radian,
+    // positive to the right, and input.json's device and axis and the steering range don't count.
+    virtual bool givesAngle() const { return false; }
     virtual bool read(long& raw, std::string& error) = 0;
     virtual void close() = 0;
     virtual void wait(int ms) = 0;  // sleeps about that long

@@ -28,6 +28,12 @@ const unsigned char kInputSchema[] = {
 const unsigned char kInputDefault[] = {
 @SRXR_INPUT_DEFAULT_BYTES@0x00};
 
+const unsigned char kPipelineSchema[] = {
+@SRXR_PIPELINE_SCHEMA_BYTES@0x00};
+
+const unsigned char kPipelineDefault[] = {
+@SRXR_PIPELINE_DEFAULT_BYTES@0x00};
+
 std::string_view text(const unsigned char* bytes, std::size_t sizeWithZero)
 {
     return std::string_view(reinterpret_cast<const char*>(bytes), sizeWithZero - 1);
@@ -46,6 +52,9 @@ std::string_view embeddedSchema(std::string_view fileName)
     if (fileName == "input.json") {
         return text(kInputSchema, sizeof kInputSchema);
     }
+    if (fileName == "pipeline.json") {
+        return text(kPipelineSchema, sizeof kPipelineSchema);
+    }
     return {};
 }
 
@@ -59,6 +68,9 @@ std::string_view embeddedDefault(std::string_view fileName)
     }
     if (fileName == "input.json") {
         return text(kInputDefault, sizeof kInputDefault);
+    }
+    if (fileName == "pipeline.json") {
+        return text(kPipelineDefault, sizeof kPipelineDefault);
     }
     return {};
 }

@@ -1,0 +1,9 @@
+{
+  "$schema": "../schemas/pipeline.schema.json",
+  "version": 1,
+  "angle_source": "directinput",
+  "anchor_source": "stage_space",
+  "mask_sources": ["cabin", "wheel", "button_box", "hands"],
+  "filters": { "hands": "one_euro" },
+  "render_route": "alpha_in_game_frame"
+}

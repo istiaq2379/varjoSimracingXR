@@ -13,4 +13,7 @@ namespace srxr::frontend::wheelinput {
 // hwnd: the launcher's main window, which DirectInput wants. nullptr with the cause.
 std::unique_ptr<WheelDevice> makeDirectInputWheel(void* hwnd, std::string& error);
 
+// The angle from iRacing's telemetry instead (pipeline.json's angle_source iracing; M10).
+std::unique_ptr<WheelDevice> makeIracingWheel();
+
 }  // namespace srxr::frontend::wheelinput

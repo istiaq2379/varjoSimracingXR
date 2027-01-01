@@ -6,7 +6,7 @@
 # EmbeddedConfig, the copies of the schemas and default files built into the library,
 # and RigConfig, the mask primitives of rig.json (UT-01), and RimCalibration, the measured
 # wheel rims of calibration.json, and InputConfig, the steering wheel of input.json (UT-01,
-# UT-18). Links srxr_detection
+# UT-18), and PipelineConfig, which parts run (UT-19). Links srxr_detection
 # (src/detection) for MaskGeometry's primitive types.
 #
 # Plain C++17 with no OpenXR, Varjo, D3D or third-party headers, so CI unit-tests it
@@ -46,6 +46,8 @@ srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/calibration.schema.json
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/calibration.json" SRXR_CALIBRATION_DEFAULT_BYTES)
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/input.schema.json" SRXR_INPUT_SCHEMA_BYTES)
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/input.json" SRXR_INPUT_DEFAULT_BYTES)
+srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/pipeline.schema.json" SRXR_PIPELINE_SCHEMA_BYTES)
+srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/pipeline.json" SRXR_PIPELINE_DEFAULT_BYTES)
 set(SRXR_CONFIG_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedConfigData.cpp")
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/EmbeddedConfig/EmbeddedConfigData.cpp.in" "${SRXR_CONFIG_GENERATED}" @ONLY)
 
@@ -80,6 +82,7 @@ add_library(srxr_config STATIC
     RigConfig/RigConfig.cpp
     RimCalibration/RimCalibration.cpp
     InputConfig/InputConfig.cpp
+    PipelineConfig/PipelineConfig.cpp
     "${SRXR_CONFIG_GENERATED}")
 target_include_directories(srxr_config PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Json"
@@ -88,7 +91,8 @@ target_include_directories(srxr_config PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/EmbeddedConfig"
     "${CMAKE_CURRENT_SOURCE_DIR}/RigConfig"
     "${CMAKE_CURRENT_SOURCE_DIR}/RimCalibration"
-    "${CMAKE_CURRENT_SOURCE_DIR}/InputConfig")
+    "${CMAKE_CURRENT_SOURCE_DIR}/InputConfig"
+    "${CMAKE_CURRENT_SOURCE_DIR}/PipelineConfig")
 target_link_libraries(srxr_config PUBLIC srxr_detection)
 target_compile_features(srxr_config PUBLIC cxx_std_17)
 
