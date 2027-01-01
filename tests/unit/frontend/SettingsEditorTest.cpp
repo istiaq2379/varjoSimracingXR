@@ -299,6 +299,9 @@ TEST_F(SettingsEditorTest, UT22_OneKeyForTwoJobsIsRefused)
         ASSERT_TRUE(setField(schema("launcher.json"), document, field, Value::makeString("Ctrl+Alt+Home")));  // the recenter key
         EXPECT_NE("", store->check("launcher.json", document)) << field;
     }
+    Value document = shipped;
+    ASSERT_TRUE(setField(schema("launcher.json"), document, "/pictureFinder/minScore", Value::makeNumber(7)));
+    EXPECT_NE("", store->check("launcher.json", document));
 }
 
 TEST_F(SettingsEditorTest, UT22_AFileChangedMeanwhileIsNotReplaced)
