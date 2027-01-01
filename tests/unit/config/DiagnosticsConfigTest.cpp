@@ -54,8 +54,18 @@ TEST(DiagnosticsConfig, UT16_ValuesAndTheBuiltInFile)
     crash.replace(crash.find("with_data"), 9, "everything");
     EXPECT_NE(std::string::npos, load(cfg::FileRead::Status::Ok, crash).load.error.find("/crash/dump"));
 
+    EXPECT_EQ(50, got.config.timesMb) << "a file from before M20 has neither of these";
+    EXPECT_FALSE(got.config.tracy);
+    std::string more = text("development", "1000");
+    more.insert(1, "\"times_mb\": 7, \"tracy\": true, ");
+    got = load(cfg::FileRead::Status::Ok, more);
+    ASSERT_TRUE(got.load.accepted) << got.load.error;
+    EXPECT_EQ(7, got.config.timesMb);
+    EXPECT_TRUE(got.config.tracy);
+
     got = load(cfg::FileRead::Status::Missing);
     ASSERT_TRUE(got.ok);
+    EXPECT_FALSE(got.config.tracy);
     EXPECT_FALSE(got.config.development);
     EXPECT_EQ(1000, got.config.sampleMs);
     EXPECT_EQ(0.3, got.config.hookCpuBudgetMs);  // SR-07
