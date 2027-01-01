@@ -1,6 +1,6 @@
 # HeadsetMenu: the headset menu without Windows or Dear ImGui, src/frontend's
 # srxr_menu_logic (LayerState.h, MenuHotkey.h, MenuModel.h, MenuPublisher.h, MenuSession.h;
-# SR-14, SR-19). UT-39. LayerStateTest reads what the layer writes, so the layer's
+# SR-14, SR-19). UT-39, and the desktop as a panel (DesktopPanel.h; UT-45). LayerStateTest reads what the layer writes, so the layer's
 # RigAnchorStore.cpp (plain C++17) is compiled in, as Recenter.cmake does. MenuMaskMovesTest
 # joins the menu with the launcher's rig.json store (srxr_test_mask_logic).
 #
@@ -12,6 +12,7 @@ if(NOT TARGET srxr_menu_logic)
 endif()
 
 add_executable(ut_frontend_headsetmenu
+    "${CMAKE_CURRENT_LIST_DIR}/DesktopPanelTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/LayerStateTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/MenuHotkeyTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/MenuMaskMovesTest.cpp"
