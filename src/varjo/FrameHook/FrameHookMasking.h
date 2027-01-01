@@ -21,9 +21,14 @@
 
 namespace srxr
 {
-// The game's ID3D11Device from the session's graphics binding, or nullptr. otherBinding,
-// when given, gets the structure type of another graphics API's binding.
-void* d3d11DeviceOf(const XrSessionCreateInfo& createInfo, int* otherBinding = nullptr) noexcept;
+// What the game draws with, from the session's graphics binding.
+struct GameGraphics {
+    void* device = nullptr;  // ID3D11Device* or ID3D12Device*; nullptr: neither
+    void* queue = nullptr;   // ID3D12CommandQueue* of a D3D12 game, else nullptr
+    bool d3d12 = false;
+    int otherBinding = 0;  // the structure type of another graphics API's binding
+};
+GameGraphics gameGraphicsOf(const XrSessionCreateInfo& createInfo) noexcept;
 
 // Where STAGE was found in the game's space, for the log (IT-05).
 struct FrameHookLayer::StageNote {
@@ -35,6 +40,7 @@ struct FrameHookLayer::StageNote {
 };
 
 struct FrameHookLayer::MaskSession {
+    XrStructureType imageType = XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR;  // of the game's swapchain images
     static constexpr uint32_t kMaxSwapchains = 16;  // swapchains tracked per session; more are passed through unmasked
     static constexpr uint32_t kMaxAcquired = 8;     // images one swapchain may hold acquired at once
     static constexpr uint32_t kMaxStageNotes = 8;   // notes waiting for the log

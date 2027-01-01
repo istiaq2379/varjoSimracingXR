@@ -20,8 +20,8 @@ class MemoryProbe
 public:
     virtual ~MemoryProbe() = default;
     virtual MemorySample sample() noexcept = 0;
-    // The game's ID3D11Device, whose card is asked from now on; nullptr: none. Another thread than sample's.
-    virtual void useDevice(void* d3d11Device) noexcept = 0;
+    // The game's ID3D11Device or ID3D12Device, whose card is asked from now on; nullptr: none. Another thread than sample's.
+    virtual void useDevice(void* d3dDevice) noexcept = 0;
 };
 
 // GetProcessMemoryInfo and IDXGIAdapter3::QueryVideoMemoryInfo. nullptr on other systems.

@@ -18,16 +18,22 @@ std::unique_ptr<PanelPicture> makeD3D11PanelPicture() noexcept { return nullptr;
 #include <windows.h>
 
 #include <d3d11_1.h>
+#include <d3d12.h>
 #include <wrl/client.h>
 
 #ifndef XR_USE_GRAPHICS_API_D3D11
 #define XR_USE_GRAPHICS_API_D3D11
 #endif
+#ifndef XR_USE_GRAPHICS_API_D3D12
+#define XR_USE_GRAPHICS_API_D3D12
+#endif
 #include <openxr/openxr_platform.h>
 
+#include "D3D12Bridge.h"
 #include "PanelTexture.h"
 
 #include <new>
+#include <utility>
 #include <vector>
 
 namespace srxr::panel
@@ -78,6 +84,7 @@ private:
     XrSession m_session = XR_NULL_HANDLE;
     PanelXrFunctions m_xr;
     PanelName m_sid;
+    D3D12Bridge m_bridge;  // started in a D3D12 game only; then m_device and m_context are its own
     ComPtr<ID3D11Device1> m_device;
     ComPtr<ID3D11DeviceContext> m_context;
     uint64_t m_adapterLuid = 0;
@@ -132,10 +139,21 @@ bool D3D11PanelPicture::startSession(const PanelPictureSession& session, PanelEr
         }
 
         auto* device = static_cast<ID3D11Device*>(session.nativeDevice);
-        const HRESULT hr = device->QueryInterface(IID_PPV_ARGS(m_device.ReleaseAndGetAddressOf()));
+        HRESULT hr = S_OK;
+        if (session.nativeQueue != nullptr) {
+            hr = m_bridge.start(session.nativeDevice, session.nativeQueue);
+            if (FAILED(hr)) {
+                error.set("D3D11On12 did not start on the game's D3D12 device, hr 0x%08lX", hex(hr));
+                m_formats.clear();
+                return false;
+            }
+            device = m_bridge.device();
+        }
+        hr = device->QueryInterface(IID_PPV_ARGS(m_device.ReleaseAndGetAddressOf()));
         if (FAILED(hr)) {
             error.set("the game's device has no ID3D11Device1 (D3D11.1 needed), hr 0x%08lX", hex(hr));
             m_formats.clear();
+            m_bridge.reset();
             return false;
         }
         m_device->GetImmediateContext(m_context.ReleaseAndGetAddressOf());
@@ -258,10 +276,14 @@ PictureStep D3D11PanelPicture::makeSwapchain(const PanelPictureSource& source, i
 
     uint32_t count = 0;
     result = m_xr.enumerateSwapchainImages(m_swapchain, 0, &count, nullptr);
+    const bool on12 = m_bridge.device() != nullptr;
     std::vector<XrSwapchainImageD3D11KHR> images;
+    std::vector<XrSwapchainImageD3D12KHR> images12;
     if (XR_SUCCEEDED(result)) {
         images.assign(count, XrSwapchainImageD3D11KHR{XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR, nullptr, nullptr});
-        result = m_xr.enumerateSwapchainImages(m_swapchain, count, &count, reinterpret_cast<XrSwapchainImageBaseHeader*>(images.data()));
+        images12.assign(on12 ? count : 0, XrSwapchainImageD3D12KHR{XR_TYPE_SWAPCHAIN_IMAGE_D3D12_KHR, nullptr, nullptr});
+        result = m_xr.enumerateSwapchainImages(m_swapchain, count, &count,
+            on12 ? reinterpret_cast<XrSwapchainImageBaseHeader*>(images12.data()) : reinterpret_cast<XrSwapchainImageBaseHeader*>(images.data()));
     }
     if (XR_FAILED(result) || count == 0 || count > images.size()) {
         error.set("xrEnumerateSwapchainImages gave %u images (XrResult %d)", count, static_cast<int>(result));
@@ -270,9 +292,18 @@ PictureStep D3D11PanelPicture::makeSwapchain(const PanelPictureSource& source, i
     }
     m_images.reserve(count);
     for (uint32_t i = 0; i < count; ++i) {
+        ComPtr<ID3D11Texture2D> image = images[i].texture;
+        if (on12) {
+            const HRESULT hr = m_bridge.wrap(images12[i].texture, image);
+            if (FAILED(hr)) {
+                error.set("swapchain image %u can't be drawn into through D3D11On12, hr 0x%08lX", i, hex(hr));
+                destroySwapchain(true);
+                return PictureStep::SessionFailed;
+            }
+        }
         D3D11_TEXTURE2D_DESC desc = {};
-        if (images[i].texture != nullptr) {
-            images[i].texture->GetDesc(&desc);
+        if (image) {
+            image->GetDesc(&desc);
         }
         // What the copy needs: D3D11 drops a copy that doesn't fit without an error.
         if (desc.Width < source.widthPixels || desc.Height < source.heightPixels || desc.SampleDesc.Count != 1 ||
@@ -282,7 +313,7 @@ PictureStep D3D11PanelPicture::makeSwapchain(const PanelPictureSource& source, i
             destroySwapchain(true);
             return PictureStep::SessionFailed;
         }
-        m_images.emplace_back(images[i].texture);
+        m_images.push_back(std::move(image));
     }
     m_swapchainFormat = format;
     m_swapchainWidth = source.widthPixels;
@@ -344,7 +375,14 @@ PictureStep D3D11PanelPicture::copy(PanelError& error) noexcept
         m_context->SetPredication(nullptr, FALSE);
     }
     const D3D11_BOX box = {0, 0, 0, m_source.widthPixels, m_source.heightPixels, 1};
+    const bool on12 = m_bridge.device() != nullptr;
+    if (on12) {
+        m_bridge.begin(m_images[m_imageIndex].Get());
+    }
     m_context->CopySubresourceRegion(m_images[m_imageIndex].Get(), 0, 0, 0, 0, m_texture.Get(), 0, &box);
+    if (on12) {
+        m_bridge.end(m_images[m_imageIndex].Get());
+    }
     if (predicate) {
         m_context->SetPredication(predicate.Get(), predicateValue);
     }
@@ -375,6 +413,7 @@ void D3D11PanelPicture::dropTexture() noexcept
 void D3D11PanelPicture::destroySwapchain(bool sessionExists) noexcept
 {
     m_images.clear();
+    m_bridge.flush();
     m_imageAcquired = false;
     m_imageReady = false;
     m_swapchainFormat = 0;
@@ -393,6 +432,7 @@ void D3D11PanelPicture::endSession(bool sessionExists) noexcept
     m_formats.clear();
     m_context.Reset();
     m_device.Reset();
+    m_bridge.reset();
     m_adapterLuid = 0;
     m_session = XR_NULL_HANDLE;
     m_xr = PanelXrFunctions{};

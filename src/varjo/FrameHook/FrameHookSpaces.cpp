@@ -813,7 +813,10 @@ std::optional<MenuState> FrameHookLayer::startPanelSession(XrInstance instance, 
         return menu;
     }
     panel::PanelSessionDesc desc;
-    desc.picture.nativeDevice = d3d11DeviceOf(createInfo);
+    const GameGraphics graphics = gameGraphicsOf(createInfo);
+    desc.picture.nativeDevice = graphics.device;
+    desc.picture.nativeQueue = graphics.queue;
+    m_panelAnyThread = graphics.d3d12;
     desc.picture.session = session;
     desc.picture.xr = m_panelXr;
     XrSystemProperties system{XR_TYPE_SYSTEM_PROPERTIES};
@@ -911,6 +914,9 @@ void FrameHookLayer::endPanelSession(bool sessionExists)
 
 bool FrameHookLayer::panelThreadAllowed(const XrFrameEndInfo& frame)
 {
+    if (m_panelAnyThread) {
+        return true;
+    }
     if (m_panelThread == PanelThread::Other) {
         return false;
     }

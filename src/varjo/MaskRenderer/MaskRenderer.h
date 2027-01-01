@@ -45,7 +45,8 @@ struct MaskRendererError {
 };
 
 struct MaskSessionDesc {
-    void* nativeDevice = nullptr;  // D3D11: the game's ID3D11Device* (from XrGraphicsBindingD3D11KHR)
+    void* nativeDevice = nullptr;  // the game's ID3D11Device* or ID3D12Device*, from its graphics binding
+    void* nativeQueue = nullptr;   // D3D12: the game's ID3D12CommandQueue*
     // The mask mesh in mesh space (metres), uploaded at session start. Three floats per
     // vertex, three indices per triangle. The renderer keeps no pointer to these after
     // startSession. May be empty (0 vertices and 0 indices) only when the capacities
@@ -171,7 +172,7 @@ public:
 
     // A swapchain the game created: prepare to draw into its images (D3D11: one render
     // target view per image and array slice). textures are the native images in
-    // xrEnumerateSwapchainImages order (D3D11: ID3D11Texture2D*). False, with the cause,
+    // xrEnumerateSwapchainImages order (ID3D11Texture2D* or ID3D12Resource*). False, with the cause,
     // when this swapchain can't be masked (format without alpha, MSAA, no render target
     // binding); it is then not registered.
     virtual bool addSwapchain(uint64_t key, const MaskSwapchainDesc& desc, void* const* textures, uint32_t textureCount, MaskRendererError& error) = 0;

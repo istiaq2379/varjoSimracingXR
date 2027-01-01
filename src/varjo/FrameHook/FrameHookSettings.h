@@ -40,6 +40,8 @@ struct FrameHookSettings {
     // Makes the mask renderer at session start in mode mask. Empty, or one that returns
     // nullptr: masking is unavailable and frames pass through (UT-15 puts a fake here).
     MaskRendererFactory makeMaskRenderer;
+    // The same for a game that draws with D3D12 (M14). Empty: such a game passes through.
+    MaskRendererFactory makeMaskRendererD3D12;
 
     // Live reload of the test box in mode mask (MaskSettingsWatcher.h): called once when
     // masking is configured, for the file and environment to watch. Empty: no live
@@ -145,11 +147,11 @@ struct FrameHookSettings {
 // times a second, and the mask switches from systemMaskSwitchesFile (mask-switches.cfg in
 // the same folder), checked as often. Replace with values read
 // through IF-06 once frontend-dev's ConfigLoader lands.
-// The headset menu is the Windows and D3D11 one, and the launcher is looked for once a second.
+// The headset menu is the Windows one, and the launcher is looked for once a second.
 // The rig's centre is kept in rig-anchor.json beside rig.json (systemRigAnchorFile).
 // The mask settings come from loadMaskSettingsFromSystem (MaskSettings.h), the live
 // reload watches systemMaskSettingsFile with one box log line a second at most, and
-// the renderer comes from makeD3D11MaskRenderer (nullptr off Windows), and the masks
+// the renderer comes from makeD3D11MaskRenderer or makeD3D12MaskRenderer (nullptr off Windows), and the masks
 // from rig.json in the config folder (systemRigMaskSource).
 FrameHookSettings bootstrapFrameHookSettings();
 }  // namespace srxr

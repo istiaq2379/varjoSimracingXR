@@ -83,8 +83,12 @@
 #endif
 #include <windows.h>
 #include <d3d11.h>
+#include <d3d12.h>
 #ifndef XR_USE_GRAPHICS_API_D3D11
 #define XR_USE_GRAPHICS_API_D3D11
+#endif
+#ifndef XR_USE_GRAPHICS_API_D3D12
+#define XR_USE_GRAPHICS_API_D3D12
 #endif
 #include <openxr/openxr_platform.h>
 #endif
@@ -93,25 +97,37 @@ namespace srxr
 {
 namespace
 {
-// The D3D11 structs, mirrored so this file compiles without D3D headers on any
+// The D3D11 and D3D12 structs, mirrored so this file compiles without D3D headers on any
 // platform. On Windows they are checked against the real ones.
 struct GraphicsBindingD3D11 {
     XrStructureType type;
     const void* next;
     void* device;  // ID3D11Device*
 };
-struct SwapchainImageD3D11 {
+struct GraphicsBindingD3D12 {
+    XrStructureType type;
+    const void* next;
+    void* device;  // ID3D12Device*
+    void* queue;   // ID3D12CommandQueue*
+};
+struct SwapchainImage {  // the same for both
     XrStructureType type;
     void* next;
-    void* texture;  // ID3D11Texture2D*
+    void* texture;  // ID3D11Texture2D* or ID3D12Resource*
 };
 #if defined(_WIN32)
 static_assert(sizeof(GraphicsBindingD3D11) == sizeof(XrGraphicsBindingD3D11KHR) &&
                   offsetof(GraphicsBindingD3D11, device) == offsetof(XrGraphicsBindingD3D11KHR, device),
     "GraphicsBindingD3D11 must mirror XrGraphicsBindingD3D11KHR");
-static_assert(sizeof(SwapchainImageD3D11) == sizeof(XrSwapchainImageD3D11KHR) &&
-                  offsetof(SwapchainImageD3D11, texture) == offsetof(XrSwapchainImageD3D11KHR, texture),
-    "SwapchainImageD3D11 must mirror XrSwapchainImageD3D11KHR");
+static_assert(sizeof(GraphicsBindingD3D12) == sizeof(XrGraphicsBindingD3D12KHR) &&
+                  offsetof(GraphicsBindingD3D12, device) == offsetof(XrGraphicsBindingD3D12KHR, device) &&
+                  offsetof(GraphicsBindingD3D12, queue) == offsetof(XrGraphicsBindingD3D12KHR, queue),
+    "GraphicsBindingD3D12 must mirror XrGraphicsBindingD3D12KHR");
+static_assert(sizeof(SwapchainImage) == sizeof(XrSwapchainImageD3D11KHR) &&
+                  offsetof(SwapchainImage, texture) == offsetof(XrSwapchainImageD3D11KHR, texture) &&
+                  sizeof(SwapchainImage) == sizeof(XrSwapchainImageD3D12KHR) &&
+                  offsetof(SwapchainImage, texture) == offsetof(XrSwapchainImageD3D12KHR, texture),
+    "SwapchainImage must mirror XrSwapchainImageD3D11KHR and XrSwapchainImageD3D12KHR");
 #endif
 
 template <typename Handle>
@@ -245,18 +261,26 @@ Pfn resolveMask(PFN_xrGetInstanceProcAddr next, XrInstance instance, const char*
 }
 }  // namespace
 
-void* d3d11DeviceOf(const XrSessionCreateInfo& createInfo, int* otherBinding) noexcept
+GameGraphics gameGraphicsOf(const XrSessionCreateInfo& createInfo) noexcept
 {
+    GameGraphics out;
     for (auto* item = static_cast<const XrBaseInStructure*>(createInfo.next); item != nullptr; item = item->next) {
         if (item->type == XR_TYPE_GRAPHICS_BINDING_D3D11_KHR) {
-            return reinterpret_cast<const GraphicsBindingD3D11*>(item)->device;
+            out.device = reinterpret_cast<const GraphicsBindingD3D11*>(item)->device;
+            return out;
         }
-        if (otherBinding != nullptr && (item->type == XR_TYPE_GRAPHICS_BINDING_D3D12_KHR || item->type == XR_TYPE_GRAPHICS_BINDING_VULKAN_KHR ||
-                                           item->type == XR_TYPE_GRAPHICS_BINDING_OPENGL_WIN32_KHR)) {
-            *otherBinding = static_cast<int>(item->type);
+        if (item->type == XR_TYPE_GRAPHICS_BINDING_D3D12_KHR) {
+            const auto* const binding = reinterpret_cast<const GraphicsBindingD3D12*>(item);
+            out.device = binding->device;
+            out.queue = binding->queue;
+            out.d3d12 = true;
+            return out;
+        }
+        if (item->type == XR_TYPE_GRAPHICS_BINDING_VULKAN_KHR || item->type == XR_TYPE_GRAPHICS_BINDING_OPENGL_WIN32_KHR) {
+            out.otherBinding = static_cast<int>(item->type);
         }
     }
-    return nullptr;
+    return out;
 }
 
 // --- Setup ------------------------------------------------------------------------------
@@ -356,7 +380,7 @@ LayerMode FrameHookLayer::configureMasking(PFN_xrGetInstanceProcAddr next, XrIns
         }
         m_log.writeOutsideFrame(
             "Mode mask: also hooking xrCreateSession, xrDestroySession, xrCreateSwapchain, xrDestroySwapchain, xrAcquireSwapchainImage, "
-            "xrWaitSwapchainImage, xrReleaseSwapchainImage and xrLocateViews; masking starts with a D3D11 session, from its second frame");
+            "xrWaitSwapchainImage, xrReleaseSwapchainImage and xrLocateViews; masking starts with a D3D11 or D3D12 session, from its second frame");
         if (m_settings.makeWheelShareOs && !m_wheel) {
             panel::PanelError error;
             m_wheelOs = m_settings.makeWheelShareOs(error);
@@ -668,7 +692,7 @@ XrResult FrameHookLayer::createSession(XrInstance instance, const XrSessionCreat
     try {
         std::lock_guard<std::mutex> lock(m_recorderMutex);
         if (m_recorder) {
-            m_recorder->useDevice(d3d11DeviceOf(*createInfo));  // the card whose memory is sampled
+            m_recorder->useDevice(gameGraphicsOf(*createInfo).device);  // the card whose memory is sampled
         }
     } catch (...) {
         noteCaughtException(EntryPoint::CreateSession);
@@ -704,16 +728,14 @@ void FrameHookLayer::startMaskSession(XrInstance instance, const XrSessionCreate
     m.recenterHandled = m_recenterRequests.load(std::memory_order_acquire);  // earlier requests are not this session's
     m.changesHandled = m_spaces.changeCount();                               // nor are earlier recentres
 
-    // The game's D3D11 device, from the graphics binding in the create info's chain.
-    int otherBinding = 0;
-    void* const device = d3d11DeviceOf(createInfo, &otherBinding);
-    if (device == nullptr) {
+    const GameGraphics graphics = gameGraphicsOf(createInfo);
+    if (graphics.device == nullptr) {
         char cause[160];
-        if (otherBinding != 0) {
-            std::snprintf(cause, sizeof(cause), "the game's graphics API is not D3D11 (binding type %d), the only one the layer can mask today",
-                otherBinding);
+        if (graphics.otherBinding != 0) {
+            std::snprintf(cause, sizeof(cause), "the game's graphics API is neither D3D11 nor D3D12 (binding type %d), the two the layer can mask",
+                graphics.otherBinding);
         } else {
-            std::snprintf(cause, sizeof(cause), "no D3D11 device in the session's graphics binding");
+            std::snprintf(cause, sizeof(cause), "no D3D11 or D3D12 device in the session's graphics binding");
         }
         maskFallback(cause, false);
         return;
@@ -748,13 +770,16 @@ void FrameHookLayer::startMaskSession(XrInstance instance, const XrSessionCreate
     m.anchor = detection::identityPose();
     m.anchorSet = s.anchor == BoxAnchor::ReferenceSpace;
 
-    m.renderer = m_settings.makeMaskRenderer ? m_settings.makeMaskRenderer() : nullptr;
+    m.imageType = graphics.d3d12 ? XR_TYPE_SWAPCHAIN_IMAGE_D3D12_KHR : XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR;
+    const MaskRendererFactory& makeRenderer = graphics.d3d12 ? m_settings.makeMaskRendererD3D12 : m_settings.makeMaskRenderer;
+    m.renderer = makeRenderer ? makeRenderer() : nullptr;
     if (!m.renderer) {
         maskFallback("no mask renderer for this platform", false);
         return;
     }
     MaskSessionDesc desc;
-    desc.nativeDevice = device;
+    desc.nativeDevice = graphics.device;
+    desc.nativeQueue = graphics.queue;
     desc.forceAlphaOne = s.forceAlphaOne;
     if (m_rigMasks) {
         // rig.json may change while the game runs: room for any mesh within the cap, and an
@@ -814,9 +839,9 @@ void FrameHookLayer::startMaskSession(XrInstance instance, const XrSessionCreate
                                                    : (std::string("Hands: no masks for them, ") + handError.text).c_str());
     }
     m_log.writeOutsideFrame(
-        "Masking armed: D3D11 session, ALPHA_BLEND offered, masks from %s, %u masks drawn (%u refused), %u shells, mesh %u vertices %u indices "
+        "Masking armed: %s session, ALPHA_BLEND offered, masks from %s, %u masks drawn (%u refused), %u shells, mesh %u vertices %u indices "
         "(room for %u, %u), anchor %s, force_alpha_one %s",
-        m_rigMasks ? "rig.json" : "the test box", counts.masks, counts.refused, counts.shells, desc.vertexCount, desc.indexCount,
+        graphics.d3d12 ? "D3D12" : "D3D11", m_rigMasks ? "rig.json" : "the test box", counts.masks, counts.refused, counts.shells, desc.vertexCount, desc.indexCount,
         desc.vertexCapacity > desc.vertexCount ? desc.vertexCapacity : desc.vertexCount,
         desc.indexCapacity > desc.indexCount ? desc.indexCapacity : desc.indexCount, toString(s.anchor), s.forceAlphaOne ? "true" : "false");
     startRigCentre(session, stageListed);
@@ -996,9 +1021,9 @@ void FrameHookLayer::registerSwapchain(XrSession session, const XrSwapchainCreat
     const PFN_xrEnumerateSwapchainImages enumerate = m_nextEnumerateSwapchainImages.load();
     uint32_t count = 0;
     XrResult result = enumerate(swapchain, 0, &count, nullptr);
-    std::vector<SwapchainImageD3D11> images;
+    std::vector<SwapchainImage> images;
     if (XR_SUCCEEDED(result) && count > 0) {
-        images.assign(count, SwapchainImageD3D11{XR_TYPE_SWAPCHAIN_IMAGE_D3D11_KHR, nullptr, nullptr});
+        images.assign(count, SwapchainImage{m.imageType, nullptr, nullptr});
         result = enumerate(swapchain, count, &count, reinterpret_cast<XrSwapchainImageBaseHeader*>(images.data()));
     }
     if (XR_FAILED(result) || count == 0) {

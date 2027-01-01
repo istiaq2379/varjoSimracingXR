@@ -8,6 +8,7 @@
 #include <windows.h>
 // After windows.h.
 #include <d3d11.h>
+#include <d3d12.h>
 #include <dxgi1_4.h>
 #include <psapi.h>
 #include <wrl/client.h>
@@ -19,6 +20,21 @@ namespace srxr::diagnostics
 namespace
 {
 double toMb(unsigned long long bytes) { return static_cast<double>(bytes) / (1024.0 * 1024.0); }
+
+// dxgi.dll is there already in a game that draws; the layer doesn't import it.
+Microsoft::WRL::ComPtr<IDXGIAdapter3> adapterOf(LUID luid) noexcept
+{
+    Microsoft::WRL::ComPtr<IDXGIAdapter3> adapter;
+    const HMODULE dxgi = GetModuleHandleW(L"dxgi.dll");
+    using CreateFactory = HRESULT(WINAPI*)(REFIID, void**);
+    const auto create =
+        dxgi != nullptr ? reinterpret_cast<CreateFactory>(reinterpret_cast<void*>(GetProcAddress(dxgi, "CreateDXGIFactory1"))) : nullptr;
+    Microsoft::WRL::ComPtr<IDXGIFactory4> factory;
+    if (create != nullptr && SUCCEEDED(create(IID_PPV_ARGS(factory.GetAddressOf())))) {
+        factory->EnumAdapterByLuid(luid, IID_PPV_ARGS(adapter.GetAddressOf()));
+    }
+    return adapter;
+}
 
 class WindowsMemoryProbe final : public MemoryProbe
 {
@@ -46,15 +62,20 @@ public:
         return out;
     }
 
-    void useDevice(void* d3d11Device) noexcept override
+    void useDevice(void* d3dDevice) noexcept override
     {
         Microsoft::WRL::ComPtr<IDXGIAdapter3> found;
-        if (d3d11Device != nullptr) {
+        if (d3dDevice != nullptr) {
+            auto* const unknown = static_cast<IUnknown*>(d3dDevice);  // a COM pointer of either kind starts with IUnknown
             Microsoft::WRL::ComPtr<IDXGIDevice> device;
+            Microsoft::WRL::ComPtr<ID3D12Device> device12;
             Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
-            if (SUCCEEDED(static_cast<ID3D11Device*>(d3d11Device)->QueryInterface(IID_PPV_ARGS(device.GetAddressOf()))) &&
-                SUCCEEDED(device->GetAdapter(adapter.GetAddressOf()))) {
-                adapter.As(&found);  // empty before Windows 10: no GPU number
+            if (SUCCEEDED(unknown->QueryInterface(IID_PPV_ARGS(device.GetAddressOf())))) {
+                if (SUCCEEDED(device->GetAdapter(adapter.GetAddressOf()))) {
+                    adapter.As(&found);  // empty before Windows 10: no GPU number
+                }
+            } else if (SUCCEEDED(unknown->QueryInterface(IID_PPV_ARGS(device12.GetAddressOf())))) {
+                found = adapterOf(device12->GetAdapterLuid());
             }
         }
         try {

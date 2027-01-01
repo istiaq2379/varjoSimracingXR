@@ -93,10 +93,10 @@ void Recorder::window(const FrameWindow& window) noexcept
     m_havePending = false;
 }
 
-void Recorder::useDevice(void* d3d11Device) noexcept
+void Recorder::useDevice(void* d3dDevice) noexcept
 {
     if (m_setup.probe) {
-        m_setup.probe->useDevice(d3d11Device);
+        m_setup.probe->useDevice(d3dDevice);
     }
 }
 

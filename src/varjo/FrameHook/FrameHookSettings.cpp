@@ -2,6 +2,7 @@
 
 #include "D3D11MaskRenderer.h"
 #include "D3D11PanelPicture.h"
+#include "D3D12MaskRenderer.h"
 #include "PanelShareWin.h"
 #include "PipelineConfig.h"
 #include "RunRecorder.h"
@@ -52,6 +53,7 @@ FrameHookSettings bootstrapFrameHookSettings()
     settings.timingCapacityFrames = 256;      // covers a 1 s window up to 256 Hz
     settings.loadMaskSettings = &loadMaskSettingsFromSystem;
     settings.makeMaskRenderer = &makeD3D11MaskRenderer;
+    settings.makeMaskRendererD3D12 = &makeD3D12MaskRenderer;
     settings.maskSettingsFile = &systemMaskSettingsFile;
     settings.maskReloadLogIntervalNs = 1000000000;  // one box line a second while a slider moves
     settings.rigMaskSource = &systemRigMaskSource;

@@ -541,6 +541,7 @@ private:
     uint64_t m_panelChangesHandled = 0;                     // of m_spaces
     enum class PanelThread { Unchecked, Same, Unknown, Other };
     PanelThread m_panelThread = PanelThread::Unchecked;  // this session, as last checked
+    bool m_panelAnyThread = false;  // a D3D12 game: the menu has its own context, and a queue takes work from any thread
     bool m_panelThreadLogged = false;
     std::thread::id m_panelThreadId;  // the thread the last check allowed
     bool m_panelLogWaits = false;                           // off the frame path: its log lines may wait

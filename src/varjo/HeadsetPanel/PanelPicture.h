@@ -31,7 +31,8 @@ struct PanelXrFunctions {
 };
 
 struct PanelPictureSession {
-    void* nativeDevice = nullptr;  // D3D11: the game's ID3D11Device*
+    void* nativeDevice = nullptr;  // the game's ID3D11Device* or ID3D12Device*
+    void* nativeQueue = nullptr;   // a D3D12 game's ID3D12CommandQueue*; nullptr: a D3D11 game
     XrSession session = XR_NULL_HANDLE;
     PanelXrFunctions xr;
 };

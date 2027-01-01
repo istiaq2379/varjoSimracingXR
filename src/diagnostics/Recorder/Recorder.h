@@ -72,7 +72,7 @@ public:
 
     // The frame path, one thread. A busy lock keeps the window for the next call.
     void window(const FrameWindow& window) noexcept;
-    void useDevice(void* d3d11Device) noexcept;
+    void useDevice(void* d3dDevice) noexcept;
 
     bool start(std::string& error);  // the thread: sample every sampleMs
     void sample();                   // one sample; the thread's, or a test's without a thread

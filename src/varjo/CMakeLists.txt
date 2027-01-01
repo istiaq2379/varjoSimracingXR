@@ -68,9 +68,11 @@ if(NOT TARGET srxr_panelshare)
     add_subdirectory(HeadsetPanel)
 endif()
 add_library(srxr_headsetpanel STATIC
+    D3D12Bridge/D3D12Bridge.cpp  # also for the mask renderer, which links this library
     HeadsetPanel/D3D11PanelPicture.cpp
     HeadsetPanel/HeadsetPanel.cpp)
 target_include_directories(srxr_headsetpanel PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/D3D12Bridge"
     "${CMAKE_CURRENT_SOURCE_DIR}/HeadsetPanel"
     "${SRXR_OPENXR_INCLUDE}")
 target_compile_definitions(srxr_headsetpanel PUBLIC XR_NO_PROTOTYPES)
@@ -127,6 +129,7 @@ add_library(srxr_framehook STATIC
     FrameHook/RigAnchorStore.cpp
     FrameHook/RunRecorder.cpp
     MaskRenderer/D3D11MaskRenderer.cpp
+    MaskRenderer/D3D12MaskRenderer.cpp
     MaskRenderer/MaskFormats.cpp)
 target_include_directories(srxr_framehook PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/FrameHook"
