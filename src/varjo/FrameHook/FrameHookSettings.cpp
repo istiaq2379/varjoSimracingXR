@@ -3,6 +3,7 @@
 #include "D3D11MaskRenderer.h"
 #include "D3D11PanelPicture.h"
 #include "PanelShareWin.h"
+#include "PipelineConfig.h"
 #include "WheelShareWin.h"
 
 #include <cstdlib>
@@ -65,7 +66,13 @@ FrameHookSettings bootstrapFrameHookSettings()
     settings.makePanelPicture = &panel::makeD3D11PanelPicture;
     settings.makeWheelShareOs = [](panel::PanelError& error) { return wheel::makeWindowsWheelShareOs(error); };
     settings.wheelLookupIntervalNs = 1000000000;
-    settings.wantHandTracking = [] { return loadMaskSettingsFromSystem().settings.mode == LayerMode::Mask; };
+    settings.wantHandTracking = [] {
+        if (loadMaskSettingsFromSystem().settings.mode != LayerMode::Mask) {
+            return false;
+        }
+        const RigMaskSource source = systemRigMaskSource();
+        return source.available && config::loadPipeline(source.folder, source.read).config.hands;
+    };
     settings.panelLookupIntervalNs = 1000000000;  // a launcher started after the game shows its menu within a second
     return settings;
 }

@@ -2,6 +2,7 @@
 
 #include "ConfigStore.h"
 
+#include <limits>
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -142,6 +143,11 @@ RigMaskReader::RigMaskReader(const RigMaskSource& source)
     , m_next(std::make_shared<config::FileRead>())
     , m_loader(source.folder, [next = m_next](const std::filesystem::path&) { return *next; })
 {
+    if (source.read) {
+        config::PipelineLoad pipeline = config::loadPipeline(source.folder, source.read);
+        m_pipeline = pipeline.config;
+        m_pipelineLines = std::move(pipeline.load.logLines);
+    }
 }
 
 RigMaskLoad RigMaskReader::load(const config::FileRead& text)
@@ -153,7 +159,9 @@ RigMaskLoad RigMaskReader::load(const config::FileRead& text)
     out.accepted = rig.load.accepted;
     out.source = rig.load.source;
     out.error = rig.load.error;
-    out.logLines = rig.load.logLines;
+    out.logLines = std::move(m_pipelineLines);
+    m_pipelineLines.clear();
+    out.logLines.insert(out.logLines.end(), rig.load.logLines.begin(), rig.load.logLines.end());
     if (!rig.ok) {
         return out;
     }
@@ -168,6 +176,19 @@ RigMaskLoad RigMaskReader::load(const config::FileRead& text)
     out.masks = layerMasksFromRig(active);
     out.outline = maskOutlineFromRig(active);
     out.hands = handsFromRig(active);
+    // Only what pipeline.json lists.
+    const auto leftOut = [this](const LayerMask& mask) {
+        return (mask.group == MaskGroup::Cabin && !m_pipeline.cabin) || (mask.group == MaskGroup::Wheel && !m_pipeline.wheel) ||
+               (mask.group == MaskGroup::ButtonBox && !m_pipeline.buttonBox);
+    };
+    out.masks.erase(std::remove_if(out.masks.begin(), out.masks.end(), leftOut), out.masks.end());
+    out.hands.enabled = m_pipeline.hands;
+    if (!m_pipeline.wheel) {
+        out.hands.rim.reset();
+    }
+    if (m_pipeline.handFilter == config::HandFilter::None) {
+        out.hands.filter.minCutoffHz = std::numeric_limits<float>::infinity();  // every sample as it is
+    }
     return out;
 }
 

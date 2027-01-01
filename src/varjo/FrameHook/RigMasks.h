@@ -33,6 +33,7 @@
 #include "ConfigLoader.h"
 #include "LayerMasks.h"
 #include "MaskSettings.h"
+#include "PipelineConfig.h"
 #include "RigConfig.h"
 
 #include <condition_variable>
@@ -81,7 +82,8 @@ struct RigMaskLoad {
 };
 
 // rig.json through one ConfigLoader. Not thread-safe: instance setup uses it first, then
-// only the watcher thread.
+// only the watcher thread. pipeline.json is read once, in the constructor: a mask source it
+// leaves out is never in a load (M10, IF-07).
 class RigMaskReader
 {
 public:
@@ -98,6 +100,8 @@ private:
     RigMaskSource m_source;
     std::shared_ptr<config::FileRead> m_next;  // what the loader's reader hands back
     config::ConfigLoader m_loader;
+    config::PipelineConfig m_pipeline;
+    std::vector<std::string> m_pipelineLines;  // for the first load's log lines
 };
 
 class RigMaskWatcher
