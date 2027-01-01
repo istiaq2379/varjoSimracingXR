@@ -32,8 +32,21 @@ auto& member(Switches& switches, MaskGroup group)
     return switches.cabin;
 }
 
+constexpr std::string_view kOutlineKey = "outline";
+
+// The member a key of the file sets; nullptr: no such key.
+bool* memberOf(MaskSwitches& switches, std::string_view key)
+{
+    for (const MaskGroup group : kMaskGroups) {
+        if (key == fileKey(group)) {
+            return &member(switches, group);
+        }
+    }
+    return key == kOutlineKey ? &switches.outline : nullptr;
+}
+
 // Applies one line without its comment; returns what is wrong with it, or "". seen has
-// a group on once a line has set it.
+// a key on once a line has set it.
 std::string applyLine(std::string_view line, MaskSwitches& switches, MaskSwitches& seen)
 {
     const std::size_t equals = line.find('=');
@@ -42,21 +55,20 @@ std::string applyLine(std::string_view line, MaskSwitches& switches, MaskSwitche
     }
     const std::string_view key = trimmed(line.substr(0, equals));
     const std::string_view value = trimmed(line.substr(equals + 1));
-    for (const MaskGroup group : kMaskGroups) {
-        if (key != fileKey(group)) {
-            continue;
-        }
-        if (value != "on" && value != "off") {
-            return std::string(key) + " must be on or off, not \"" + std::string(value) + "\"";
-        }
-        if (isOn(seen, group)) {
-            return std::string(key) + " is already set on an earlier line";
-        }
-        setOn(seen, group, true);
-        setOn(switches, group, value == "on");
-        return {};
+    bool* const target = memberOf(switches, key);
+    if (target == nullptr) {
+        return "unknown key \"" + std::string(key) + "\"";
     }
-    return "unknown key \"" + std::string(key) + "\"";
+    if (value != "on" && value != "off") {
+        return std::string(key) + " must be on or off, not \"" + std::string(value) + "\"";
+    }
+    bool& alreadySet = *memberOf(seen, key);
+    if (alreadySet) {
+        return std::string(key) + " is already set on an earlier line";
+    }
+    alreadySet = true;
+    *target = value == "on";
+    return {};
 }
 
 }  // namespace
@@ -89,7 +101,7 @@ const char* displayName(MaskGroup group)
 
 bool operator==(const MaskSwitches& a, const MaskSwitches& b)
 {
-    return a.cabin == b.cabin && a.wheel == b.wheel && a.buttonBox == b.buttonBox;
+    return a.cabin == b.cabin && a.wheel == b.wheel && a.buttonBox == b.buttonBox && a.outline == b.outline;
 }
 
 bool operator!=(const MaskSwitches& a, const MaskSwitches& b)
@@ -158,11 +170,13 @@ std::string switchesText(const MaskSwitches& switches)
 {
     std::string text =
         "# SimRacingXR mask switches, written by the launcher and read by the game layer.\n"
-        "# on or off; a missing key means on.\n";
+        "# on or off; a missing key means on, for outline off.\n";
     for (const MaskGroup group : kMaskGroups) {
         text += fileKey(group);
         text += isOn(switches, group) ? " = on\n" : " = off\n";
     }
+    text += kOutlineKey;
+    text += switches.outline ? " = on\n" : " = off\n";
     return text;
 }
 

@@ -1,5 +1,5 @@
-// MaskSwitchFile: the cabin, wheel and button box masks on or off, the launcher's side
-// (bug fix; SR-01, SR-14). Owner: frontend-dev.
+// MaskSwitchFile: the cabin, wheel and button box masks on or off, and the lines around
+// them, the launcher's side (bug fix; SR-01, SR-02, SR-14). Owner: frontend-dev.
 //
 // Portable C++17 with no Windows calls and no file access. The launcher writes the
 // state to %LOCALAPPDATA%\SimRacingXR\config\mask-switches.cfg and the game layer reads
@@ -9,8 +9,9 @@
 //   cabin = on
 //   wheel = off
 //   button_box = on
+//   outline = off
 //
-// A missing file or key means on. Here is what an action does (toggle one group); the
+// A missing file or key means on, for outline off. Here is what an action does (toggle one group); the
 // key or button that triggers it is bound elsewhere.
 #pragma once
 
@@ -37,6 +38,7 @@ struct MaskSwitches {
     bool cabin = true;
     bool wheel = true;
     bool buttonBox = true;
+    bool outline = false;  // a coloured line around every mask drawn, to check its fit; not a group
 };
 bool operator==(const MaskSwitches& a, const MaskSwitches& b);
 bool operator!=(const MaskSwitches& a, const MaskSwitches& b);
@@ -63,7 +65,7 @@ struct ParseResult {
 };
 
 // Follows the layer's reader (src/varjo/FrameHook/MaskSwitches.h). A line it can't use
-// is ignored and reported, and a key without a usable line is on. Keys and values are
+// is ignored and reported, and a key without a usable line has its default. Keys and values are
 // lower case. Spaces and tabs around them, blank lines, CRLF, a UTF-8 byte order mark
 // and a comment after a value are accepted. The first usable line of a key counts; a
 // later one is ignored and reported.

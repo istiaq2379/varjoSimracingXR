@@ -117,11 +117,13 @@ private:
     void refreshMenuFiles();   // picks up changes made to the menu's files outside the launcher
     // toggleMaskGroup, or to a given state (then the bench gets its key only when that changed the file).
     void switchMaskGroup(maskswitch::MaskGroup group, std::optional<bool> on);
+    void switchOutlines(bool on);
 
     // MenuActions: the headset menu.
     menu::KnownSwitches switches() const override;
     menu::RigMasks rigMasks() const override;
     menu::MenuMessage setMask(maskswitch::MaskGroup group, bool on) override;
+    menu::MenuMessage setOutlines(bool on) override;
     menu::MenuMessage recenter() override;
     menu::MenuMessage moveMask(const std::string& key, const std::string& name, menu::Axis axis, double metres) override;
     menu::MenuMessage moveAllMasks(menu::Axis axis, double metres) override;

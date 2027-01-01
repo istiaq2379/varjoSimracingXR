@@ -19,12 +19,12 @@ enum class MenuKey { ToggleMenu, Up, Down, Left, Right, Enter };
 
 // ---- The lines -------------------------------------------------------------------
 
-enum class MenuLine { CabinMask, WheelMask, ButtonBoxMask, Recenter, MaskToMove, PositionX, PositionY, PositionZ, Close };
+enum class MenuLine { CabinMask, WheelMask, ButtonBoxMask, Outlines, Recenter, MaskToMove, PositionX, PositionY, PositionZ, Close };
 
 // From top to bottom.
-inline constexpr std::array<MenuLine, 9> kMenuLines = {
-    MenuLine::CabinMask, MenuLine::WheelMask, MenuLine::ButtonBoxMask, MenuLine::Recenter,  MenuLine::MaskToMove,
-    MenuLine::PositionX, MenuLine::PositionY, MenuLine::PositionZ,     MenuLine::Close,
+inline constexpr std::array<MenuLine, 10> kMenuLines = {
+    MenuLine::CabinMask,  MenuLine::WheelMask, MenuLine::ButtonBoxMask, MenuLine::Outlines,  MenuLine::Recenter,
+    MenuLine::MaskToMove, MenuLine::PositionX, MenuLine::PositionY,     MenuLine::PositionZ, MenuLine::Close,
 };
 
 enum class LineKind { Switch, Button, Choice, Step };
@@ -44,6 +44,9 @@ struct SetMask {      // write this state to the mask switch file
     maskswitch::MaskGroup group;
     bool on;
 };
+struct SetOutlines {  // the same for the lines around the masks
+    bool on;
+};
 struct RecenterRig {};
 struct ChooseMask {  // the next one in the list of masks to move (+1), or the one before (-1)
     int step;
@@ -52,7 +55,7 @@ struct MoveMasks {  // move the mask chosen on MaskToMove, or all, by this much,
     Axis axis;
     double meters;
 };
-using MenuAction = std::variant<NoAction, OpenMenu, CloseMenu, SetMask, RecenterRig, ChooseMask, MoveMasks>;
+using MenuAction = std::variant<NoAction, OpenMenu, CloseMenu, SetMask, SetOutlines, RecenterRig, ChooseMask, MoveMasks>;
 
 // ---- The menu --------------------------------------------------------------------
 

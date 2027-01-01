@@ -109,6 +109,7 @@ Switches the cabin, wheel and button box masks on and off while a game has focus
 | --- | --- |
 | Cabin, Wheel, Button box | Ticked: that mask is on. Clicking switches it, as its hotkey does. |
 | Hotkey | The active combination: `Ctrl+Shift+1`, `Ctrl+Shift+2`, `Ctrl+Shift+3` by default. In red instead: why there is none. |
+| Show outlines | Ticked: a coloured line around each mask, to check that it fits. Masks have no soft edge meanwhile. Off until you switch it on; it has no hotkey, and the bench doesn't follow it. |
 | Below the boxes | What the last switch did and when. In red: the file could not be read or written, or the bench did not get its key. In amber: lines of the file that were ignored. |
 
 **The file.** Each switch replaces `%LOCALAPPDATA%\SimRacingXR\config\mask-switches.cfg` in one step, as a recenter request does:
@@ -118,9 +119,10 @@ Switches the cabin, wheel and button box masks on and off while a game has focus
 cabin = on
 wheel = off
 button_box = on
+outline = off
 ```
 
-- A missing file or key means on. The launcher doesn't create the file before the first switch.
+- A missing file or key means on, for `outline` off. The launcher doesn't create the file before the first switch.
 - The boxes show what the file holds: it is read at the start, once a second while the section is drawn, and again before each switch. An edit by hand is kept, except its comments and any line that was ignored.
 - When the file can't be read or written, or is larger than 4096 bytes, nothing is switched and the boxes stay as they were. The same holds when Windows can't say whether the file is there.
 - When the file can't be used from the start, the launcher doesn't know which masks are on in a game: the boxes are greyed out and marked "(unknown)" until the file is fixed or deleted.

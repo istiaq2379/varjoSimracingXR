@@ -37,6 +37,8 @@ public:
     // The same, to a given state. The file is only written when it holds the other one;
     // changed says whether it was. True when the file holds the state wanted.
     bool set(MaskGroup group, bool on, bool& changed, std::string& error);
+    // The same for the lines around the masks.
+    bool setOutline(bool on, bool& changed, std::string& error);
 
     // False until a refresh or toggle has succeeded: switches() is then only the default, and
     // the game may hold another state.
@@ -48,6 +50,8 @@ public:
 
 private:
     bool readForChange(std::string& error);
+    // next must come from a switches_ just read.
+    bool writeIfChanged(const MaskSwitches& next, bool& changed, std::string& error);
     bool write(const MaskSwitches& next, std::string& error);
 
     std::filesystem::path file_;

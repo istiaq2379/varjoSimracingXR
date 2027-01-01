@@ -80,11 +80,27 @@ bool MaskSwitchStore::set(MaskGroup group, bool on, bool& changed, std::string& 
     if (!readForChange(error)) {
         return false;
     }
-    if (isOn(switches_, group) == on) {
-        return true;
-    }
     MaskSwitches next = switches_;
     setOn(next, group, on);
+    return writeIfChanged(next, changed, error);
+}
+
+bool MaskSwitchStore::setOutline(bool on, bool& changed, std::string& error)
+{
+    changed = false;
+    if (!readForChange(error)) {
+        return false;
+    }
+    MaskSwitches next = switches_;
+    next.outline = on;
+    return writeIfChanged(next, changed, error);
+}
+
+bool MaskSwitchStore::writeIfChanged(const MaskSwitches& next, bool& changed, std::string& error)
+{
+    if (next == switches_) {
+        return true;
+    }
     changed = write(next, error);
     return changed;
 }

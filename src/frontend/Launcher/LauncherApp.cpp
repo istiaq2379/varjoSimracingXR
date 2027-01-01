@@ -716,6 +716,21 @@ void LauncherApp::switchMaskGroup(maskswitch::MaskGroup group, std::optional<boo
     }
 }
 
+void LauncherApp::switchOutlines(bool on)
+{
+    const std::string at = localTimeText(std::time(nullptr));
+    maskInfo_.clear();
+    maskWriteError_.clear();
+    maskBenchError_.clear();
+    std::string error;
+    bool changed = false;
+    if (maskStore_.setOutline(on, changed, error)) {
+        maskInfo_ = std::string("Outlines switched ") + (on ? "on" : "off") + " for games at " + at + ".";
+    } else {
+        maskWriteError_ = "Outlines not switched for games at " + at + ". " + pathToUtf8(maskStore_.file()) + ": " + error + ".";
+    }
+}
+
 void LauncherApp::drawMasks()
 {
     if (!ImGui::CollapsingHeader("Masks in games", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -750,6 +765,15 @@ void LauncherApp::drawMasks()
             wrappedColored(kRed, "No hotkey" + (key.error.empty() ? std::string() : ": " + key.error));
         }
     }
+    bool outlines = known && maskStore_.switches().outline;
+    ImGui::BeginDisabled(!known);
+    const bool outlinesClicked = ImGui::Checkbox(known ? "Show outlines" : "Show outlines (unknown)", &outlines);
+    ImGui::EndDisabled();
+    if (outlinesClicked) {
+        switchOutlines(outlines);
+    }
+    ImGui::SameLine();
+    wrappedColored(kGrey, "A coloured line around each mask, to check that it fits. Masks have no soft edge meanwhile.");
     for (const std::string& problem : maskHotkeys_.problems) {
         wrappedColored(kRed, "Mask hotkeys: " + problem);
     }
@@ -1342,6 +1366,15 @@ menu::MenuMessage LauncherApp::setMask(maskswitch::MaskGroup group, bool on)
         return {name + " not switched. See Masks in games in the launcher's window.", true};
     }
     return {name + (on ? " switched on." : " switched off."), false};
+}
+
+menu::MenuMessage LauncherApp::setOutlines(bool on)
+{
+    switchOutlines(on);
+    if (!maskWriteError_.empty()) {
+        return {"Outlines not switched. See Masks in games in the launcher's window.", true};
+    }
+    return {on ? "Outlines switched on." : "Outlines switched off.", false};
 }
 
 menu::MenuMessage LauncherApp::recenter()

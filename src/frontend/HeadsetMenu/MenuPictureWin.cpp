@@ -22,7 +22,7 @@ constexpr float kDesignHeight = 768.0f;
 constexpr float kLineFont = 40.0f;
 constexpr float kSmallFont = 30.0f;
 constexpr float kMargin = 28.0f;
-constexpr float kRowHeight = 57.0f;
+constexpr float kRowHeight = 51.0f;
 constexpr float kFirstRow = 74.0f;
 
 constexpr ImU32 kBackground = IM_COL32(16, 19, 24, 255);

@@ -25,6 +25,8 @@ const char* hint(MenuLine line, bool known)
     case MenuLine::WheelMask:
     case MenuLine::ButtonBoxMask:
         return known ? "" : "The mask switches can't be read; see the launcher's window.";
+    case MenuLine::Outlines:
+        return known ? "A line around each mask, to check that it fits." : "The mask switches can't be read; see the launcher's window.";
     case MenuLine::Recenter: return "Sit as you drive and look straight ahead, then press Enter.";
     case MenuLine::MaskToMove: return known ? "Left, Right: choose the mask that the next three lines move." : kNoRig;
     case MenuLine::PositionX: return known ? "Left key: left. Right key: right." : kNoRig;
@@ -347,6 +349,8 @@ void MenuSession::press(MenuKey key)
     }
     if (const auto* mask = std::get_if<SetMask>(&action)) {
         message_ = actions_.setMask(mask->group, mask->on);
+    } else if (const auto* outlines = std::get_if<SetOutlines>(&action)) {
+        message_ = actions_.setOutlines(outlines->on);
     } else if (std::holds_alternative<RecenterRig>(action)) {
         message_ = actions_.recenter();
     } else if (const auto* choice = std::get_if<ChooseMask>(&action)) {

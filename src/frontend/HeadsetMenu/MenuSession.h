@@ -55,6 +55,7 @@ public:
     virtual RigMasks rigMasks() const = 0;
 
     virtual MenuMessage setMask(maskswitch::MaskGroup group, bool on) = 0;
+    virtual MenuMessage setOutlines(bool on) = 0;
     virtual MenuMessage recenter() = 0;
     // name: the mask as the menu shows it, for the message. When there is no such mask any
     // more nothing moves, never another mask.

@@ -16,6 +16,16 @@ std::optional<maskswitch::MaskGroup> maskGroup(MenuLine line)
     }
 }
 
+// A switch line's state; nullopt: not a switch, or not known.
+std::optional<bool> stateOf(MenuLine line, const KnownSwitches& switches)
+{
+    if (!switches || kind(line) != LineKind::Switch) {
+        return std::nullopt;
+    }
+    const std::optional<maskswitch::MaskGroup> group = maskGroup(line);
+    return group ? maskswitch::isOn(*switches, *group) : switches->outline;
+}
+
 Axis axisOf(MenuLine line)
 {
     switch (line) {
@@ -33,6 +43,7 @@ const char* label(MenuLine line)
     case MenuLine::CabinMask: return "Cabin mask";
     case MenuLine::WheelMask: return "Wheel mask";
     case MenuLine::ButtonBoxMask: return "Button box mask";
+    case MenuLine::Outlines: return "Show outlines";
     case MenuLine::Recenter: return "Recenter";
     case MenuLine::MaskToMove: return "Mask to move";
     case MenuLine::PositionX: return "Left / right";
@@ -48,7 +59,8 @@ LineKind kind(MenuLine line)
     switch (line) {
     case MenuLine::CabinMask:
     case MenuLine::WheelMask:
-    case MenuLine::ButtonBoxMask: return LineKind::Switch;
+    case MenuLine::ButtonBoxMask:
+    case MenuLine::Outlines: return LineKind::Switch;
     case MenuLine::PositionX:
     case MenuLine::PositionY:
     case MenuLine::PositionZ: return LineKind::Step;
@@ -99,16 +111,16 @@ MenuAction MenuModel::press(MenuKey key, const KnownSwitches& switches)
 MenuAction MenuModel::change(MenuKey key, const KnownSwitches& switches) const
 {
     const MenuLine line = selected();
-    if (const std::optional<maskswitch::MaskGroup> group = maskGroup(line)) {
-        if (!switches) {
+    if (kind(line) == LineKind::Switch) {
+        const std::optional<bool> on = stateOf(line, switches);
+        const bool wanted = key == MenuKey::Enter ? !on.value_or(false) : key == MenuKey::Right;
+        if (!on || wanted == *on) {
             return NoAction{};
         }
-        const bool isOn = maskswitch::isOn(*switches, *group);
-        const bool wanted = key == MenuKey::Enter ? !isOn : key == MenuKey::Right;
-        if (wanted == isOn) {
-            return NoAction{};
+        if (const std::optional<maskswitch::MaskGroup> group = maskGroup(line)) {
+            return SetMask{*group, wanted};
         }
-        return SetMask{*group, wanted};
+        return SetOutlines{wanted};
     }
     if (line == MenuLine::MaskToMove) {
         return ChooseMask{key == MenuKey::Left ? -1 : 1};
@@ -134,10 +146,7 @@ std::array<MenuRow, kMenuLines.size()> MenuModel::rows(const KnownSwitches& swit
     for (std::size_t i = 0; i < kMenuLines.size(); ++i) {
         rows[i].line = kMenuLines[i];
         rows[i].selected = i == selected_;
-        const std::optional<maskswitch::MaskGroup> group = maskGroup(kMenuLines[i]);
-        if (group && switches) {
-            rows[i].on = maskswitch::isOn(*switches, *group);
-        }
+        rows[i].on = stateOf(kMenuLines[i], switches);
     }
     return rows;
 }

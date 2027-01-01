@@ -37,6 +37,7 @@ The file also says whether this game can show the menu: `"menu": "off"`, with a 
 | Line | Does |
 | --- | --- |
 | Cabin, Wheel, Button box mask | Sets that switch in `mask-switches.cfg`, as the launcher's hotkeys do. Nothing is written when it is already so |
+| Show outlines | Sets `outline` there: a coloured line around each mask, to check that it fits |
 | Recenter | The same request as the recenter hotkey |
 | Mask to move | Chooses what the next three lines move: one of the masks fitted now (the rig's own, then the wheel's, then the button box's), or All masks, the last choice |
 | Left / right (X), Down / up (Y), Forward / back (Z) | Moves the chosen mask in `rig.json`, and no other |
