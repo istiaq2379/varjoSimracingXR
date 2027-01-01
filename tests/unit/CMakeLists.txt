@@ -26,6 +26,8 @@ FetchContent_MakeAvailable(googletest)
 
 enable_testing()
 include(GoogleTest)
+# Every gtest_discover_tests has DISCOVERY_TIMEOUT 60. With CMake's 5 seconds, one program that is
+# slow to start on a busy CI machine stops ctest before it runs all the tests.
 
 # Warnings on for every test target. Not fatal: a warning in production code is reported, not hidden.
 function(srxr_unit_test_warnings target)

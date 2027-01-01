@@ -38,7 +38,7 @@ add_executable(ut_varjo_framehook
 target_link_libraries(ut_varjo_framehook PRIVATE srxr_framehook GTest::gtest_main)
 srxr_unit_test_warnings(ut_varjo_framehook)
 
-gtest_discover_tests(ut_varjo_framehook DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_varjo_framehook DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
 
 # UT-14: the D3D11 MaskRenderer on a WARP software device (no GPU, no headset). Windows
 # only. The renderer itself imports nothing from d3d11.dll (it uses the game's device);
@@ -48,7 +48,7 @@ if(WIN32)
         "${CMAKE_CURRENT_LIST_DIR}/MaskRendererWarpTest.cpp")
     target_link_libraries(ut_varjo_maskrenderer_warp PRIVATE srxr_framehook d3d11 GTest::gtest_main)
     srxr_unit_test_warnings(ut_varjo_maskrenderer_warp)
-    gtest_discover_tests(ut_varjo_maskrenderer_warp DISCOVERY_MODE PRE_TEST)
+    gtest_discover_tests(ut_varjo_maskrenderer_warp DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
     # UT-14 and UT-38 in a D3D12 game (M14), on a WARP D3D12 device.
     add_executable(ut_varjo_d3d12_warp
         "${CMAKE_CURRENT_LIST_DIR}/D3D12WarpTest.cpp")

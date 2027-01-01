@@ -17,7 +17,7 @@ add_executable(ut_diagnostics
 target_link_libraries(ut_diagnostics PRIVATE srxr_diagnostics GTest::gtest_main)
 srxr_unit_test_warnings(ut_diagnostics)
 
-gtest_discover_tests(ut_diagnostics DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_diagnostics DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
 
 # UT-33: CrashReporter (M19, SR-16). The Windows part makes real faults, with /EHa as the layer.
 if(NOT TARGET srxr_crash)
@@ -27,7 +27,7 @@ add_executable(ut_diagnostics_crash
     "${CMAKE_CURRENT_LIST_DIR}/CrashReporterTest.cpp")
 target_link_libraries(ut_diagnostics_crash PRIVATE srxr_crash GTest::gtest_main)
 srxr_unit_test_warnings(ut_diagnostics_crash)
-gtest_discover_tests(ut_diagnostics_crash DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_diagnostics_crash DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
 if(WIN32)
     add_executable(ut_diagnostics_crash_win
         "${CMAKE_CURRENT_LIST_DIR}/CrashReporterWinTest.cpp")

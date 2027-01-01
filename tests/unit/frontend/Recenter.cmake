@@ -22,4 +22,4 @@ target_link_libraries(ut_frontend_recenter PRIVATE srxr_recenter_logic srxr_cras
 target_compile_definitions(ut_frontend_recenter PRIVATE SRXR_UT36_REPO_ROOT="${SRXR_REPO_ROOT}")
 srxr_unit_test_warnings(ut_frontend_recenter)
 
-gtest_discover_tests(ut_frontend_recenter DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_frontend_recenter DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)

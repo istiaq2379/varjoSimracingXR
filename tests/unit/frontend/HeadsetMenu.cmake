@@ -30,4 +30,4 @@ target_link_libraries(ut_frontend_headsetmenu PRIVATE srxr_menu_logic srxr_test_
 target_compile_definitions(ut_frontend_headsetmenu PRIVATE SRXR_UT39_REPO_ROOT="${SRXR_REPO_ROOT}")
 srxr_unit_test_warnings(ut_frontend_headsetmenu)
 
-gtest_discover_tests(ut_frontend_headsetmenu DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_frontend_headsetmenu DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)

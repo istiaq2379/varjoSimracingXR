@@ -12,4 +12,4 @@ add_executable(ut_openxr_layerregistration
 target_link_libraries(ut_openxr_layerregistration PRIVATE srxr_openxr GTest::gtest_main)
 srxr_unit_test_warnings(ut_openxr_layerregistration)
 
-gtest_discover_tests(ut_openxr_layerregistration DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(ut_openxr_layerregistration DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60)
