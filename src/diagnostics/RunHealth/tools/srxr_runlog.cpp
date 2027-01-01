@@ -33,12 +33,14 @@ constexpr int kExitBadInput = 2;
 const char* const kUsage =
     "usage: srxr_runlog [--layer-log <path>] [--console <path>] --out <path>\n"
     "                   [--commit <sha>] [--branch <name>] [--target <name>] [--varjo-base <version>]\n"
-    "                   [--warmup-s <seconds>] [--baseline-missed <frames>] [--hook-budget-ms <ms>]\n"
+    "                   [--warmup-s <seconds>] [--baseline-log <path>] [--baseline-missed <frames>] [--hook-budget-ms <ms>]\n"
     "  --layer-log        the layer log; default %LOCALAPPDATA%\\SimRacingXR\\logs\\SimRacingXR_Layer.log\n"
     "  --console          the bench's console output, saved to a file\n"
     "  --out              the run log to write, e.g. tests/results/runs/<branch with / as ->.log\n"
     "  --varjo-base       default: read from the Varjo Base install on Windows, else n/a\n"
     "  --warmup-s         summary windows earlier than this are skipped (default 5)\n"
+    "  --baseline-log     the layer log of the same run with the mode passthrough; gives the missed frames and the\n"
+    "                     memory to compare with\n"
     "  --baseline-missed  missed frames of the same run with the layer off; without it missed_frames is n/a\n"
     "  --hook-budget-ms   default 0.30 (plan, SR-07)\n"
     "exit: 0 PASS, 1 FAIL, 2 bad input\n";
@@ -54,6 +56,7 @@ struct Options {
     double warmupS = dg::RunHealthInput{}.warmupS;
     double hookBudgetMs = dg::RunHealthInput{}.hookBudgetMs;
     std::optional<uint64_t> baselineMissed;
+    std::string baselineLog;
 };
 
 template <typename T>
@@ -99,6 +102,8 @@ bool parseArgs(const std::vector<std::string>& args, Options& o, std::string& er
             o.target = value;
         } else if (arg == "--varjo-base") {
             o.varjoBase = value;
+        } else if (arg == "--baseline-log") {
+            o.baselineLog = value;
         } else if (arg == "--warmup-s") {
             if (!parseValue(value, o.warmupS) || o.warmupS < 0.0) {
                 error = "--warmup-s needs a number >= 0";
@@ -217,6 +222,18 @@ int run(const std::vector<std::string>& args)
     input.warmupS = o.warmupS;
     input.hookBudgetMs = o.hookBudgetMs;
     input.baselineMissedFrames = o.baselineMissed;
+    if (!o.baselineLog.empty()) {
+        const dg::LayerLogReport baseline = dg::parseLayerLogFile(std::filesystem::u8path(o.baselineLog));
+        if (baseline.lastSession() == nullptr) {
+            std::cerr << "srxr_runlog: no layer session in the baseline log " << o.baselineLog << "\n";
+            return kExitBadInput;
+        }
+        const dg::RunTotals totals = dg::runTotals(*baseline.lastSession(), input.warmupS);
+        if (!input.baselineMissedFrames) {
+            input.baselineMissedFrames = totals.missedFrames;
+        }
+        input.baselineMemory = dg::memoryBaseline(totals);
+    }
     const dg::RunHealth health = dg::evaluateRunHealth(session ? *session : none, input);
 
     std::vector<std::string> header = {

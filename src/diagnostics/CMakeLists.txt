@@ -5,7 +5,7 @@
 #
 # Builds on its own (cmake -S src/diagnostics -B build/diagnostics) or through
 # add_subdirectory from another project such as tests/unit.
-# src/diagnostics/memory/ belongs to memory-management-dev and is not built here yet.
+# src/diagnostics/memory/ belongs to memory-management-dev and is built into srxr_recorder.
 cmake_minimum_required(VERSION 3.20)
 project(SimRacingXRDiagnostics VERSION 0.1.0 LANGUAGES CXX)
 
@@ -26,13 +26,16 @@ function(srxr_diagnostics_warnings target)
 endfunction()
 
 # Portable: no platform headers, unit-tested anywhere (UT-16).
+if(NOT TARGET srxr_recorder)
+    add_subdirectory(Recorder)  # with RunHealth.cpp, which the layer links too
+endif()
 add_library(srxr_diagnostics STATIC
     RunHealth/LayerLogParser.cpp
-    RunHealth/RunHealth.cpp
     SystemStatus/SystemStatus.cpp)
 target_include_directories(srxr_diagnostics PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/RunHealth"
     "${CMAKE_CURRENT_SOURCE_DIR}/SystemStatus")
+target_link_libraries(srxr_diagnostics PUBLIC srxr_recorder)
 srxr_diagnostics_warnings(srxr_diagnostics)
 
 # Windows only: the real SystemProbe (processes, registry, file versions, VarjoLib).

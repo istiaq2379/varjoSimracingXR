@@ -3,9 +3,8 @@
 // RunHealth: reads the layer's text log and writes the run log that a pull request
 // carries as its proof (plan: "Proof of a working change", IF-09, SR-07).
 //
-// Until the Logger exists (build step 9), the layer's own log
-// (src/varjo/FrameHook/LayerLog, one summary line a second) is the only record of a
-// run. This library parses that log, judges the run against the plan's budgets and
+// srxr_runlog parses the layer's own log (src/varjo/FrameHook/LayerLog); since M11 the
+// layer's Recorder makes the same summary in the game. This library parses the log, judges the run against the plan's budgets and
 // formats the run health summary block. Portable C++17, no platform headers, so it
 // is unit-tested anywhere (UT-16).
 //
@@ -42,6 +41,15 @@ struct LayerWindow {
     uint64_t lockMissesTotal = 0;
     uint64_t logLinesDroppedTotal = 0;
     uint64_t exceptionsTotal = 0;
+    uint32_t maskedFrames = 0;           // from the "mask ..." line after it
+    std::optional<double> maskGpuP99Ms;  // from the "mask ..." line after it; empty: none measured
+};
+
+// A "memory ..." line, one a second since M11; empty where the layer wrote "-".
+struct LayerMemory {
+    double timeS = 0.0;
+    std::optional<double> cpuPrivateMb;
+    std::optional<double> gpuDedicatedMb;
 };
 
 // A "Caught an exception in <entry point>; ..." line. The layer writes one per entry
@@ -68,6 +76,7 @@ struct LayerSession {
     bool destroyInstanceHooked = false;
 
     std::vector<LayerWindow> windows;
+    std::vector<LayerMemory> memory;
     std::vector<LayerExceptionLine> exceptionLines;
     uint32_t otherInstances = 0;  // "Another OpenXR instance was created; ..." lines
 
@@ -112,8 +121,43 @@ struct RunHealthInput {
     double maskGpuBudgetMs = 0.50;
     double cpuPrivateGrowthBudgetMbPerH = 2.0;
     double gpuDedicatedGrowthBudgetMb = 0.0;
+    double cpuPrivateAddedBudgetMb = 100.0;
+    double gpuDedicatedAddedBudgetMb = 256.0;
     // Missed frames of the same run with the layer off. Without it the verdict is n/a.
     std::optional<uint64_t> baselineMissedFrames;
+    // The memory of that run. The game's own memory moves too, so without it there is no verdict.
+    struct MemoryBaseline {
+        double cpuPrivateMb = 0.0;  // means after the warm-up
+        double gpuDedicatedMb = 0.0;
+        double cpuPrivateGrowthMbPerH = 0.0;
+        double gpuDedicatedGrowthMb = 0.0;
+    };
+    std::optional<MemoryBaseline> baselineMemory;
+};
+
+// A straight line through (time, value), in fixed memory.
+struct Trend {
+    uint64_t count = 0;
+    double firstS = 0.0, lastS = 0.0, sumS = 0.0, sumSs = 0.0, sum = 0.0, sumProduct = 0.0;
+    void add(double timeS, double value);
+    std::optional<double> mean() const;
+    std::optional<double> perHour() const;  // needs a minute of samples
+    std::optional<double> growth() const;   // over the samples' own time
+};
+
+// What a run adds up to after the warm-up, in fixed memory: the layer keeps it while the
+// game runs, and evaluateRunHealth fills it from a log.
+struct RunTotals {
+    uint32_t windows = 0;
+    double worstHookMs = 0.0;  // the highest window p99
+    std::optional<double> worstMaskGpuMs;
+    uint64_t missedFrames = 0;
+    Trend cpuPrivateMb;
+    Trend gpuDedicatedMb;
+    uint64_t csvRows = 0;  // 0: no CSV
+    uint64_t csvGaps = 0;  // rows that are missing
+    void addWindow(double hookP99Ms, const std::optional<double>& maskGpuP99Ms, uint32_t missed);
+    void addMemory(double timeS, const std::optional<double>& cpuPrivate, const std::optional<double>& gpuDedicated);
 };
 
 struct RunHealth {
@@ -132,20 +176,35 @@ struct RunHealth {
 
     std::optional<double> hookCpuMsP99;
     Verdict hookCpuVerdict = Verdict::NotApplicable;
-    std::optional<double> maskGpuMsP99;  // n/a until the mask is drawn
+    std::optional<double> maskGpuMsP99;  // n/a when no mask was drawn
     Verdict maskGpuVerdict = Verdict::NotApplicable;
     std::optional<uint64_t> missedFrames;
     Verdict missedFramesVerdict = Verdict::NotApplicable;
 
-    // Memory and CSV come with the MemorySampler and CsvWriter; n/a until then.
-    std::optional<double> cpuPrivateGrowthMbPerH;
+    std::optional<double> cpuPrivateGrowthMbPerH;  // the whole game process
+    Verdict cpuPrivateGrowthVerdict = Verdict::NotApplicable;
     std::optional<double> gpuDedicatedGrowthMb;
+    Verdict gpuDedicatedGrowthVerdict = Verdict::NotApplicable;
+    std::optional<double> cpuPrivateAddedMb;  // against baselineMemory
+    Verdict cpuPrivateAddedVerdict = Verdict::NotApplicable;
+    std::optional<double> gpuDedicatedAddedMb;
+    Verdict gpuDedicatedAddedVerdict = Verdict::NotApplicable;
     std::optional<uint64_t> csvRows;
+    std::optional<uint64_t> csvGaps;
+    Verdict csvVerdict = Verdict::NotApplicable;
     std::optional<uint64_t> openxrValidationErrors;
 
     Verdict result = Verdict::Fail;      // only Pass or Fail
     std::vector<std::string> failReasons;  // empty on PASS; for the console, not the block
 };
+
+// The numbers, verdicts, result and failReasons from the totals; layerLoaded, errors, crash and
+// cleanShutdown are set before.
+void judgeRunHealth(RunHealth& health, const RunTotals& totals);
+
+// The same run's memory as a baseline for another run; nullopt without enough samples.
+std::optional<RunHealthInput::MemoryBaseline> memoryBaseline(const RunTotals& totals);
+RunTotals runTotals(const LayerSession& session, double warmupS);
 
 // Judges one session. result is PASS only when the layer loaded, at least one window
 // lies after the warm-up, and every indicator that has a value passes.

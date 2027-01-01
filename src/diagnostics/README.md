@@ -2,11 +2,13 @@
 
 Logs, timing and run evidence for SimRacingXR (IF-09). `src/diagnostics/memory/` belongs to memory-management-dev.
 
-Today this folder holds two modules. Logger, Profiler, FrameSampler, CsvWriter and CrashDump come at build step 9.
+Profiler (Tracy) and CrashReporter are not built yet.
 
 | Module | What it does | Plan IDs |
 | --- | --- | --- |
 | `RunHealth/` | Parses the layer's log, judges the run against the budgets, writes the run log with the run health summary at the end | IF-09, SR-07, "Proof of a working change" |
+| `Recorder/` | Inside the game, once a second on its own thread: memory, GPU time and missed frames to the log, and in development mode to a CSV; the run health summary in `SimRacingXR_Health.txt` | IF-09, SR-07, SR-08, SR-15, UT-16 |
+| `memory/` | `MemoryProbe`: the process's private bytes and working set, and its dedicated memory on the game's graphics card | SR-08, IF-09 |
 | `SystemStatus/` | Five status lines for the GUI: Varjo Base, OpenXR runtime, Headset, Bench app, SimRacingXR layer | IF-09 |
 
 ## Build
@@ -18,6 +20,7 @@ cmake --build build/diagnostics --config Release
 
 It also builds through `add_subdirectory(src/diagnostics)`. Targets:
 
+- `srxr_recorder`: Recorder, MemoryProbe and the summary's own part of RunHealth. The layer links it.
 - `srxr_diagnostics`: a static library in portable C++17 (RunHealth and the SystemStatus logic). It uses no platform headers, so unit tests run anywhere.
 - `srxr_diagnostics_win`: Windows only. The real `SystemProbe`: the process list, the registry, file versions and VarjoLib.
 - `srxr_runlog`: the console tool. Turn it off with `-DSRXR_DIAGNOSTICS_BUILD_TOOLS=OFF`.
@@ -41,24 +44,36 @@ srxr_runlog --console bench-console.txt ^
 | `--target` | `bench` |
 | `--varjo-base <version>` | read from the Varjo Base install on Windows (see below), else `n/a` |
 | `--warmup-s <s>` | 5: summary windows stamped earlier are skipped |
-| `--baseline-missed <n>` | none: `missed_frames` gets the verdict `n/a` |
+| `--baseline-log <path>` | none: the layer log of the same run with the mode `passthrough`, for missed frames and memory. The layer keeps the log of the run before as `SimRacingXR_Layer.previous.log` |
+| `--baseline-missed <n>` | none: without this or a baseline log, `missed_frames` gets the verdict `n/a` |
 | `--hook-budget-ms <ms>` | 0.30 (plan budget, SR-07) |
 
-The warm-up and the budgets (`warmupS`, `hookBudgetMs`, `maskGpuBudgetMs` and the memory growth budgets in `RunHealthInput`, `RunHealth.h`) are inputs, not constants. Until `diagnostics.json` exists (M4), they hold the plan's defaults, and `--warmup-s` and `--hook-budget-ms` override two of them.
+The warm-up and the budgets (`warmupS`, `hookBudgetMs`, `maskGpuBudgetMs` and the memory growth budgets in `RunHealthInput`, `RunHealth.h`) are inputs, not constants. They hold the plan's defaults; `--warmup-s` and `--hook-budget-ms` override two of them. In the layer, `diagnostics.json` gives the warm-up and the two time budgets.
 
 It prints the summary block. The exit code is 0 on `result=PASS`, 1 on `result=FAIL` (the reasons go to stderr and the run log header) and 2 on bad input. The run log holds a header, `--- Bench console ---`, `--- Layer log ---`, then the summary last, as the `proof` check expects.
 
 How each indicator is computed from the layer log:
 
-- `layer_loaded`: the layer start line was seen. `state`: `passthrough` when the xrEndFrame hook is on and timing windows were seen, `loaded` when not, `off` when the layer didn't load.
+- `layer_loaded`: the layer start line was seen. `state`: `masking` when a frame was masked, `passthrough` when the xrEndFrame hook is on and timing windows were seen, `loaded` when not, `off` when the layer didn't load.
 - `duration_s`: the last time stamp in the log, in seconds since the layer started.
 - `errors`: caught exceptions. The count is the larger of the exception lines and the summary's running total. They are not added, because the first exception at each entry point is in both.
 - `clean_shutdown`: `OpenXR instance destroyed (ok)` was seen.
 - `hook_cpu_ms_p99`: the highest per-window p99 of the layer's own time per frame after the warm-up. The log keeps only per-window statistics. The highest window p99 is never below the p99 of the whole run, so this is conservative.
-- `missed_frames`: the sum of per-window missed frames after the warm-up, compared against `--baseline-missed`.
-- These stay `n/a` until their sources exist: passthrough_fallbacks, crash, mask_gpu_ms_p99, memory, csv_rows and openxr_validation_errors.
+- `missed_frames`: the sum of per-window missed frames after the warm-up, compared against the baseline.
+- `mask_gpu_ms_p99`: the highest window p99 of the mask draw, both eyes, after the warm-up.
+- `cpu_private_growth_mb_per_h`, `gpu_dedicated_growth_mb`: the slope of a straight line through the samples after the warm-up, which needs a minute of them. The numbers are the whole game's, and a game's own memory moves, so they get a verdict only against a baseline run without masks. The same goes for `cpu_private_added_mb` and `gpu_dedicated_added_mb`. Memory is judged in whole MB.
+- `csv_rows`: only in the layer's own summary; a run log has no CSV.
+- These stay `n/a` until their sources exist: passthrough_fallbacks, crash and openxr_validation_errors.
 
 `result=PASS` needs all of these: the layer loaded, at least one window after the warm-up, and every indicator that has a value passes.
+
+## Recorder: the numbers of a run
+
+The layer makes one Recorder for the game's OpenXR instance, in the modes `passthrough` and `mask`. Once a second the frame path hands it that second's numbers (no allocation, no waiting). The Recorder's own thread takes the memory, writes a `memory ...` line to the log and, in development mode, a row to `SimRacingXR_Run_<date>-<time>.csv`. `SimRacingXR_Health.txt` is written once a minute with `clean_shutdown=no` and again when the game ends, so a game that stops without ending OpenXR leaves the last minute's. All of them are in `%LOCALAPPDATA%\SimRacingXR\logs`.
+
+`config/diagnostics.json` has the mode, the time between samples, how many CSV files to keep, the warm-up and the time budgets. Without a copy in `%LOCALAPPDATA%\SimRacingXR\config` the built-in one is used (production). A saved change takes effect at the next sample.
+
+`tools/perf/report.py` makes the performance report from the CSVs of a run with and without masks.
 
 ## SystemStatus: is the XR-4 running, is our app running
 

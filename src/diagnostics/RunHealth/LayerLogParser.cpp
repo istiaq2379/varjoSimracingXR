@@ -29,7 +29,12 @@ const std::regex kWindow("^frames " SRXR_NUM " in " SRXR_NUM " ms \\| wait ms me
                          " \\| end ms mean " SRXR_NUM " p99 " SRXR_NUM " max " SRXR_NUM " \\| layer ms per frame mean " SRXR_NUM " p99 " SRXR_NUM
                          " max " SRXR_NUM " \\| missed " SRXR_NUM " \\| dropped " SRXR_NUM ", lock misses " SRXR_NUM ", log lines " SRXR_NUM
                          ", exceptions " SRXR_NUM "$");
+// writeMaskSummary(), after the window's line: only the masked frames and the GPU time are read.
+const std::regex kMask("^mask .* \\| masked " SRXR_NUM " of .* \\| gpu ms mean " SRXR_NUM " p99 " SRXR_NUM " max " SRXR_NUM " \\(" SRXR_NUM "\\).*$");
 #undef SRXR_NUM
+
+// Recorder::sample(), once a second; "-" for what the system didn't say.
+const std::regex kMemory(R"re(^memory cpu private (\S+) MB, working set \S+ MB \| gpu dedicated (\S+) MB, layer \S+ MB$)re");
 
 // noteCaughtException(): "Caught an exception in %s; the downstream result stands, ..."
 const std::regex kException(R"re(^Caught an exception in (\S+); .*$)re");
@@ -157,6 +162,26 @@ void parseLine(std::string line, LayerLogReport& report)
             session.windows.push_back(window);
         } else {
             countUnparsed(report);
+        }
+    } else if (std::regex_match(text, m, kMemory)) {
+        LayerMemory memory;
+        memory.timeS = timeS;
+        double value = 0.0;
+        if (parseNumber(m[1].str(), value)) {
+            memory.cpuPrivateMb = value;
+        }
+        if (parseNumber(m[2].str(), value)) {
+            memory.gpuDedicatedMb = value;
+        }
+        session.memory.push_back(memory);
+    } else if (text.compare(0, 5, "mask ") == 0 && std::regex_match(text, m, kMask)) {
+        double p99 = 0.0;
+        uint32_t masked = 0, samples = 0;
+        if (!session.windows.empty() && parseUnsigned32(m[1].str(), masked) && parseNumber(m[3].str(), p99) && parseUnsigned32(m[5].str(), samples)) {
+            session.windows.back().maskedFrames = masked;
+            if (samples > 0) {
+                session.windows.back().maskGpuP99Ms = p99;
+            }
         }
     } else if (std::regex_match(text, m, kHooks)) {
         session.hooksLineSeen = true;
