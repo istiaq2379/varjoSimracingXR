@@ -242,6 +242,15 @@ public:
         processId = 4242;
         return true;
     }
+    bool replaceText(const fs::path& file, const std::string& text, std::string& error) override
+    {
+        if (!writeOk) {
+            error = "disk full";
+            return false;
+        }
+        files[norm(file)] = text;
+        return true;
+    }
     bool writeLines(const fs::path& file, const std::vector<std::string>& lines, std::string& error) override
     {
         if (!writeOk) {

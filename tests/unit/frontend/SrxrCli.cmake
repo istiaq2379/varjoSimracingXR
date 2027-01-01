@@ -9,7 +9,8 @@ if(NOT TARGET srxr_cli_logic)
 endif()
 
 add_executable(ut_frontend_srxrcli
-    "${CMAKE_CURRENT_LIST_DIR}/SrxrCliTest.cpp")
+    "${CMAKE_CURRENT_LIST_DIR}/SrxrCliTest.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/LaunchProfileTest.cpp")  # UT-44 (M8d)
 target_link_libraries(ut_frontend_srxrcli PRIVATE srxr_cli_logic GTest::gtest_main)
 target_compile_definitions(ut_frontend_srxrcli PRIVATE SRXR_UT34_REPO_ROOT="${SRXR_REPO_ROOT}")
 srxr_unit_test_warnings(ut_frontend_srxrcli)
