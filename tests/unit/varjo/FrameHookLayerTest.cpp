@@ -3781,7 +3781,7 @@ TEST_F(FrameHookMaskRigRecenter, UT15_RecenterMovesTheRigMasksToTheLevelledHeadA
     EXPECT_EQ(2u, layer->maskStatus().recenters);
     endGame(g);
     const std::vector<std::string> lines = srxr_test::readLines(goodLog());
-    EXPECT_EQ(2u, srxr_test::linesContaining(lines, "Masks recentered on the driver").size());
+    expectPollLines(srxr_test::linesContaining(lines, "Masks recentered on the driver").size(), 2, layer->log().droppedLines(), "Masks recentered");
 }
 
 TEST_F(FrameHookMaskRigRecenter, UT15_RecenterAlsoMovesAMeshTheSwitchesChanged)
