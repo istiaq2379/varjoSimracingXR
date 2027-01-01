@@ -17,6 +17,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 namespace srxr
@@ -126,7 +128,7 @@ uint32_t thisProcessId()
 #if defined(_WIN32)
     return GetCurrentProcessId();
 #else
-    return 0;
+    return static_cast<uint32_t>(getpid());
 #endif
 }
 }  // namespace
