@@ -15,7 +15,7 @@
 namespace srxr::frontend::cli {
 
 struct MaskChoice {
-    std::string mask;  // cabin, wheel, button_box, or a mask's id or name
+    std::string mask;  // cabin, wheel, button_box, hands, or a mask's id or name
     bool on = false;
 };
 
@@ -37,7 +37,7 @@ struct ProfileChange {
 };
 
 // Each text is an id, a name, or the last word of a name ("A" for Rig A, "1" for Wheel 1),
-// capitals or not. More than one match is an error. cabin, wheel and button_box are the
+// capitals or not. More than one match is an error. cabin, wheel, button_box and hands are the
 // switches of Masks in games, before a mask of that name. On an error both are as they were.
 ProfileChange applyProfile(const ProfileChoice& choice, config::RigConfig& rig, maskswitch::MaskSwitches& switches);
 

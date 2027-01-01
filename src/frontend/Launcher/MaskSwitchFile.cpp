@@ -33,6 +33,7 @@ auto& member(Switches& switches, MaskGroup group)
 }
 
 constexpr std::string_view kOutlineKey = "outline";
+constexpr std::string_view kHandsKey = "hands";
 
 // The member a key of the file sets; nullptr: no such key.
 bool* memberOf(MaskSwitches& switches, std::string_view key)
@@ -42,7 +43,7 @@ bool* memberOf(MaskSwitches& switches, std::string_view key)
             return &member(switches, group);
         }
     }
-    return key == kOutlineKey ? &switches.outline : nullptr;
+    return key == kOutlineKey ? &switches.outline : key == kHandsKey ? &switches.hands : nullptr;
 }
 
 // Applies one line without its comment; returns what is wrong with it, or "". seen has
@@ -101,7 +102,7 @@ const char* displayName(MaskGroup group)
 
 bool operator==(const MaskSwitches& a, const MaskSwitches& b)
 {
-    return a.cabin == b.cabin && a.wheel == b.wheel && a.buttonBox == b.buttonBox && a.outline == b.outline;
+    return a.cabin == b.cabin && a.wheel == b.wheel && a.buttonBox == b.buttonBox && a.outline == b.outline && a.hands == b.hands;
 }
 
 bool operator!=(const MaskSwitches& a, const MaskSwitches& b)
@@ -147,7 +148,7 @@ ParseResult parseSwitches(std::string_view text)
     }
 
     MaskSwitches switches;
-    MaskSwitches seen{false, false, false};
+    MaskSwitches seen{false, false, false, false, false};
     for (std::size_t number = 1; !text.empty(); ++number) {
         const std::size_t end = text.find('\n');
         std::string_view line = text.substr(0, end);
@@ -177,6 +178,8 @@ std::string switchesText(const MaskSwitches& switches)
     }
     text += kOutlineKey;
     text += switches.outline ? " = on\n" : " = off\n";
+    text += kHandsKey;
+    text += switches.hands ? " = on\n" : " = off\n";
     return text;
 }
 

@@ -10,6 +10,7 @@
 //   wheel = off
 //   button_box = on
 //   outline = off
+//   hands = on
 //
 // A missing file or key means on, for outline off. Here is what an action does (toggle one group); the
 // key or button that triggers it is bound elsewhere.
@@ -39,6 +40,7 @@ struct MaskSwitches {
     bool wheel = true;
     bool buttonBox = true;
     bool outline = false;  // a coloured line around every mask drawn, to check its fit; not a group
+    bool hands = true;     // the person's own hands (M9); not a group either
 };
 bool operator==(const MaskSwitches& a, const MaskSwitches& b);
 bool operator!=(const MaskSwitches& a, const MaskSwitches& b);

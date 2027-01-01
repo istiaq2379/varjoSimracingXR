@@ -242,6 +242,22 @@
             }
           }
         },
+        "hands": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["margin_m", "soft_m", "steps", "hold_s", "wheel_grow_m", "min_cutoff_hz", "speed_gain", "speed_cutoff_hz"],
+          "description": "The masks of your own hands, from the headset's hand tracking (M9). hands in mask-switches.cfg switches them off. Optional; 0.01, 0.01, 2, 0.3, 0.06, 1.5, 30 and 5 when missing, in the order of 'required'.",
+          "properties": {
+            "margin_m": { "type": "number", "minimum": 0, "maximum": 0.1, "description": "Added around each joint's own radius, in metres." },
+            "soft_m": { "type": "number", "minimum": 0, "maximum": 0.1, "description": "Soft edge outside that, in metres. 0 is a hard edge." },
+            "steps": { "type": "integer", "minimum": 1, "maximum": 3, "description": "Rings in the soft edge. More cost more each frame, because hands move." },
+            "hold_s": { "type": "number", "minimum": 0, "maximum": 5, "description": "How long a hand that is no longer tracked keeps its last place, in seconds." },
+            "wheel_grow_m": { "type": "number", "minimum": 0, "maximum": 0.3, "description": "After that, and while a hand isn't tracked at all, the wheel's first torus mask (its rim) grows by this much, in metres, so a hand on the wheel still shows." },
+            "min_cutoff_hz": { "type": "number", "exclusiveMinimum": 0, "maximum": 60, "description": "Smoothing of a hand at rest, in Hz: lower shakes less." },
+            "speed_gain": { "type": "number", "minimum": 0, "maximum": 1000, "description": "Smoothing of a moving hand, in Hz per m/s: higher lags less." },
+            "speed_cutoff_hz": { "type": "number", "exclusiveMinimum": 0, "maximum": 60, "description": "Smoothing of the measured speed, in Hz." }
+          }
+        },
         "masks": {
           "$ref": "#/$defs/masks",
           "description": "Masks fixed to the rig, drawn whatever wheel and button box are fitted. Ids must be unique within this list."

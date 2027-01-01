@@ -39,6 +39,8 @@ public:
     bool set(MaskGroup group, bool on, bool& changed, std::string& error);
     // The same for the lines around the masks.
     bool setOutline(bool on, bool& changed, std::string& error);
+    // And for the hands.
+    bool setHands(bool on, bool& changed, std::string& error);
 
     // False until a refresh or toggle has succeeded: switches() is then only the default, and
     // the game may hold another state.

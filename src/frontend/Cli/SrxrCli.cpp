@@ -92,7 +92,7 @@ const OptionSpec kOptions[] = {
     {"--wheel", OptionId::Wheel, "<wheel>", true, "The wheel that is fitted, named the same way, or none."},
     {"--button-box", OptionId::ButtonBox, "<box>", true, "The button box that is fitted, named the same way, or none."},
     {"--mask", OptionId::Mask, "<mask>=on|off", true,
-     "Switch a mask, or cabin, wheel or button_box for all of those. Can be given more than once."},
+     "Switch a mask, or cabin, wheel, button_box or hands for all of those. Can be given more than once."},
     {"--no-layer", OptionId::NoLayer, nullptr, true,
      "Start the game without the layer (the comparison run): the enable variable removed, the disable variable set."},
     {"--loader-debug", OptionId::LoaderDebug, "<level>", true,

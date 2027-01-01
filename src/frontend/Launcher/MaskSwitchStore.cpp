@@ -96,6 +96,17 @@ bool MaskSwitchStore::setOutline(bool on, bool& changed, std::string& error)
     return writeIfChanged(next, changed, error);
 }
 
+bool MaskSwitchStore::setHands(bool on, bool& changed, std::string& error)
+{
+    changed = false;
+    if (!readForChange(error)) {
+        return false;
+    }
+    MaskSwitches next = switches_;
+    next.hands = on;
+    return writeIfChanged(next, changed, error);
+}
+
 bool MaskSwitchStore::writeIfChanged(const MaskSwitches& next, bool& changed, std::string& error)
 {
     if (next == switches_) {

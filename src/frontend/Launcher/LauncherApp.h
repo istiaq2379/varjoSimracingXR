@@ -134,6 +134,7 @@ private:
     // toggleMaskGroup, or to a given state (then the bench gets its key only when that changed the file).
     void switchMaskGroup(maskswitch::MaskGroup group, std::optional<bool> on);
     void switchOutlines(bool on);
+    void switchHands(bool on);
 
     // MenuActions: the headset menu.
     menu::KnownSwitches switches() const override;

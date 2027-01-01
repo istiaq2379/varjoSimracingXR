@@ -729,6 +729,21 @@ void LauncherApp::switchMaskGroup(maskswitch::MaskGroup group, std::optional<boo
     }
 }
 
+void LauncherApp::switchHands(bool on)
+{
+    const std::string at = localTimeText(std::time(nullptr));
+    maskInfo_.clear();
+    maskWriteError_.clear();
+    maskBenchError_.clear();
+    std::string error;
+    bool changed = false;
+    if (maskStore_.setHands(on, changed, error)) {
+        maskInfo_ = std::string("Hands switched ") + (on ? "on" : "off") + " for games at " + at + ".";
+    } else {
+        maskWriteError_ = "Hands not switched for games at " + at + ". " + pathToUtf8(maskStore_.file()) + ": " + error + ".";
+    }
+}
+
 void LauncherApp::switchOutlines(bool on)
 {
     const std::string at = localTimeText(std::time(nullptr));
@@ -778,6 +793,15 @@ void LauncherApp::drawMasks()
             wrappedColored(kRed, "No hotkey" + (key.error.empty() ? std::string() : ": " + key.error));
         }
     }
+    bool hands = known && maskStore_.switches().hands;
+    ImGui::BeginDisabled(!known);
+    const bool handsClicked = ImGui::Checkbox(known ? "Show my hands" : "Show my hands (unknown)", &hands);
+    ImGui::EndDisabled();
+    if (handsClicked) {
+        switchHands(hands);
+    }
+    ImGui::SameLine();
+    wrappedColored(kGrey, "Your hands show wherever they are. While the headset doesn't see one, a wider ring shows around the wheel.");
     bool outlines = known && maskStore_.switches().outline;
     ImGui::BeginDisabled(!known);
     const bool outlinesClicked = ImGui::Checkbox(known ? "Show outlines" : "Show outlines (unknown)", &outlines);
@@ -1793,7 +1817,9 @@ void LauncherApp::runAction(const config::Binding& binding)
         for (const maskswitch::MaskGroup group : maskswitch::kMaskGroups) {
             anyOn |= maskStore_.known() && maskswitch::isOn(maskStore_.switches(), group);
         }
-        std::string error;
+        anyOn |= maskStore_.known() && maskStore_.switches().hands;
+        switchHands(!anyOn);
+        std::string error = maskWriteError_;
         for (const maskswitch::MaskGroup group : maskswitch::kMaskGroups) {
             switchMaskGroup(group, !anyOn);
             error = error.empty() ? maskWriteError_ : error;  // the next one clears it

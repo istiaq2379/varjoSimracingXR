@@ -127,6 +127,11 @@ bool apply(const ProfileChoice& choice, cfg::RigConfig& config, maskswitch::Mask
     for (const MaskChoice& mask : choice.masks) {
         const std::string name = lowered(mask.mask);
         const std::string state = mask.on ? " on" : " off";
+        if (name == "hands") {
+            switches.hands = mask.on;
+            change.lines.push_back("hands:" + state);
+            continue;
+        }
         std::optional<maskswitch::MaskGroup> group;
         if (name == "cabin") {
             group = maskswitch::MaskGroup::Cabin;

@@ -68,6 +68,12 @@ bool operator==(const EdgeConfig& a, const EdgeConfig& b) { return a.softM == b.
 
 bool operator==(const OutlineConfig& a, const OutlineConfig& b) { return a.widthM == b.widthM && a.color == b.color; }
 
+bool operator==(const HandsConfig& a, const HandsConfig& b)
+{
+    return a.marginM == b.marginM && a.softM == b.softM && a.steps == b.steps && a.holdS == b.holdS && a.wheelGrowM == b.wheelGrowM &&
+           a.minCutoffHz == b.minCutoffHz && a.speedGain == b.speedGain && a.speedCutoffHz == b.speedCutoffHz;
+}
+
 bool operator==(const DeviceConfig& a, const DeviceConfig& b)
 {
     return a.id == b.id && a.name == b.name && a.masks == b.masks;
@@ -77,7 +83,7 @@ bool operator==(const RigProfile& a, const RigProfile& b)
 {
     return a.id == b.id && a.name == b.name && a.activeWheel == b.activeWheel &&
            a.activeButtonBox == b.activeButtonBox && a.edges == b.edges && a.realWorld == b.realWorld &&
-           a.outline == b.outline && a.masks == b.masks && a.wheels == b.wheels && a.buttonBoxes == b.buttonBoxes;
+           a.outline == b.outline && a.hands == b.hands && a.masks == b.masks && a.wheels == b.wheels && a.buttonBoxes == b.buttonBoxes;
 }
 
 bool operator==(const RigConfig& a, const RigConfig& b)
@@ -564,6 +570,25 @@ public:
         return true;
     }
 
+    bool hands(const json::Value& rig, const std::string& rigPtr, std::optional<HandsConfig>& out)
+    {
+        out.reset();
+        const json::Value* v = field(rig, rigPtr, "hands", json::Type::Object, false);
+        if (v == nullptr) {
+            return member(rig, "hands") == nullptr;  // optional
+        }
+        const std::string ptr = json::appendPointer(rigPtr, "hands");
+        HandsConfig c;
+        if (!number(*v, ptr, "margin_m", c.marginM) || !number(*v, ptr, "soft_m", c.softM) || !smallInteger(*v, ptr, "steps", c.steps) ||
+            !number(*v, ptr, "hold_s", c.holdS) || !number(*v, ptr, "wheel_grow_m", c.wheelGrowM) ||
+            !number(*v, ptr, "min_cutoff_hz", c.minCutoffHz) || !number(*v, ptr, "speed_gain", c.speedGain) ||
+            !number(*v, ptr, "speed_cutoff_hz", c.speedCutoffHz)) {
+            return false;
+        }
+        out = c;
+        return true;
+    }
+
     bool rig(const json::Value& v, const std::string& ptr, RigProfile& out)
     {
         if (v.type != json::Type::Object) {
@@ -578,7 +603,7 @@ public:
         const std::string edgesPtr = json::appendPointer(ptr, "edges");
         return number(*edges, edgesPtr, "soft_m", out.edges.softM) &&
                smallInteger(*edges, edgesPtr, "steps", out.edges.steps) &&
-               number(v, ptr, "real_world", out.realWorld) && outline(v, ptr, out.outline) && masks(v, ptr, true, out.masks) &&
+               number(v, ptr, "real_world", out.realWorld) && outline(v, ptr, out.outline) && hands(v, ptr, out.hands) && masks(v, ptr, true, out.masks) &&
                devices(v, ptr, "wheels", out.wheels) && devices(v, ptr, "button_boxes", out.buttonBoxes);
     }
 
@@ -727,6 +752,17 @@ json::Value rigToJsonValue(const RigConfig& config)
             json::Value& outline = o.add("outline", json::Value::makeObject());
             outline.add("width_m", json::Value::makeNumber(rig.outline->widthM));
             outline.add("color", triple(rig.outline->color));
+        }
+        if (rig.hands) {
+            json::Value& hands = o.add("hands", json::Value::makeObject());
+            hands.add("margin_m", json::Value::makeNumber(rig.hands->marginM));
+            hands.add("soft_m", json::Value::makeNumber(rig.hands->softM));
+            hands.add("steps", json::Value::makeInteger(rig.hands->steps));
+            hands.add("hold_s", json::Value::makeNumber(rig.hands->holdS));
+            hands.add("wheel_grow_m", json::Value::makeNumber(rig.hands->wheelGrowM));
+            hands.add("min_cutoff_hz", json::Value::makeNumber(rig.hands->minCutoffHz));
+            hands.add("speed_gain", json::Value::makeNumber(rig.hands->speedGain));
+            hands.add("speed_cutoff_hz", json::Value::makeNumber(rig.hands->speedCutoffHz));
         }
         o.add("masks", masksValue(rig.masks));
         o.add("wheels", devicesValue(rig.wheels));
@@ -953,13 +989,18 @@ ActiveMasks activeMasks(const RigConfig& config)
     out.ok = true;
     out.rigId = rig->id;
     out.outline = rig->outline.value_or(OutlineConfig{});
+    out.hands = rig->hands.value_or(HandsConfig{});
+    out.handsRealWorld = static_cast<float>(rig->realWorld);
     addMasks(rig->masks, MaskOwner::Rig, rig->id, *rig, out);
     if (const DeviceConfig* wheel = findDevice(rig->wheels, rig->activeWheel)) {
         for (const MaskConfig& m : wheel->masks) {
             if (m.shape == MaskShape::Torus) {
                 det::Torus rim;
                 rim.pose = poseOf(m);
+                rim.majorRadius = static_cast<float>(m.majorRadiusM);
+                rim.minorRadius = static_cast<float>(m.minorRadiusM + m.marginM);
                 out.hub = det::hubFromRim(rim);
+                out.rim = rim;
                 break;
             }
         }

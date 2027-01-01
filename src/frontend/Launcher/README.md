@@ -120,6 +120,7 @@ cabin = on
 wheel = off
 button_box = on
 outline = off
+hands = on
 ```
 
 - A missing file or key means on, for `outline` off. The launcher doesn't create the file before the first switch.
