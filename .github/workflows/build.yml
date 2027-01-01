@@ -141,6 +141,7 @@ jobs:
           Copy-Item -ErrorAction Stop build/frontend/Release/SimRacingXR_Launcher.exe, build/frontend/Release/srxr.exe, build/frontend/diagnostics/Release/srxr_runlog.exe launcher-out/
           Copy-Item -ErrorAction Stop build/frontend/Release/config/launcher.json, build/frontend/Release/config/rig.json, build/frontend/Release/config/calibration.json, build/frontend/Release/config/input.json, build/frontend/Release/config/pipeline.json launcher-out/config/
           Copy-Item -ErrorAction Stop build/frontend/Release/schemas/launcher.schema.json, build/frontend/Release/schemas/rig.schema.json, build/frontend/Release/schemas/calibration.schema.json, build/frontend/Release/schemas/input.schema.json, build/frontend/Release/schemas/pipeline.schema.json launcher-out/schemas/
+          Copy-Item -ErrorAction Stop build/frontend/Release/onnxruntime.dll, build/frontend/Release/onnxruntime-LICENSE.txt, build/frontend/Release/onnxruntime-ThirdPartyNotices.txt launcher-out/
 
       - name: Upload the Release launcher
         uses: actions/upload-artifact@v7
@@ -159,6 +160,9 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v7
+
+      - name: Test the detector's training tools
+        run: python -m unittest discover -s tools/part-detector -p "test_*.py"
 
       - name: Configure (fetches GoogleTest)
         run: cmake -S tests/unit -B build/unit -A x64
@@ -251,6 +255,7 @@ jobs:
           cp in/launcher/SimRacingXR_Launcher.exe in/launcher/srxr.exe in/launcher/srxr_runlog.exe rig/
           cp in/launcher/config/launcher.json in/launcher/config/rig.json in/launcher/config/calibration.json in/launcher/config/input.json in/launcher/config/pipeline.json rig/config/
           cp in/launcher/schemas/launcher.schema.json in/launcher/schemas/rig.schema.json in/launcher/schemas/calibration.schema.json in/launcher/schemas/input.schema.json in/launcher/schemas/pipeline.schema.json rig/schemas/
+          cp in/launcher/onnxruntime.dll in/launcher/onnxruntime-LICENSE.txt in/launcher/onnxruntime-ThirdPartyNotices.txt rig/
           cp in/bench/SimRacingXR.exe rig/bench/
           cp in/layer/SimRacingXR_Layer.dll in/layer/SimRacingXR_Layer.json rig/layer/
           # A Release build writes no .pdb unless the layer is built with debug info; ship it when there is one.
