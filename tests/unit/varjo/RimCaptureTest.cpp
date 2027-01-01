@@ -14,6 +14,7 @@
 
 #include "JsonValue.h"
 #include "RigAnchor.h"
+#include "DeviceFile.h"
 #include "RigConfig.h"
 #include "RimCalibration.h"
 #include "RimCapture.hpp"
@@ -112,7 +113,7 @@ TEST_F(RimCaptureTest, UT20_AHandAroundTheRimPutsItIntoBothFiles)
     EXPECT_TRUE(capture.handleKey('\r'));
     EXPECT_TRUE(saidLast("Saved")) << said.back();
     EXPECT_FALSE(capture.active());
-    EXPECT_EQ(2, writes);
+    EXPECT_EQ(3, writes) << "what was there before, for undo, and both files";
 
     const cfg::RigConfig rig = savedRig();
     const cfg::MaskConfig& rim = rig.rigs.at(0).wheels.at(0).masks.at(0);
@@ -242,10 +243,15 @@ TEST_F(RimCaptureTest, UT20_AFailedWriteSaysWhichFileAndCanBeTriedAgain)
     RimCapture capture(access(), true);
     capture.handleKey('o');
     goAround(capture);
+    failWrite = "calibration-undo.json";
+    capture.handleKey('\r');
+    EXPECT_TRUE(saidLast("calibration-undo.json can't be written")) << said.back();
+    EXPECT_EQ(0, writes) << "nothing changes that can't be undone";
     failWrite = "rig.json";
     capture.handleKey('\r');
     EXPECT_TRUE(saidLast("rig.json can't be written")) << said.back();
-    EXPECT_EQ(0, writes);
+    EXPECT_EQ(1, writes) << "the undo file only";
+    const std::string undo = files["calibration-undo.json"];
     failWrite = "calibration.json";
     capture.handleKey('\r');
     EXPECT_TRUE(saidLast("calibration.json can't be written")) << said.back();
@@ -254,4 +260,33 @@ TEST_F(RimCaptureTest, UT20_AFailedWriteSaysWhichFileAndCanBeTriedAgain)
     capture.handleKey('\n');
     EXPECT_FALSE(capture.active());
     EXPECT_TRUE(saidLast("Saved")) << said.back();
+    EXPECT_EQ(undo, files["calibration-undo.json"]) << "still the rim before this capture";
+}
+
+TEST_F(RimCaptureTest, UT20_TheRimBeforeTheLastCaptureCanBePutBack)
+{
+    for (int i = 0; i < 2; ++i) {
+        RimCapture capture(access(), true);
+        capture.handleKey('o');
+        goAround(capture, i == 0 ? 12 : 10);
+        capture.handleKey('\r');
+        ASSERT_TRUE(saidLast("Saved")) << said.back();
+        if (i == 0) {
+            files["first.json"] = files["rig.json"];
+            files["first-calibration.json"] = files["calibration.json"];
+        }
+    }
+    cfg::DeviceFile before;
+    std::string error;
+    ASSERT_TRUE(cfg::deviceFromJson(files["calibration-undo.json"], before, error)) << error;
+    cfg::RigConfig rig = savedRig();
+    cfg::CalibrationConfig calibration, first;
+    ASSERT_TRUE(cfg::calibrationFromJson(cfg::json::parse(files["calibration.json"]).value, calibration, error)) << error;
+    ASSERT_TRUE(cfg::calibrationFromJson(cfg::json::parse(files["first-calibration.json"]).value, first, error)) << error;
+    EXPECT_FALSE(calibration == first);
+    ASSERT_TRUE(cfg::restoreMasks(rig, before, error)) << error;
+    cfg::restoreRecord(calibration, before);
+    files["rig.json"] = cfg::rigToJson(rig);
+    EXPECT_EQ(files["first.json"], files["rig.json"]);
+    EXPECT_TRUE(calibration == first);
 }

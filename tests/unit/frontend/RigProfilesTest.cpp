@@ -239,3 +239,77 @@ TEST_F(RigProfilesTest, UT43_TheFootwellComesOnInAnyRig)
     EXPECT_TRUE(active().masks[1].enabled);
     EXPECT_EQ(-0.5, active().masks[1].positionM[1]) << "where the person put it";
 }
+
+// ---- Export and import (M18) ----
+
+TEST_F(RigProfilesTest, UT43_AnExportedWheelThatWasDeletedComesBackTheSame)
+{
+    cfg::CalibrationConfig calibration;
+    cfg::WheelRecord record;
+    record.rig = active().id;
+    record.wheel = active().wheels[0].id;
+    record.rimRadiusM = 0.16;
+    calibration.wheels.push_back(record);
+    rig.rigs[0].wheels[0].masks[0].majorRadiusM = 0.17;
+    const cfg::DeviceConfig wheel = active().wheels[0];
+    const cfg::DeviceFile file = *cfg::deviceOf(rig, calibration, MaskOwner::Wheel, active().id, wheel.id);
+
+    rig.rigs[0].wheels.clear();
+    rig.rigs[0].activeWheel.reset();
+    calibration.wheels.clear();
+    expectDone(importDevice(rig, file), wheel.id);
+    ASSERT_EQ(1u, active().wheels.size());
+    EXPECT_TRUE(wheel == active().wheels[0]);
+    EXPECT_EQ(wheel.id, active().activeWheel);
+    EXPECT_TRUE(importRecord(calibration, file, active().id, wheel.id));
+    ASSERT_EQ(1u, calibration.wheels.size());
+    EXPECT_TRUE(record == calibration.wheels[0]);
+}
+
+TEST_F(RigProfilesTest, UT43_AnImportNextToTheSameOneGetsItsOwnId)
+{
+    for (const MaskOwner kind : {MaskOwner::Wheel, MaskOwner::ButtonBox}) {
+        const bool isWheel = kind == MaskOwner::Wheel;
+        const auto list = [&]() -> const std::vector<cfg::DeviceConfig>& { return isWheel ? active().wheels : active().buttonBoxes; };
+        const cfg::DeviceConfig first = list()[0];
+        cfg::DeviceFile file = *cfg::deviceOf(rig, {}, kind, active().id, first.id);
+        const Change change = importDevice(rig, file);
+        expectDone(change, change.id);
+        EXPECT_NE(first.id, change.id);
+        ASSERT_EQ(2u, list().size());
+        EXPECT_TRUE(first == list()[0]);
+        EXPECT_TRUE(first.masks == list()[1].masks);
+        EXPECT_EQ(change.id, isWheel ? active().activeWheel : active().activeButtonBox);
+
+        cfg::CalibrationConfig calibration;
+        EXPECT_FALSE(importRecord(calibration, file, active().id, change.id)) << "it was never measured";
+        file.record.emplace();
+        EXPECT_TRUE(importRecord(calibration, file, "rig_b", change.id));
+        EXPECT_NE(nullptr, calibration.find("rig_b", change.id)) << "the record follows the new id";
+    }
+}
+
+TEST_F(RigProfilesTest, UT43_AFullRigTakesNoImport)
+{
+    const cfg::DeviceFile file = *cfg::deviceOf(rig, {}, MaskOwner::Wheel, active().id, active().wheels[0].id);
+    while (importDevice(rig, file).ok()) {
+        ASSERT_LT(active().wheels.size(), 100u);
+    }
+    const cfg::RigConfig before = rig;
+    expectRefused(importDevice(rig, file), before);
+}
+
+TEST_F(RigProfilesTest, UT43_TheFittedWheelGoesBothWays)
+{
+    const std::string first = active().wheels[0].id;
+    ASSERT_TRUE(addDevice(rig, Device::Wheel, "B", std::nullopt).ok());
+    ASSERT_TRUE(addDevice(rig, Device::Wheel, "C", std::nullopt).ok());
+    EXPECT_EQ("b", useNextDevice(rig, Device::Wheel, -1).id);
+    EXPECT_EQ(first, useNextDevice(rig, Device::Wheel, -1).id);
+    EXPECT_EQ("c", useNextDevice(rig, Device::Wheel, -1).id);
+    EXPECT_EQ(first, useNextDevice(rig, Device::Wheel).id);
+    ASSERT_TRUE(useDevice(rig, Device::Wheel, std::nullopt).ok());
+    EXPECT_EQ("c", useNextDevice(rig, Device::Wheel, -1).id);
+    ASSERT_TRUE(useDevice(rig, Device::Wheel, std::nullopt).ok());
+    EXPECT_EQ(first, useNextDevice(rig, Device::Wheel, 1).id);
+}

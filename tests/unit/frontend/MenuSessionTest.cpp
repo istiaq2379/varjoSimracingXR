@@ -87,6 +87,13 @@ struct FakeActions : MenuActions {
         return moved(key, axis, metres);
     }
     MenuMessage moveAllMasks(Axis axis, double metres) override { return moved("ALL", axis, metres); }
+    std::optional<ChoiceText> other;  // every Other line shows this
+    std::optional<ChoiceText> otherText(MenuLine) override { return other; }
+    MenuMessage changeOther(MenuLine line, int step) override
+    {
+        done.push_back(std::string(label(line)) + (step > 0 ? " +" : " -"));
+        return answer;
+    }
 
 private:
     MenuMessage moved(const std::string& what, Axis axis, double metres)
@@ -1098,4 +1105,45 @@ TEST(MenuShortened, UT39_CutsOnlyWhatDoesntFitAndNeverACharacter)
         EXPECT_EQ(text.substr(0, keep) + "...", shortened(text, bytes(most))) << most;
     }
     EXPECT_EQ(text, shortened(text, bytes(text.size())));
+}
+
+// ---- The launcher's own lines (M18) ----
+
+TEST_F(MenuSessionTest, UT39_TheLaunchersOwnLinesShowItsTextAndPassThePressOn)
+{
+    gameInFront();
+    session.layerState(layerState(Centre::Set), kRecenterKey);
+    openMenu();
+    for (const char* line : {"Wheel fitted", "Button box fitted", "Settings of", "Part", "Setting", "Value"}) {
+        goTo(line);
+        actions.other.reset();
+        EXPECT_EQ("None", row(line).value) << line;
+        actions.other = ChoiceText{"Wheel 1", "what it is"};
+        EXPECT_EQ("Wheel 1", row(line).value) << line;
+        EXPECT_EQ("what it is", session.view().message.text) << line;
+        actions.done.clear();
+        actions.answer = {"Fitted: b.", false};
+        session.press(MenuKey::Left);
+        session.press(MenuKey::Right);
+        session.press(MenuKey::Enter);
+        const std::string name = line;
+        EXPECT_EQ((std::vector<std::string>{name + " -", name + " +", name + " +"}), actions.done);
+        EXPECT_EQ("Fitted: b.", session.view().message.text);
+        actions.answer = {};
+    }
+}
+
+TEST_F(MenuSessionTest, UT39_TheSelectedRowIsAmongThoseDrawn)
+{
+    MenuView view;
+    for (std::size_t selected = 0; selected < 16; ++selected) {
+        for (auto& r : view.rows) r.selected = false;
+        view.rows[selected].selected = true;
+        const std::size_t first = firstShownRow(view, 10);
+        EXPECT_LE(first, selected);
+        EXPECT_LT(selected, first + 10);
+        EXPECT_LE(first + 10, view.rows.size());
+        EXPECT_EQ(selected < 10 ? 0u : selected - 9, first);
+    }
+    EXPECT_EQ(0u, firstShownRow(MenuView{}, 10));
 }

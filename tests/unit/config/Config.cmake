@@ -18,6 +18,7 @@ if(NOT TARGET ut_config)
     add_executable(ut_config
         "${CMAKE_CURRENT_LIST_DIR}/RigConfigTest.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/RimCalibrationTest.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/DeviceFileTest.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/MaskButtonConfigTest.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/WheelTurnConfigTest.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/PipelineConfigTest.cpp"

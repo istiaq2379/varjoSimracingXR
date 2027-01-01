@@ -52,6 +52,9 @@ std::string actionText(const MenuAction& action)
         return std::string(axis) + " " + meters;
     }
     if (const ChooseMask* choose = std::get_if<ChooseMask>(&action)) return "choose " + std::to_string(choose->step);
+    if (const ChangeOther* other = std::get_if<ChangeOther>(&action)) {
+        return "other " + std::to_string(static_cast<int>(other->line)) + " " + std::to_string(other->step);
+    }
     return "?";
 }
 
@@ -106,6 +109,12 @@ const std::vector<LineCase> kLines = {
     {MenuLine::PositionX, "Left / right", LineKind::Step, std::nullopt, "X -step", "X +step", "nothing"},
     {MenuLine::PositionY, "Down / up", LineKind::Step, std::nullopt, "Y -step", "Y +step", "nothing"},
     {MenuLine::PositionZ, "Forward / back", LineKind::Step, std::nullopt, "Z -step", "Z +step", "nothing"},
+    {MenuLine::FittedWheel, "Wheel fitted", LineKind::Other, std::nullopt, "other 9 -1", "other 9 1", "other 9 1"},
+    {MenuLine::FittedButtonBox, "Button box fitted", LineKind::Other, std::nullopt, "other 10 -1", "other 10 1", "other 10 1"},
+    {MenuLine::SettingsOf, "Settings of", LineKind::Other, std::nullopt, "other 11 -1", "other 11 1", "other 11 1"},
+    {MenuLine::SettingsPart, "Part", LineKind::Other, std::nullopt, "other 12 -1", "other 12 1", "other 12 1"},
+    {MenuLine::Setting, "Setting", LineKind::Other, std::nullopt, "other 13 -1", "other 13 1", "other 13 1"},
+    {MenuLine::SettingValue, "Value", LineKind::Other, std::nullopt, "other 14 -1", "other 14 1", "other 14 1"},
     {MenuLine::Close, "Close", LineKind::Button, std::nullopt, "nothing", "nothing", "close"},
 };
 
