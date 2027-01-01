@@ -491,7 +491,9 @@ TEST_F(MaskRendererWarp, UT14_StartRefusesNoDeviceAndEndSessionIsSafeTwice)
     srxr::MaskTiming timing;
     m_renderer->takeTiming(timing);
     EXPECT_EQ(0u, timing.gpuSamples);
+    EXPECT_GT(m_renderer->allocatedBytes(), 0u);  // UT-16: the mesh and the constants
     m_renderer->endSession();
+    EXPECT_EQ(0u, m_renderer->allocatedBytes());
     m_renderer->endSession();
 }
 

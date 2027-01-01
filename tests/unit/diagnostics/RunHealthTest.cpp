@@ -1,5 +1,4 @@
-// UT-16 (part): the run health summary computed from the run's own samples, as far as
-// RunHealth provides it until the Logger and Sampler exist (build step 9). Written from
+// UT-16 (part): the run health summary computed from the run's own samples, from the layer's log. Written from
 // the design in src/diagnostics/RunHealth/RunHealth.h, src/diagnostics/README.md and
 // the plan's "Proof of a working change":
 //
@@ -18,9 +17,7 @@
 // - formatRunLog: header, "--- Bench console ---", console, "--- Layer log ---", layer
 //   log, summary last; empty console or layer text prints "(none)".
 //
-// What UT-16's row also asks and nothing here can check yet: the Sampler's fixed CSV
-// header and columns, and every Logger line in the log (UT16_SamplerCsvAndLoggerLines
-// is a GTEST_SKIP for it).
+// The CSV and the samples themselves are RecorderTest.cpp's.
 
 #include <gtest/gtest.h>
 
@@ -109,9 +106,9 @@ std::string lastWord(const std::string& line)
     return words.empty() ? std::string() : words.back();
 }
 
-// The plan's block: 13 lines, the first key of each in this order.
+// The plan's block: 15 lines, the first key of each in this order.
 const std::vector<std::string> kBlockFirstKeys = {"", "commit", "target", "layer_loaded", "errors", "hook_cpu_ms_p99", "mask_gpu_ms_p99",
-    "missed_frames", "cpu_private_growth_mb_per_h", "gpu_dedicated_growth_mb", "csv_rows", "openxr_validation_errors", "result"};
+    "missed_frames", "cpu_private_growth_mb_per_h", "gpu_dedicated_growth_mb", "cpu_private_added_mb", "gpu_dedicated_added_mb", "csv_rows", "openxr_validation_errors", "result"};
 
 std::string firstKey(const std::string& line)
 {
@@ -659,7 +656,7 @@ TEST(RunHealthFormat, UT16_BlockValuesForAHealthyBenchRun)
     in.baselineMissedFrames = 6;
     const std::string block = srxr::diagnostics::formatRunHealth(evaluate(healthyRun(10, w), in));
     const std::vector<std::string> lines = splitLines(block);
-    ASSERT_EQ(lines.size(), 13u) << block;
+    ASSERT_EQ(lines.size(), 15u) << block;
 
     EXPECT_EQ(lines[1], "commit=3698513 branch=varjo-xr4-integration-dev/example date=2026-12-17T08:30:00Z");
 
@@ -704,18 +701,18 @@ TEST(RunHealthFormat, UT16_BlockValuesForAHealthyBenchRun)
     EXPECT_NEAR(number(kv["budget"]), 0.0, 1e-9);
     EXPECT_EQ(lastWord(lines[9]), "n/a");
 
-    kv = keyValues(lines[10]);
+    kv = keyValues(lines[12]);
     EXPECT_EQ(kv["csv_rows"], "n/a");
-    EXPECT_EQ(lastWord(lines[10]), "n/a");
+    EXPECT_EQ(lastWord(lines[12]), "n/a");
 
-    EXPECT_EQ(lines[11], "openxr_validation_errors=n/a");
-    EXPECT_EQ(lines[12], "result=PASS");
+    EXPECT_EQ(lines[13], "openxr_validation_errors=n/a");
+    EXPECT_EQ(lines[14], "result=PASS");
 }
 
 TEST(RunHealthFormat, UT16_MissedFramesWithoutBaselinePrintsNotApplicable)
 {
     const std::vector<std::string> lines = splitLines(srxr::diagnostics::formatRunHealth(evaluate(healthyRun(10))));
-    ASSERT_EQ(lines.size(), 13u);
+    ASSERT_EQ(lines.size(), 15u);
     auto kv = keyValues(lines[7]);
     EXPECT_EQ(kv["missed_frames"], "0");
     EXPECT_EQ(kv["baseline"], "n/a");
@@ -727,7 +724,7 @@ TEST(RunHealthFormat, UT16_FailingRunPrintsFailVerdicts)
     Window w;
     w.layerP99 = 0.45;
     const std::vector<std::string> lines = splitLines(srxr::diagnostics::formatRunHealth(evaluate(healthyRun(10, w))));
-    ASSERT_EQ(lines.size(), 13u);
+    ASSERT_EQ(lines.size(), 15u);
     EXPECT_EQ(lastWord(lines[5]), "FAIL");
     EXPECT_EQ(lines.back(), "result=FAIL");
 }
@@ -737,7 +734,7 @@ TEST(RunHealthFormat, UT16_LayerNotLoadedPrintsNoAndNotApplicable)
     RunHealthInput in;  // every default: commit, branch, date unknown, target bench, varjo_base n/a
     const std::string block = srxr::diagnostics::formatRunHealth(srxr::diagnostics::evaluateRunHealth(LayerSession{}, in));
     const std::vector<std::string> lines = splitLines(block);
-    ASSERT_EQ(lines.size(), 13u) << block;
+    ASSERT_EQ(lines.size(), 15u) << block;
     EXPECT_EQ(lines[1], "commit=unknown branch=unknown date=unknown");
     auto kv = keyValues(lines[2]);
     EXPECT_EQ(kv["target"], "bench");
@@ -861,13 +858,60 @@ TEST(RunHealthEndToEnd, UT16_SummaryValuesMatchTheLayerLogWindows)
     EXPECT_EQ(h.result, Verdict::Pass);
 
     const std::vector<std::string> lines = splitLines(srxr::diagnostics::formatRunHealth(h));
-    ASSERT_EQ(lines.size(), 13u);
+    ASSERT_EQ(lines.size(), 15u);
     EXPECT_NEAR(number(keyValues(lines[5])["hook_cpu_ms_p99"]), 0.047, 0.005);
     EXPECT_EQ(keyValues(lines[7])["missed_frames"], "4");
     EXPECT_EQ(lines.back(), "result=PASS");
 }
 
-TEST(RunHealthEndToEnd, UT16_SamplerCsvAndLoggerLines)
+// The layer's "memory ..." (Recorder.cpp) and "mask ..." (FrameHookMasking.cpp) lines.
+TEST(RunHealthEndToEnd, UT16_MemoryAndMaskLinesAreJudged)
 {
-    GTEST_SKIP() << "UT-16 also needs the Sampler's CSV (fixed header and columns) and the Logger's lines; neither exists until build step 9";
+    const auto run = [](double cpuStart, double cpuPerHour, double gpu, const char* p99, int missed) {
+        std::string log = startLine(0.001) + hooksLine(0.002);
+        for (int s = 1; s <= 120; ++s) {
+            Window w;
+            w.missed = static_cast<unsigned>(s == 50 ? missed : 0);
+            log += windowLine(s, w);
+            log += stamped(s, std::string("mask on | masked 90 of 90 frames | unmasked because - | draw cpu ms mean 0.0400 max 0.0900 | gpu ms mean 0.0300 p99 ") +
+                                  p99 + " max 0.0900 (88) | pose mismatch 0 | lock misses 0");
+            char memory[160];
+            std::snprintf(memory, sizeof(memory), "memory cpu private %.1f MB, working set 900.0 MB | gpu dedicated %.1f MB, layer 2.5 MB",
+                cpuStart + cpuPerHour * s / 3600.0, gpu);
+            log += stamped(s, memory);
+        }
+        return lastSessionOf(log + destroyedLine(121.0));
+    };
+    const LayerSession base = run(1000.0, 600.0, 4000.0, "0.0000", 2);
+    const LayerSession good = run(1040.0, 600.0, 4100.0, "0.4000", 2);
+    EXPECT_EQ(120u, good.memory.size());
+
+    // Without a baseline the numbers are there and nothing is judged by them.
+    RunHealthInput in = planInput();
+    RunHealth h = srxr::diagnostics::evaluateRunHealth(good, in);
+    EXPECT_EQ("masking", h.state);
+    ASSERT_TRUE(h.maskGpuMsP99 && h.cpuPrivateGrowthMbPerH && h.gpuDedicatedGrowthMb);
+    EXPECT_NEAR(0.4, *h.maskGpuMsP99, 1e-9);
+    EXPECT_NEAR(600.0, *h.cpuPrivateGrowthMbPerH, 10.0);
+    EXPECT_NEAR(0.0, *h.gpuDedicatedGrowthMb, 0.01);
+    EXPECT_EQ(Verdict::NotApplicable, h.cpuPrivateGrowthVerdict);
+    EXPECT_EQ(Verdict::Pass, h.result);
+
+    // Against the same run without masks: only what the layer adds counts.
+    in.baselineMemory = srxr::diagnostics::memoryBaseline(srxr::diagnostics::runTotals(base, in.warmupS));
+    ASSERT_TRUE(in.baselineMemory.has_value());
+    h = srxr::diagnostics::evaluateRunHealth(good, in);
+    EXPECT_EQ(Verdict::Pass, h.cpuPrivateGrowthVerdict);
+    EXPECT_EQ(Verdict::Pass, h.gpuDedicatedGrowthVerdict);
+    ASSERT_TRUE(h.cpuPrivateAddedMb && h.gpuDedicatedAddedMb);
+    EXPECT_NEAR(40.0, *h.cpuPrivateAddedMb, 0.1);
+    EXPECT_NEAR(100.0, *h.gpuDedicatedAddedMb, 0.1);
+    EXPECT_EQ(Verdict::Pass, h.result);
+
+    h = srxr::diagnostics::evaluateRunHealth(run(1150.0, 700.0, 4300.0, "0.6000", 2), in);
+    EXPECT_EQ(Verdict::Fail, h.maskGpuVerdict);
+    EXPECT_EQ(Verdict::Fail, h.cpuPrivateGrowthVerdict);
+    EXPECT_EQ(Verdict::Fail, h.cpuPrivateAddedVerdict);
+    EXPECT_EQ(Verdict::Fail, h.gpuDedicatedAddedVerdict);
+    EXPECT_EQ(4u, h.failReasons.size());
 }

@@ -45,6 +45,8 @@ struct FakeRenderer {
     int failDrawNumber = 0;  // > 0: the draw with this 1-based number (and every later one) fails, whatever drawResult says
     const char* errorText = "UT-15 injected renderer error";
     bool factoryReturnsNull = false;
+    srxr::MaskTiming timing;  // what every takeTiming gives
+    uint64_t allocatedBytes = 0;
 
     // What reached it.
     int made = 0;  // renderers the factory made

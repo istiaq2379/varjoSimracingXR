@@ -125,8 +125,10 @@ public:
     void takeTiming(srxr::MaskTiming& timing) override
     {
         ++g_renderer.takeTimingCalls;
-        timing = srxr::MaskTiming{};
+        timing = g_renderer.timing;
     }
+
+    uint64_t allocatedBytes() const override { return g_renderer.allocatedBytes; }
 
     void endSession() override { ++g_renderer.endSessionCalls; }
 };
