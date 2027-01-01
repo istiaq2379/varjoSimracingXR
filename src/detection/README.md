@@ -11,6 +11,7 @@ Today this folder holds the modules below. HandMask and PoseFilter follow as the
 | `Anchoring/` | `RigAnchor`: the rig pose held in a room-fixed space, set by the centre key; its text form for rig-anchor.json | SR-04, IF-04, UT-11, UT-12; milestone M5 |
 | `WheelCalibration/` | `fitRim`: the rim's centre, axis and radius from points on it, by least squares; `rimPose` for the torus mask; `RimSampler`: points from a tracked hand that holds still on the rim | SR-02, IF-02, UT-20; milestone M6 |
 | `RigKinematics/` | The wheel's hub from its rim, the steering angle from the axis and the range, and the turn about the hub. Header only | SR-03, UT-04, UT-05, UT-06; milestone M7 |
+| `OutlineFinder/` | A part's outline from a picture of it, where the part is in both eyes' camera pictures, and the box or ring mask for it. Setup only; says so when it isn't found or isn't sure | SR-20, IF-13, UT-40; milestone M7b |
 | `WheelInput/` | `WheelAxis`: a raw axis value as -1 to 1. Header only; the launcher reads the device | SR-03, IF-03, UT-07; milestone M7 |
 
 ## Build
@@ -20,7 +21,7 @@ cmake -S src/detection -B build/detection
 cmake --build build/detection --config Release
 ```
 
-It also builds through `add_subdirectory(src/detection)`. Target: `srxr_detection`, a static library. Its public include folders are `Anchoring/`, `Math/`, `MaskGeometry/`, `RigKinematics/`, `WheelInput/` and `WheelCalibration/`, so callers write `#include "MaskGeometry.h"`.
+It also builds through `add_subdirectory(src/detection)`. Target: `srxr_detection`, a static library. Its public include folders are `Anchoring/`, `Math/`, `MaskGeometry/`, `OutlineFinder/`, `RigKinematics/`, `WheelInput/` and `WheelCalibration/`, so callers write `#include "MaskGeometry.h"`.
 
 ## Conventions
 
