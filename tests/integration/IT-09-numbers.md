@@ -7,7 +7,7 @@
 | IT-09 (IF-09) | "iRacing session with diagnostics on. Pass when: CSV row every second, no gaps; Tracy connects" |
 | IT-16 (IF-06, IF-09) | Production, development and production again, switched in diagnostics.json while iRacing runs |
 | ST-05, ST-06 (SR-07, SR-08) | Time per frame and missed frames; memory over 60 minutes |
-| Status | Not run. Tracy is not built in, so that part of IT-09 can't be tested |
+| Status | Not run. Tracy needs the separate profiling layer (`simracingxr-profiling`); the steps are under M20 in the test guide |
 | Checklist | integration-tester, written 2027-01-01 against branch `diagnostics-dev/m11-numbers` |
 | Run by | The driver, on PC gunner2379 (Varjo XR-4) |
 | Time | About 60 minutes, and 60 more for the long run |

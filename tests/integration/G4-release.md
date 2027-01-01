@@ -52,7 +52,7 @@ Every requirement in [requirements.md](../../docs/v-model/requirements.md) has a
 
 | What | Who |
 | --- | --- |
-| SR-15 asks for counters for each hooked function (UT-32), a time for each frame and Tracy. None of them is built; IT-16 can only test the log, the CSV and the switch | Build it, or take it out of the requirement |
+| M7b's detector has no model yet, so the launcher finds only one part on a plain background | About 200 photos of the rig, then the training in `tools/part-detector` on the PC (IT-23) |
 | The installer isn't signed, so Windows warns about it. Signing needs a certificate | The driver decides |
 | The Varjo licence of the example that the bench is built on: whether the bench may go to other people under it | The driver decides; [the list](../../THIRD-PARTY.md) |
 | SimRacingXR has no licence of its own | The driver decides |
