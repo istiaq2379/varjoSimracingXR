@@ -1,6 +1,6 @@
 # src/config: configuration (srxr_config)
 
-Owner: frontend-dev. Milestone M4 ("Masks from a rig profile"): the masks come from rig.json instead of the hard-coded M3 test box. Plan IDs: SR-14 (nothing tunable in code; every setting in a JSON file with a schema), SR-01 (the masks), IF-06 (config to every subsystem), IF-08 (the front end writes JSON, the layer picks it up). Unit tests (written by unit-tester from this design): UT-01 (RigConfig), UT-02 and UT-18 (ConfigLoader), UT-03 (ConfigStore).
+Owner: frontend-dev. Milestone M4 ("Masks from a rig profile"): the masks come from rig.json instead of the hard-coded M3 test box. Plan IDs: SR-14 (nothing tunable in code; every setting in a JSON file with a schema), SR-01 (the masks), IF-06 (config to every subsystem), IF-08 (the front end writes JSON, the layer picks it up). Unit tests (written by unit-tester from this design): UT-01 (RigConfig, RimCalibration), UT-02 and UT-18 (ConfigLoader), UT-03 (ConfigStore).
 
 `srxr_config` is a static library in plain C++17: no OpenXR, Varjo, D3D or third-party code, no exceptions out of it, so the layer, srxr, the bench and the editor link the same code and CI tests it without a headset. It links `srxr_detection` (src/detection) for the MaskGeometry primitive types.
 
@@ -12,8 +12,9 @@ Owner: frontend-dev. Milestone M4 ("Masks from a rig profile"): the masks come f
 | JsonSchema | `Json/JsonSchema.{h,cpp}` | Checks a document against a JSON Schema 2020-12 subset: `type` (with `integer`), `properties`, `required`, `additionalProperties`, `items`, `minItems`, `maxItems`, `minLength`, `maxLength`, `pattern`, `enum`, `const`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `allOf`, `if`/`then`/`else`, `$ref` to `#/$defs/<name>`, and the schemas `true`/`false`. `$schema`, `$id`, `$comment`, `title`, `description`, `default` and `examples` are ignored. Any other keyword refuses the schema when it is loaded, so a typo can't switch a check off. Errors name the field as a JSON pointer with line and column: `/rigs/0/masks/1/size_m/2 (line 14 column 9): must be > 0`. |
 | ConfigStore | `ConfigStore/ConfigStore.{h,cpp}` | The config folder: `%LOCALAPPDATA%\SimRacingXR\config`, absolute, never the working directory. No fallback: without LOCALAPPDATA (or with a relative one) it fails with an error that says so. The environment is injectable for tests. |
 | ConfigLoader | `ConfigLoader/ConfigLoader.{h,cpp}` | Loads a registered file from the config folder, parses it, checks it against its schema and an extra check, and takes it or refuses it with the file and field named, keeping the last good config. A missing file means the built-in default. Returns log lines; file reading is injectable for tests. |
-| EmbeddedConfig | `EmbeddedConfig/EmbeddedConfig.h`, `EmbeddedConfigData.cpp.in` | Copies of `schemas/rig.schema.json` and `config/rig.json` built into the library (see below). |
+| EmbeddedConfig | `EmbeddedConfig/EmbeddedConfig.h`, `EmbeddedConfigData.cpp.in` | Copies of the schemas and default files of rig.json and calibration.json built into the library (see below). |
 | RigConfig | `RigConfig/RigConfig.{h,cpp}` | rig.json as structs: `rigFromJson`, `rigToJson` (saved and loaded without loss), `checkRigDocument` (what the schema can't say), `loadRigConfig`, and `activeMasks`, the masks to draw. |
+| RimCalibration | `RimCalibration/RimCalibration.{h,cpp}` | calibration.json as structs, loaded, checked and saved as rig.json is, and `applyRimFit`, which puts a rim measured on the bench into the active wheel's torus mask in rig.json and records the fit in calibration.json. |
 
 ### ConfigLoader in short
 
@@ -27,7 +28,7 @@ The error reads, for example, `rig.json: /rigs/0/masks/0/size_m/2 (line 21 colum
 
 ### Schemas built into the library
 
-The schemas in `schemas/` are the single source of truth. At configure time `src/config/CMakeLists.txt` reads `schemas/rig.schema.json` and `config/rig.json` with `file(READ ... HEX)` and writes them as byte arrays into `<build>/generated/EmbeddedConfigData.cpp` (from `EmbeddedConfig/EmbeddedConfigData.cpp.in`); the configure step re-runs when either file changes. Byte arrays rather than string literals, because MSVC caps a string literal at 16 KiB. So the layer inside the game never looks for a schema on disk, and it has the default rig.json when the person has none. `embeddedSchema("rig.json")` and `embeddedDefault("rig.json")` return the texts.
+The schemas in `schemas/` are the single source of truth. At configure time `src/config/CMakeLists.txt` reads each `schemas/<name>.schema.json` and `config/<name>.json` with `file(READ ... HEX)` and writes them as byte arrays into `<build>/generated/EmbeddedConfigData.cpp` (from `EmbeddedConfig/EmbeddedConfigData.cpp.in`); the configure step re-runs when one of them changes. Byte arrays rather than string literals, because MSVC caps a string literal at 16 KiB. So the layer inside the game never looks for a schema on disk, and it has the default rig.json when the person has none. `embeddedSchema("rig.json")` and `embeddedDefault("rig.json")` return the texts.
 
 ## rig.json
 
@@ -59,6 +60,7 @@ An id is lower-case letters, digits, `_` and `-`, starting with a letter or digi
 | `edges.soft_m` | metres, 0 to 0.5 | 0 | Soft edge: the mask fades out over this distance from its edge outwards. 0 is a hard edge, as the M3 test box; soft edges are opt-in (the launcher's Masks panel). |
 | `edges.steps` | integer, 1 to 8 | 4 | Rings in the soft edge ramp; unused while the soft edge is 0. |
 | `real_world` | 0 to 1 | 1.0 | How much of the real world shows inside a mask: 1 only the real world, 0.5 half game half real world, 0 only the game. |
+| `outline` | `{ width_m, color }`, optional | none | The coloured line around each mask while "Show outlines" is on (M6, mask-switches.cfg): its width outside the mask's edge in metres (up to 0.05) and its red, green and blue, each 0 to 1. Missing: 0.004 m in `[0.1, 1.0, 0.4]`. |
 | `masks` | array of masks, up to 64 | `test_box` | Masks fixed to the rig. Ids unique in the list. |
 | `wheels` | array, optional, up to 32 | `wheel_1` | `{ id, name?, masks }` per wheel. Ids unique. |
 | `button_boxes` | array, optional, up to 32 | `box_1` | `{ id, name?, masks }` per button box. Ids unique. |
@@ -85,6 +87,10 @@ An id is lower-case letters, digits, `_` and `-`, starting with a letter or digi
 Sizes of another shape are refused (a box with `radius_m` is an error), so a mask never carries values that do nothing. Per rig, the enabled masks of the rig, its active wheel and its active button box must fit the layer's mesh cap, `kMaxMaskMeshVertices` (65536, the value of `kMaxMaskVertices` in src/varjo/FrameHook/LayerMasks.h): each mask is one shell plus `edges.steps` soft rings when its soft edge is above 0, a shell being 8 vertices for a box, 2 x `segments` + 2 for a cylinder, `major_segments` x `minor_segments` for a torus. `checkRigDocument` refuses a file beyond it, naming the mask where the count passes the cap, so the layer never has to draw a file in part; `maskMeshVertices(rig)` gives the count. The facets of a cylinder or torus lie inside the true circle by `radius * (1 - cos(180° / segments))`; more segments or some margin cover that.
 
 The default file reproduces the M3 hole exactly: the M3 test box as the enabled rig mask `test_box` (centre 0, -0.35, -0.5 m; size 0.6 x 0.35 x 0.4 m; no rotation, no margin) with a hard edge (`edges.soft_m` 0, so one shell and no rings) and `real_world` 1; a disabled torus `rim` on `wheel_1` and a disabled box `buttons` on `box_1` with its own `real_world` 0.5, so it shows every switch. It has no comments, so any JSON Schema tool validates it; comments are allowed in a person's copy, but **they are lost when the launcher's Masks panel writes the file** (the JSON writer writes none; the panel warns when the file has some).
+
+## calibration.json
+
+`%LOCALAPPDATA%\SimRacingXR\config\calibration.json` (M6): `capture`, how rim points are taken on the bench and what a fit must meet, and `wheels`, one entry per rig and wheel with what was measured and how well it fitted. Every field is described in `schemas/calibration.schema.json`; the default has no wheels. The bench writes the file when a calibration is saved. Nothing draws from it: the masks come from rig.json, where the same fit is written.
 
 ## For the layer (IF-06)
 

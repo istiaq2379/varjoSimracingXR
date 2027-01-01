@@ -4,7 +4,8 @@
 # %LOCALAPPDATA%\SimRacingXR\config (UT-03), and ConfigLoader, which loads each file,
 # checks it against its schema and keeps the last good one (UT-02, UT-18), and
 # EmbeddedConfig, the copies of the schemas and default files built into the library,
-# and RigConfig, the mask primitives of rig.json (UT-01). Links srxr_detection
+# and RigConfig, the mask primitives of rig.json (UT-01), and RimCalibration, the measured
+# wheel rims of calibration.json (UT-01, UT-18). Links srxr_detection
 # (src/detection) for MaskGeometry's primitive types.
 #
 # Plain C++17 with no OpenXR, Varjo, D3D or third-party headers, so CI unit-tests it
@@ -22,7 +23,7 @@ endif()
 
 get_filename_component(SRXR_CONFIG_REPO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 
-# EmbeddedConfig: schemas/rig.schema.json and config/rig.json go into a generated
+# EmbeddedConfig: the schemas and default files go into a generated
 # source file as byte arrays, so the layer inside the game never looks for a schema on
 # disk (EmbeddedConfig/EmbeddedConfig.h). Byte arrays rather than string literals:
 # MSVC caps a string literal at 16 KiB. The configure step re-runs when a file changes.
@@ -40,6 +41,8 @@ function(srxr_config_embed_bytes file out_var)
 endfunction()
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/rig.schema.json" SRXR_RIG_SCHEMA_BYTES)
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/rig.json" SRXR_RIG_DEFAULT_BYTES)
+srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/calibration.schema.json" SRXR_CALIBRATION_SCHEMA_BYTES)
+srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/calibration.json" SRXR_CALIBRATION_DEFAULT_BYTES)
 set(SRXR_CONFIG_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedConfigData.cpp")
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/EmbeddedConfig/EmbeddedConfigData.cpp.in" "${SRXR_CONFIG_GENERATED}" @ONLY)
 
@@ -72,13 +75,15 @@ add_library(srxr_config STATIC
     ConfigStore/ConfigStore.cpp
     ConfigLoader/ConfigLoader.cpp
     RigConfig/RigConfig.cpp
+    RimCalibration/RimCalibration.cpp
     "${SRXR_CONFIG_GENERATED}")
 target_include_directories(srxr_config PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Json"
     "${CMAKE_CURRENT_SOURCE_DIR}/ConfigStore"
     "${CMAKE_CURRENT_SOURCE_DIR}/ConfigLoader"
     "${CMAKE_CURRENT_SOURCE_DIR}/EmbeddedConfig"
-    "${CMAKE_CURRENT_SOURCE_DIR}/RigConfig")
+    "${CMAKE_CURRENT_SOURCE_DIR}/RigConfig"
+    "${CMAKE_CURRENT_SOURCE_DIR}/RimCalibration")
 target_link_libraries(srxr_config PUBLIC srxr_detection)
 target_compile_features(srxr_config PUBLIC cxx_std_17)
 

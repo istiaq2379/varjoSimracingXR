@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simracingxr.local/schemas/calibration.schema.json",
+  "title": "SimRacingXR wheel calibration (calibration.json)",
+  "description": "How the rim of a wheel is measured on the bench and what was measured (milestone M6; SR-02, SR-10, SR-14, IF-06). Read from %LOCALAPPDATA%\\SimRacingXR\\config\\calibration.json; the bench rewrites the whole file when a calibration is saved, so comments in it are lost. Without that file the copy of config/calibration.json built into SimRacingXR is used. The masks are drawn from rig.json: a calibration writes its result there too, so this file says what was measured and how well it fitted. Positions are in rig space, metres: +X right, +Y up, -Z forward (OpenXR axes). Keys carry their unit: _m metres, _s seconds, _deg degrees. One entry per rig and wheel (srxr_config checks this; JSON Schema can't).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "capture", "wheels"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path or URL of this schema, for editors. Ignored by SimRacingXR."
+    },
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "description": "File format version. 1 is the only format so far; any other value is refused."
+    },
+    "capture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hold_s", "hold_radius_m", "min_spacing_m", "max_points", "min_points", "max_rms_m", "min_radius_m", "max_radius_m", "min_arc_deg"],
+      "description": "How points on the rim are taken from the tracked hand, and what a fit must meet to be saved.",
+      "properties": {
+        "hold_s": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 5,
+          "description": "How long the hand must be still on the rim before its place becomes a point, in seconds."
+        },
+        "hold_radius_m": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.05,
+          "description": "How far the tracked place may move and still count as still, in metres. Hand tracking is never quite still."
+        },
+        "min_spacing_m": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.3,
+          "description": "The least distance between two points taken by themselves, in metres, so a hand that stays in one place gives one point."
+        },
+        "max_points": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 256,
+          "description": "No more points are taken after this many."
+        },
+        "min_points": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 256,
+          "description": "The least number of points for a fit. Not above max_points."
+        },
+        "max_rms_m": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.05,
+          "description": "The largest root mean square distance of the points to the fitted circle, in metres. A worse fit is refused."
+        },
+        "min_radius_m": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "The smallest rim radius accepted, to the middle of the grip, in metres. Below max_radius_m."
+        },
+        "max_radius_m": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "The largest rim radius accepted, to the middle of the grip, in metres."
+        },
+        "min_arc_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 359,
+          "description": "How much of the rim the points must cover, in degrees: 360 minus the largest gap between neighbouring points. A short arc gives a poor centre."
+        }
+      }
+    },
+    "wheels": {
+      "type": "array",
+      "maxItems": 512,
+      "items": { "$ref": "#/$defs/wheel" },
+      "description": "What was measured, one entry per rig and wheel. Empty until a wheel is calibrated."
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$",
+      "maxLength": 64,
+      "description": "An id as in rig.json."
+    },
+    "metres3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "number", "minimum": -10, "maximum": 10 }
+    },
+    "wheel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rig", "wheel", "mask", "hub_center_m", "hub_axis", "rim_radius_m", "rms_m", "max_error_m", "points"],
+      "description": "One calibrated wheel.",
+      "properties": {
+        "rig": { "$ref": "#/$defs/id", "description": "The rig's id in rig.json." },
+        "wheel": { "$ref": "#/$defs/id", "description": "The wheel's id in that rig." },
+        "mask": { "$ref": "#/$defs/id", "description": "The torus mask the result was written to." },
+        "hub_center_m": { "$ref": "#/$defs/metres3", "description": "The centre of the rim, x, y, z in metres." },
+        "hub_axis": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "number", "minimum": -1, "maximum": 1 },
+          "description": "The axis the wheel turns about: a unit vector away from the driver."
+        },
+        "rim_radius_m": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "The rim's radius to the middle of the grip, in metres." },
+        "rms_m": { "type": "number", "minimum": 0, "maximum": 1, "description": "Root mean square distance of the points to the fitted circle, in metres." },
+        "max_error_m": { "type": "number", "minimum": 0, "maximum": 1, "description": "The largest distance of a point to the fitted circle, in metres." },
+        "points": { "type": "integer", "minimum": 3, "maximum": 256, "description": "How many points the fit used." }
+      }
+    }
+  }
+}

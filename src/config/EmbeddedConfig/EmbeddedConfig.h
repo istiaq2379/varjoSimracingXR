@@ -9,7 +9,7 @@
 // still has its default. Change the JSON file, re-run the build, and the copy follows
 // (the configure step depends on the files).
 //
-// Today: rig.json (schemas/rig.schema.json, config/rig.json).
+// Today: rig.json and calibration.json, each with its schema and its default.
 #pragma once
 
 #include <string_view>

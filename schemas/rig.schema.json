@@ -217,6 +217,27 @@
           "$ref": "#/$defs/real_world",
           "description": "How much of the real world shows inside this rig's masks (1 only the real world, 0.5 half and half), unless a mask sets its own."
         },
+        "outline": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["width_m", "color"],
+          "description": "The coloured line drawn around every mask while 'Show outlines' is on (outline in mask-switches.cfg), to check the masks against the real parts. Optional; 0.004 m wide in [0.1, 1.0, 0.4] when missing.",
+          "properties": {
+            "width_m": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 0.05,
+              "description": "How far the line reaches outside the mask's edge, in metres."
+            },
+            "color": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": { "type": "number", "minimum": 0, "maximum": 1 },
+              "description": "Red, green and blue, each 0 to 1."
+            }
+          }
+        },
         "masks": {
           "$ref": "#/$defs/masks",
           "description": "Masks fixed to the rig, drawn whatever wheel and button box are fitted. Ids must be unique within this list."

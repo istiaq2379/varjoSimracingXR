@@ -66,6 +66,8 @@ bool operator==(const MaskConfig& a, const MaskConfig& b)
 
 bool operator==(const EdgeConfig& a, const EdgeConfig& b) { return a.softM == b.softM && a.steps == b.steps; }
 
+bool operator==(const OutlineConfig& a, const OutlineConfig& b) { return a.widthM == b.widthM && a.color == b.color; }
+
 bool operator==(const DeviceConfig& a, const DeviceConfig& b)
 {
     return a.id == b.id && a.name == b.name && a.masks == b.masks;
@@ -75,7 +77,7 @@ bool operator==(const RigProfile& a, const RigProfile& b)
 {
     return a.id == b.id && a.name == b.name && a.activeWheel == b.activeWheel &&
            a.activeButtonBox == b.activeButtonBox && a.edges == b.edges && a.realWorld == b.realWorld &&
-           a.masks == b.masks && a.wheels == b.wheels && a.buttonBoxes == b.buttonBoxes;
+           a.outline == b.outline && a.masks == b.masks && a.wheels == b.wheels && a.buttonBoxes == b.buttonBoxes;
 }
 
 bool operator==(const RigConfig& a, const RigConfig& b)
@@ -533,6 +535,22 @@ public:
         return true;
     }
 
+    bool outline(const json::Value& rig, const std::string& rigPtr, std::optional<OutlineConfig>& out)
+    {
+        out.reset();
+        const json::Value* v = field(rig, rigPtr, "outline", json::Type::Object, false);
+        if (v == nullptr) {
+            return member(rig, "outline") == nullptr;  // optional
+        }
+        const std::string ptr = json::appendPointer(rigPtr, "outline");
+        OutlineConfig config;
+        if (!number(*v, ptr, "width_m", config.widthM) || !triple(*v, ptr, "color", config.color)) {
+            return false;
+        }
+        out = config;
+        return true;
+    }
+
     bool rig(const json::Value& v, const std::string& ptr, RigProfile& out)
     {
         if (v.type != json::Type::Object) {
@@ -547,7 +565,7 @@ public:
         const std::string edgesPtr = json::appendPointer(ptr, "edges");
         return number(*edges, edgesPtr, "soft_m", out.edges.softM) &&
                smallInteger(*edges, edgesPtr, "steps", out.edges.steps) &&
-               number(v, ptr, "real_world", out.realWorld) && masks(v, ptr, true, out.masks) &&
+               number(v, ptr, "real_world", out.realWorld) && outline(v, ptr, out.outline) && masks(v, ptr, true, out.masks) &&
                devices(v, ptr, "wheels", out.wheels) && devices(v, ptr, "button_boxes", out.buttonBoxes);
     }
 
@@ -689,6 +707,11 @@ json::Value rigToJsonValue(const RigConfig& config)
         edges.add("soft_m", json::Value::makeNumber(rig.edges.softM));
         edges.add("steps", json::Value::makeInteger(rig.edges.steps));
         o.add("real_world", json::Value::makeNumber(rig.realWorld));
+        if (rig.outline) {
+            json::Value& outline = o.add("outline", json::Value::makeObject());
+            outline.add("width_m", json::Value::makeNumber(rig.outline->widthM));
+            outline.add("color", triple(rig.outline->color));
+        }
         o.add("masks", masksValue(rig.masks));
         o.add("wheels", devicesValue(rig.wheels));
         o.add("button_boxes", devicesValue(rig.buttonBoxes));
@@ -907,6 +930,7 @@ ActiveMasks activeMasks(const RigConfig& config)
     }
     out.ok = true;
     out.rigId = rig->id;
+    out.outline = rig->outline.value_or(OutlineConfig{});
     addMasks(rig->masks, MaskOwner::Rig, rig->id, *rig, out);
     if (const DeviceConfig* wheel = findDevice(rig->wheels, rig->activeWheel)) {
         addMasks(wheel->masks, MaskOwner::Wheel, wheel->id, *rig, out);

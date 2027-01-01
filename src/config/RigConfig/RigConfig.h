@@ -76,6 +76,13 @@ struct EdgeConfig {
     int steps = 0;       // rings in the ramp, 1 to 8
 };
 
+// The line around each mask while the outline view is on (mask-switches.cfg, outline). These
+// are the values for a rig without an "outline"; schemas/rig.schema.json states them too.
+struct OutlineConfig {
+    double widthM = 0.004;                         // outside the mask's edge, metres
+    std::array<double, 3> color{{0.1, 1.0, 0.4}};  // red, green, blue, 0 to 1
+};
+
 // A wheel or a button box.
 struct DeviceConfig {
     std::string id;
@@ -90,6 +97,7 @@ struct RigProfile {
     std::optional<std::string> activeButtonBox;  // null in the file: none
     EdgeConfig edges;
     double realWorld = 0.0;  // 1: only the real world inside a mask, 0.5: half and half
+    std::optional<OutlineConfig> outline;  // missing in the file: the built-in values apply
     std::vector<MaskConfig> masks;
     std::vector<DeviceConfig> wheels;
     std::vector<DeviceConfig> buttonBoxes;
@@ -109,6 +117,7 @@ struct RigConfig {
 // shape only). UT-01 compares with these.
 bool operator==(const MaskConfig& a, const MaskConfig& b);
 bool operator==(const EdgeConfig& a, const EdgeConfig& b);
+bool operator==(const OutlineConfig& a, const OutlineConfig& b);
 bool operator==(const DeviceConfig& a, const DeviceConfig& b);
 bool operator==(const RigProfile& a, const RigProfile& b);
 bool operator==(const RigConfig& a, const RigConfig& b);
@@ -183,6 +192,7 @@ struct ActiveMasks {
     bool ok = false;       // the active rig was found
     std::string rigId;
     std::vector<ActiveMask> masks;      // enabled rig masks, then the active wheel's, then the active button box's
+    OutlineConfig outline;              // the rig's, else the built-in values
     std::vector<std::string> problems;  // a mask left out (invalid after its margin), or why !ok
 };
 
