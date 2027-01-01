@@ -71,7 +71,8 @@ bool operator==(const OutlineConfig& a, const OutlineConfig& b) { return a.width
 bool operator==(const HandsConfig& a, const HandsConfig& b)
 {
     return a.marginM == b.marginM && a.softM == b.softM && a.steps == b.steps && a.holdS == b.holdS && a.wheelGrowM == b.wheelGrowM &&
-           a.minCutoffHz == b.minCutoffHz && a.speedGain == b.speedGain && a.speedCutoffHz == b.speedCutoffHz;
+           a.minCutoffHz == b.minCutoffHz && a.speedGain == b.speedGain && a.speedCutoffHz == b.speedCutoffHz && a.stillMarginM == b.stillMarginM &&
+           a.stillBelowMps == b.stillBelowMps && a.widenS == b.widenS;
 }
 
 bool operator==(const DeviceConfig& a, const DeviceConfig& b)
@@ -579,10 +580,13 @@ public:
         }
         const std::string ptr = json::appendPointer(rigPtr, "hands");
         HandsConfig c;
+        // Newer than the rest, so a file from before them is good too.
+        const auto newer = [&](const char* name, double& value) { return member(*v, name) == nullptr || number(*v, ptr, name, value); };
         if (!number(*v, ptr, "margin_m", c.marginM) || !number(*v, ptr, "soft_m", c.softM) || !smallInteger(*v, ptr, "steps", c.steps) ||
             !number(*v, ptr, "hold_s", c.holdS) || !number(*v, ptr, "wheel_grow_m", c.wheelGrowM) ||
             !number(*v, ptr, "min_cutoff_hz", c.minCutoffHz) || !number(*v, ptr, "speed_gain", c.speedGain) ||
-            !number(*v, ptr, "speed_cutoff_hz", c.speedCutoffHz)) {
+            !number(*v, ptr, "speed_cutoff_hz", c.speedCutoffHz) || !newer("still_margin_m", c.stillMarginM) ||
+            !newer("still_below_mps", c.stillBelowMps) || !newer("widen_s", c.widenS)) {
             return false;
         }
         out = c;
@@ -763,6 +767,9 @@ json::Value rigToJsonValue(const RigConfig& config)
             hands.add("min_cutoff_hz", json::Value::makeNumber(rig.hands->minCutoffHz));
             hands.add("speed_gain", json::Value::makeNumber(rig.hands->speedGain));
             hands.add("speed_cutoff_hz", json::Value::makeNumber(rig.hands->speedCutoffHz));
+            hands.add("still_margin_m", json::Value::makeNumber(rig.hands->stillMarginM));
+            hands.add("still_below_mps", json::Value::makeNumber(rig.hands->stillBelowMps));
+            hands.add("widen_s", json::Value::makeNumber(rig.hands->widenS));
         }
         o.add("masks", masksValue(rig.masks));
         o.add("wheels", devicesValue(rig.wheels));

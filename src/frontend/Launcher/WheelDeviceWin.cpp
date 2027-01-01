@@ -176,15 +176,15 @@ private:
     HANDLE timer_ = nullptr;
 };
 
-// Opens iRacing's block for reading only, and lets go of it when iRacing stops.
-class IracingWheel final : public WheelDevice {
+// Opens iRacing's block for reading only.
+class IracingBlock {
 public:
-    ~IracingWheel() override { IracingWheel::close(); }
+    IracingBlock() = default;
+    ~IracingBlock() { close(); }
+    IracingBlock(const IracingBlock&) = delete;
+    IracingBlock& operator=(const IracingBlock&) = delete;
 
-    std::vector<FoundDevice> list(std::string&) override { return {{"iRacing's telemetry", true}}; }
-    bool givesAngle() const override { return true; }
-
-    bool open(std::size_t, config::WheelAxisName, detection::WheelAxis&, std::string& error) override
+    void open()
     {
         close();
         mapping_ = OpenFileMappingW(FILE_MAP_READ, FALSE, kIracingMemoryName);
@@ -195,25 +195,8 @@ public:
         if (block_ != nullptr && VirtualQuery(block_, &info, sizeof(info)) != 0) {
             size_ = info.RegionSize;
         }
-        long raw = 0;
-        if (read(raw, error)) {
-            return true;
-        }
-        close();
-        return false;
     }
-
-    bool read(long& raw, std::string& error) override
-    {
-        double angleRad = 0.0;
-        if (!readIracingAngle(block_, size_, angleRad, error)) {
-            return false;
-        }
-        raw = static_cast<long>(std::clamp(angleRad, -100.0, 100.0) * 1.0e6);
-        return true;
-    }
-
-    void close() override
+    void close()
     {
         if (block_ != nullptr) {
             UnmapViewOfFile(block_);
@@ -225,8 +208,8 @@ public:
         }
         size_ = 0;
     }
-
-    void wait(int ms) override { Sleep(static_cast<DWORD>(ms)); }
+    const unsigned char* data() const { return block_; }
+    std::size_t size() const { return size_; }
 
 private:
     HANDLE mapping_ = nullptr;
@@ -234,9 +217,57 @@ private:
     std::size_t size_ = 0;
 };
 
+// Lets go of the block when iRacing stops.
+class IracingWheel final : public WheelDevice {
+public:
+    std::vector<FoundDevice> list(std::string&) override { return {{"iRacing's telemetry", true}}; }
+    bool givesAngle() const override { return true; }
+
+    bool open(std::size_t, config::WheelAxisName, detection::WheelAxis&, std::string& error) override
+    {
+        block_.open();
+        long raw = 0;
+        if (read(raw, error)) {
+            return true;
+        }
+        block_.close();
+        return false;
+    }
+
+    bool read(long& raw, std::string& error) override
+    {
+        double angleRad = 0.0;
+        if (!readIracingAngle(block_.data(), block_.size(), angleRad, error)) {
+            return false;
+        }
+        raw = static_cast<long>(std::clamp(angleRad, -100.0, 100.0) * 1.0e6);
+        return true;
+    }
+
+    void close() override { block_.close(); }
+    void wait(int ms) override { Sleep(static_cast<DWORD>(ms)); }
+
+private:
+    IracingBlock block_;
+};
+
 }  // namespace
 
 std::unique_ptr<WheelDevice> makeIracingWheel() { return std::make_unique<IracingWheel>(); }
+
+std::function<std::optional<wheel::CarState>()> makeIracingCar()
+{
+    return [block = std::make_shared<IracingBlock>()]() -> std::optional<wheel::CarState> {
+        if (block->data() == nullptr) {
+            block->open();
+        }
+        const std::optional<wheel::CarState> car = readIracingCar(block->data(), block->size());
+        if (!car) {
+            block->close();  // holding it would keep an ended iRacing's block alive
+        }
+        return car;
+    };
+}
 
 std::unique_ptr<WheelDevice> makeDirectInputWheel(void* hwnd, std::string& error)
 {

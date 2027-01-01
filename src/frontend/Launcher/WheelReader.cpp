@@ -158,6 +158,7 @@ void WheelThread::run(const std::function<Parts(std::string& error)>& make)
     }
     wheel::WheelShareWriter writer(*parts.share);
     WheelReader reader(*parts.device, writer);
+    std::optional<std::int64_t> lastCarNs;
     while (!stop_) {
         int pollMs = 0;
         {
@@ -165,7 +166,14 @@ void WheelThread::run(const std::function<Parts(std::string& error)>& make)
             reader.use(settings_);
             pollMs = settings_.input.pollMs;
         }
-        reader.step(steadyNs());
+        const std::int64_t now = steadyNs();
+        reader.step(now);
+        if (parts.car && (!lastCarNs || now - *lastCarNs >= kCarPeriodNs)) {
+            lastCarNs = now;
+            if (const std::optional<wheel::CarState> car = parts.car()) {
+                writer.publishCar(*car, now);
+            }
+        }
         {
             std::lock_guard<std::mutex> lock(mutex_);
             status_ = reader.status();

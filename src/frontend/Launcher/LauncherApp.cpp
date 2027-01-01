@@ -1578,6 +1578,7 @@ void LauncherApp::updateWheel()
         wheelinput::WheelThread::Parts parts;
         parts.device = source == config::AngleSource::IRacing ? wheelinput::makeIracingWheel() : wheelinput::makeDirectInputWheel(hwnd, error);
         if (parts.device) {
+            parts.car = wheelinput::makeIracingCar();
             wheel::PanelError shareError;
             parts.share = wheel::makeWindowsWheelShareOs(shareError);
             if (!parts.share) {

@@ -96,6 +96,9 @@ struct HandsConfig {
     double minCutoffHz = 1.5;    // smoothing (PoseFilter)
     double speedGain = 30.0;
     double speedCutoffHz = 5.0;
+    double stillMarginM = 0.04;   // more margin while the car stands still or is in the pits (M12)
+    double stillBelowMps = 0.5;   // slower than this is still
+    double widenS = 0.3;          // from one margin to the other
 };
 
 // A wheel or a button box.

@@ -100,7 +100,10 @@ public:
     struct Parts {
         std::unique_ptr<WheelDevice> device;
         std::unique_ptr<wheel::WheelShareOs> share;
+        // What the game says about the car, asked every kCarPeriodNs; may be empty (M12, SR-05).
+        std::function<std::optional<wheel::CarState>()> car;
     };
+    static constexpr std::int64_t kCarPeriodNs = 200000000;  // fixed mechanics: the masks take longer to widen
     // make is called on the thread; without a device the thread ends and status says why.
     WheelThread(const WheelSettings& settings, std::function<Parts(std::string& error)> make);
     ~WheelThread();

@@ -255,7 +255,10 @@
             "wheel_grow_m": { "type": "number", "minimum": 0, "maximum": 0.3, "description": "After that, and while a hand isn't tracked at all, the wheel's first torus mask (its rim) grows by this much, in metres, so a hand on the wheel still shows." },
             "min_cutoff_hz": { "type": "number", "exclusiveMinimum": 0, "maximum": 60, "description": "Smoothing of a hand at rest, in Hz: lower shakes less." },
             "speed_gain": { "type": "number", "minimum": 0, "maximum": 1000, "description": "Smoothing of a moving hand, in Hz per m/s: higher lags less." },
-            "speed_cutoff_hz": { "type": "number", "exclusiveMinimum": 0, "maximum": 60, "description": "Smoothing of the measured speed, in Hz." }
+            "speed_cutoff_hz": { "type": "number", "exclusiveMinimum": 0, "maximum": 60, "description": "Smoothing of the measured speed, in Hz." },
+            "still_margin_m": { "type": "number", "minimum": 0, "maximum": 0.2, "description": "Added to margin_m while the car stands still or is in the pits, in metres, so you see more around your hands when you reach for something. iRacing only, and the launcher has to run. 0 switches it off. Optional; 0.04 when missing." },
+            "still_below_mps": { "type": "number", "minimum": 0, "maximum": 10, "description": "Below this speed the car stands still, in metres a second. Optional; 0.5 when missing." },
+            "widen_s": { "type": "number", "minimum": 0, "maximum": 5, "description": "Time from one margin to the other, in seconds. Optional; 0.3 when missing." }
           }
         },
         "masks": {
