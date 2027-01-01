@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simracingxr.local/schemas/diagnostics.schema.json",
+  "title": "SimRacingXR diagnostics (diagnostics.json)",
+  "description": "What the layer writes down while a game runs (milestone M11; SR-07, SR-08, SR-15, IF-06, IF-09). Read from %LOCALAPPDATA%\\SimRacingXR\\config\\diagnostics.json; a saved change takes effect within a sample, also in a running game. Without the file the copy of config/diagnostics.json built into SimRacingXR is used. Everything stays on this PC.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "mode", "sample_ms", "keep_csv", "warmup_s", "budgets"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path or URL of this schema, for editors. Ignored by SimRacingXR."
+    },
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "description": "File format version. 1 is the only format so far; any other value is refused."
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["production", "development"],
+      "description": "production: the log and the run health summary. development: also a CSV with a row a sample, in %LOCALAPPDATA%\\SimRacingXR\\logs."
+    },
+    "sample_ms": {
+      "type": "integer",
+      "minimum": 250,
+      "maximum": 60000,
+      "description": "Time between two samples, in milliseconds."
+    },
+    "keep_csv": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "description": "How many CSV files to keep. The oldest go when a new one starts."
+    },
+    "warmup_s": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3600,
+      "description": "Seconds at the start that the summary leaves out, while the game loads."
+    },
+    "budgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hook_cpu_ms", "mask_gpu_ms"],
+      "description": "What the summary passes or fails against, in milliseconds per frame (SR-07).",
+      "properties": {
+        "hook_cpu_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "description": "The layer's own processor time."
+        },
+        "mask_gpu_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "description": "The graphics time of the masks, both eyes together."
+        }
+      }
+    }
+  }
+}

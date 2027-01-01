@@ -48,6 +48,8 @@ srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/input.schema.json" SRXR
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/input.json" SRXR_INPUT_DEFAULT_BYTES)
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/pipeline.schema.json" SRXR_PIPELINE_SCHEMA_BYTES)
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/pipeline.json" SRXR_PIPELINE_DEFAULT_BYTES)
+srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/diagnostics.schema.json" SRXR_DIAGNOSTICS_SCHEMA_BYTES)
+srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/diagnostics.json" SRXR_DIAGNOSTICS_DEFAULT_BYTES)
 set(SRXR_CONFIG_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedConfigData.cpp")
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/EmbeddedConfig/EmbeddedConfigData.cpp.in" "${SRXR_CONFIG_GENERATED}" @ONLY)
 
@@ -83,6 +85,7 @@ add_library(srxr_config STATIC
     RimCalibration/RimCalibration.cpp
     InputConfig/InputConfig.cpp
     PipelineConfig/PipelineConfig.cpp
+    DiagnosticsConfig/DiagnosticsConfig.cpp
     "${SRXR_CONFIG_GENERATED}")
 target_include_directories(srxr_config PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Json"
@@ -92,7 +95,8 @@ target_include_directories(srxr_config PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/RigConfig"
     "${CMAKE_CURRENT_SOURCE_DIR}/RimCalibration"
     "${CMAKE_CURRENT_SOURCE_DIR}/InputConfig"
-    "${CMAKE_CURRENT_SOURCE_DIR}/PipelineConfig")
+    "${CMAKE_CURRENT_SOURCE_DIR}/PipelineConfig"
+    "${CMAKE_CURRENT_SOURCE_DIR}/DiagnosticsConfig")
 target_link_libraries(srxr_config PUBLIC srxr_detection)
 target_compile_features(srxr_config PUBLIC cxx_std_17)
 
