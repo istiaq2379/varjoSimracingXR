@@ -20,6 +20,7 @@
 
 #include "ConfigLoader.h"
 #include "JsonValue.h"
+#include "GameLight.h"
 #include "MaskGeometry.h"
 #include "RigKinematics.h"
 
@@ -108,6 +109,20 @@ struct HandsConfig {
     double widenS = 0.3;          // from one margin to the other
 };
 
+// The shade over the masks by the game's light (M21, SR-23). Off for a rig without "light";
+// schemas/rig.schema.json states the values the settings page starts with.
+struct LightConfig {
+    bool enabled = false;
+    double strength = 1.0;
+    double darkest = 0.25;
+    double tint = 0.5;
+    double darkLevel = 0.005;
+    double brightLevel = 0.2;
+    double grey = 0.18;
+    double adaptS = 0.4;
+    std::array<double, 4> area{{0.2, 0.2, 0.8, 0.6}};  // left, top, right, bottom of the game's picture
+};
+
 // A wheel or a button box.
 struct DeviceConfig {
     std::string id;
@@ -124,6 +139,7 @@ struct RigProfile {
     double realWorld = 0.0;  // 1: only the real world inside a mask, 0.5: half and half
     std::optional<OutlineConfig> outline;  // missing in the file: the built-in values apply
     std::optional<HandsConfig> hands;      // the same
+    std::optional<LightConfig> light;      // missing in the file: off
     std::vector<MaskConfig> masks;
     std::vector<DeviceConfig> wheels;
     std::vector<DeviceConfig> buttonBoxes;
@@ -146,6 +162,7 @@ bool operator==(const MaskConfig& a, const MaskConfig& b);
 bool operator==(const EdgeConfig& a, const EdgeConfig& b);
 bool operator==(const OutlineConfig& a, const OutlineConfig& b);
 bool operator==(const HandsConfig& a, const HandsConfig& b);
+bool operator==(const LightConfig& a, const LightConfig& b);
 bool operator==(const DeviceConfig& a, const DeviceConfig& b);
 bool operator==(const RigProfile& a, const RigProfile& b);
 bool operator==(const RigConfig& a, const RigConfig& b);
@@ -156,7 +173,8 @@ inline bool operator!=(const RigConfig& a, const RigConfig& b) { return !(a == b
 
 // The checks after the schema: rig ids unique, active_rig names a rig; per rig, wheel
 // ids and button box ids unique; mask ids unique per rig, wheel and button box; a torus's minor_radius_m +
-// margin_m below its major_radius_m, and, when its soft edge (its soft_m, else the rig's
+// margin_m below its major_radius_m; a light's dark_level below its bright_level and its area
+// not empty; and, when its soft edge (its soft_m, else the rig's
 // edges.soft_m) is above 0, minor_radius_m + margin_m + soft edge below it too (the
 // layer's outermost soft ring); per rig, the enabled masks of the rig, its active wheel
 // and its active button box within kMaxMaskMeshVertices. False with the field named in error, e.g.
@@ -226,6 +244,7 @@ struct ActiveMasks {
     std::optional<detection::Torus> rim;     // that mask, with its margin
     HandsConfig hands;                       // the rig's, else the built-in values
     float handsRealWorld = 1.0f;             // the rig's real_world
+    detection::GameLightSettings light;      // the rig's, else off
     std::vector<std::string> problems;  // a mask left out (invalid after its margin), or why !ok
 };
 

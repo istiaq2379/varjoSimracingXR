@@ -262,6 +262,33 @@
             }
           }
         },
+        "light": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "strength", "darkest", "tint", "dark_level", "bright_level", "grey", "adapt_s", "area"],
+          "description": "Shades what shows through the masks by the light in the game's picture: darker in a tunnel or at night, a little of its colour at dusk (M21). It can't make anything brighter than the headset's cameras show it. Optional; off when missing.",
+          "default": {
+            "enabled": true, "strength": 1.0, "darkest": 0.25, "tint": 0.5, "dark_level": 0.005, "bright_level": 0.2,
+            "grey": 0.18, "adapt_s": 0.4, "area": [0.2, 0.2, 0.8, 0.6]
+          },
+          "properties": {
+            "enabled": { "type": "boolean", "description": "Switches the shading on." },
+            "strength": { "type": "number", "minimum": 0, "maximum": 1, "description": "How much of the shade is used. 0 is none, 1 is all of it." },
+            "darkest": { "type": "number", "minimum": 0.05, "maximum": 1, "description": "The least light left in the dark, as a share of what the cameras show. Never 0, so your hands and wheel stay visible." },
+            "tint": { "type": "number", "minimum": 0, "maximum": 1, "description": "How much of the colour of the game's light is taken over. 0 only darkens." },
+            "dark_level": { "type": "number", "minimum": 0.0001, "maximum": 1, "description": "Mean brightness of the game's picture (linear, 1 is white) at which the masks are at their darkest. Must be below bright_level. The layer's log has the measured brightness." },
+            "bright_level": { "type": "number", "minimum": 0.0001, "maximum": 1, "description": "Mean brightness of the game's picture (linear, 1 is white) from which on nothing is shaded." },
+            "grey": { "type": "number", "minimum": 0.01, "maximum": 1, "description": "Brightness of a middle grey part of your rig in the camera picture (linear, 1 is white). Only for the tint: higher makes it stronger." },
+            "adapt_s": { "type": "number", "minimum": 0, "maximum": 10, "description": "How long a change of light takes, in seconds: after this time about two thirds of it is done." },
+            "area": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": { "type": "number", "minimum": 0, "maximum": 1 },
+              "description": "The part of the game's picture that is measured: left, top, right and bottom, 0 to 1 from the top left corner. The built-in one is the windscreen."
+            }
+          }
+        },
         "hands": {
           "type": "object",
           "additionalProperties": false,

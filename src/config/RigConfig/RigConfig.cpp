@@ -77,6 +77,12 @@ bool operator==(const HandsConfig& a, const HandsConfig& b)
            a.stillBelowMps == b.stillBelowMps && a.widenS == b.widenS;
 }
 
+bool operator==(const LightConfig& a, const LightConfig& b)
+{
+    return a.enabled == b.enabled && a.strength == b.strength && a.darkest == b.darkest && a.tint == b.tint && a.darkLevel == b.darkLevel &&
+           a.brightLevel == b.brightLevel && a.grey == b.grey && a.adaptS == b.adaptS && a.area == b.area;
+}
+
 bool operator==(const DeviceConfig& a, const DeviceConfig& b)
 {
     return a.id == b.id && a.name == b.name && a.masks == b.masks;
@@ -86,7 +92,7 @@ bool operator==(const RigProfile& a, const RigProfile& b)
 {
     return a.id == b.id && a.name == b.name && a.activeWheel == b.activeWheel &&
            a.activeButtonBox == b.activeButtonBox && a.edges == b.edges && a.realWorld == b.realWorld &&
-           a.outline == b.outline && a.hands == b.hands && a.masks == b.masks && a.wheels == b.wheels && a.buttonBoxes == b.buttonBoxes;
+           a.outline == b.outline && a.hands == b.hands && a.light == b.light && a.masks == b.masks && a.wheels == b.wheels && a.buttonBoxes == b.buttonBoxes;
 }
 
 bool operator==(const RigConfig& a, const RigConfig& b)
@@ -302,6 +308,28 @@ bool checkMeshSize(const json::Value& rig, const std::string& rigPtr, double rig
     return true;
 }
 
+// What the schema can't say of a rig's "light".
+bool checkLight(const json::Value& rig, const std::string& rigPtr, std::string& error)
+{
+    const json::Value* light = member(rig, "light");
+    if (light == nullptr) {
+        return true;
+    }
+    const std::string ptr = json::appendPointer(rigPtr, "light");
+    const json::Value* dark = member(*light, "dark_level");
+    if (dark != nullptr && !(dark->number < numberOr(*light, "bright_level", 0.0))) {
+        error = json::describeField(json::appendPointer(ptr, "dark_level"), *dark, "must be below bright_level");
+        return false;
+    }
+    const std::vector<json::Value>* area = arrayMember(*light, "area");
+    if (area != nullptr && area->size() == 4 && !((*area)[0].number < (*area)[2].number && (*area)[1].number < (*area)[3].number)) {
+        error = json::describeField(json::appendPointer(ptr, "area"), *member(*light, "area"),
+                                    "must be left, top, right, bottom, with left below right and top below bottom");
+        return false;
+    }
+    return true;
+}
+
 }  // namespace
 
 bool checkRigDocument(const json::Value& document, std::string& error)
@@ -340,7 +368,7 @@ bool checkRigDocument(const json::Value& document, std::string& error)
                 }
             }
         }
-        if (!checkMeshSize(rig, rigPtr, rigSoft, rigSteps, error)) {
+        if (!checkLight(rig, rigPtr, error) || !checkMeshSize(rig, rigPtr, rigSoft, rigSteps, error)) {
             return false;
         }
     }
@@ -606,6 +634,40 @@ public:
         return true;
     }
 
+    bool light(const json::Value& rig, const std::string& rigPtr, std::optional<LightConfig>& out)
+    {
+        out.reset();
+        const json::Value* v = field(rig, rigPtr, "light", json::Type::Object, false);
+        if (v == nullptr) {
+            return member(rig, "light") == nullptr;  // optional
+        }
+        const std::string ptr = json::appendPointer(rigPtr, "light");
+        LightConfig c;
+        const json::Value* enabled = field(*v, ptr, "enabled", json::Type::Bool, true);
+        if (enabled == nullptr || !number(*v, ptr, "strength", c.strength) || !number(*v, ptr, "darkest", c.darkest) ||
+            !number(*v, ptr, "tint", c.tint) || !number(*v, ptr, "dark_level", c.darkLevel) || !number(*v, ptr, "bright_level", c.brightLevel) ||
+            !number(*v, ptr, "grey", c.grey) || !number(*v, ptr, "adapt_s", c.adaptS)) {
+            return false;
+        }
+        c.enabled = enabled->boolean;
+        const json::Value* area = field(*v, ptr, "area", json::Type::Array, true);
+        if (area == nullptr) {
+            return false;
+        }
+        const std::string areaPtr = json::appendPointer(ptr, "area");
+        if (area->items.size() != c.area.size()) {
+            return fail(*area, areaPtr, "must have 4 numbers");
+        }
+        for (std::size_t k = 0; k < c.area.size(); ++k) {
+            if (area->items[k].type != json::Type::Number) {
+                return fail(area->items[k], areaPtr, "must hold numbers");
+            }
+            c.area[k] = area->items[k].number;
+        }
+        out = c;
+        return true;
+    }
+
     bool rig(const json::Value& v, const std::string& ptr, RigProfile& out)
     {
         if (v.type != json::Type::Object) {
@@ -620,7 +682,8 @@ public:
         const std::string edgesPtr = json::appendPointer(ptr, "edges");
         return number(*edges, edgesPtr, "soft_m", out.edges.softM) &&
                smallInteger(*edges, edgesPtr, "steps", out.edges.steps) &&
-               number(v, ptr, "real_world", out.realWorld) && outline(v, ptr, out.outline) && hands(v, ptr, out.hands) && masks(v, ptr, true, out.masks) &&
+               number(v, ptr, "real_world", out.realWorld) && outline(v, ptr, out.outline) && hands(v, ptr, out.hands) &&
+               light(v, ptr, out.light) && masks(v, ptr, true, out.masks) &&
                devices(v, ptr, "wheels", out.wheels) && devices(v, ptr, "button_boxes", out.buttonBoxes);
     }
 
@@ -789,6 +852,21 @@ json::Value rigToJsonValue(const RigConfig& config)
             hands.add("still_margin_m", json::Value::makeNumber(rig.hands->stillMarginM));
             hands.add("still_below_mps", json::Value::makeNumber(rig.hands->stillBelowMps));
             hands.add("widen_s", json::Value::makeNumber(rig.hands->widenS));
+        }
+        if (rig.light) {
+            json::Value& light = o.add("light", json::Value::makeObject());
+            light.add("enabled", json::Value::makeBool(rig.light->enabled));
+            light.add("strength", json::Value::makeNumber(rig.light->strength));
+            light.add("darkest", json::Value::makeNumber(rig.light->darkest));
+            light.add("tint", json::Value::makeNumber(rig.light->tint));
+            light.add("dark_level", json::Value::makeNumber(rig.light->darkLevel));
+            light.add("bright_level", json::Value::makeNumber(rig.light->brightLevel));
+            light.add("grey", json::Value::makeNumber(rig.light->grey));
+            light.add("adapt_s", json::Value::makeNumber(rig.light->adaptS));
+            json::Value& area = light.add("area", json::Value::makeArray());
+            for (const double edge : rig.light->area) {
+                area.push(json::Value::makeNumber(edge));
+            }
         }
         o.add("masks", masksValue(rig.masks));
         o.add("wheels", devicesValue(rig.wheels));
@@ -1018,6 +1096,18 @@ ActiveMasks activeMasks(const RigConfig& config)
     out.outline = rig->outline.value_or(OutlineConfig{});
     out.hands = rig->hands.value_or(HandsConfig{});
     out.handsRealWorld = static_cast<float>(rig->realWorld);
+    const LightConfig light = rig->light.value_or(LightConfig{});
+    out.light.enabled = light.enabled;
+    out.light.strength = static_cast<float>(light.strength);
+    out.light.darkest = static_cast<float>(light.darkest);
+    out.light.tint = static_cast<float>(light.tint);
+    out.light.darkLevel = static_cast<float>(light.darkLevel);
+    out.light.brightLevel = static_cast<float>(light.brightLevel);
+    out.light.grey = static_cast<float>(light.grey);
+    out.light.adaptS = static_cast<float>(light.adaptS);
+    for (std::size_t k = 0; k < light.area.size(); ++k) {
+        out.light.area[k] = static_cast<float>(light.area[k]);
+    }
     addMasks(rig->masks, MaskOwner::Rig, rig->id, *rig, out);
     if (const DeviceConfig* wheel = findDevice(rig->wheels, rig->activeWheel)) {
         for (const MaskConfig& m : wheel->masks) {
