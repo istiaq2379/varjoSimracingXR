@@ -119,6 +119,16 @@ TEST_F(RigProfilesTest, UT43_OwnMasksOfEveryShape)
     EXPECT_EQ(1u, active().masks.size());
 }
 
+TEST_F(RigProfilesTest, UT43_AMaskIsSwitchedByItsId)
+{
+    const bool before = active().wheels[0].masks[0].enabled;
+    expectDone(toggleMask(rig, active().wheels[0].masks[0].id), active().wheels[0].masks[0].id);
+    EXPECT_EQ(!before, active().wheels[0].masks[0].enabled);
+    rig.rigs[0].activeWheel.reset();
+    const cfg::RigConfig none = rig;
+    expectRefused(toggleMask(rig, rig.rigs[0].wheels[0].masks[0].id), none);
+}
+
 TEST_F(RigProfilesTest, UT43_WhatCantBeDoneChangesNothing)
 {
     const cfg::RigConfig before = rig;
