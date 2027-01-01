@@ -1181,6 +1181,17 @@ void LauncherApp::drawRigMasks()
         drawProfileButtons(ProfileKind::Mask, m != nullptr ? m->id : std::string(), m != nullptr ? m->name : std::string());
     }
     changed |= drawProfileWindow();
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Show legs and pedals")) {
+        config::RigConfig next = ed.config();
+        const profiles::Change change = profiles::addFootwell(next);
+        if (change.ok()) {
+            noteEdit(ed.replace(next, std::make_pair(config::MaskOwner::Rig, change.id)));
+        } else {
+            rigError_ = change.error;
+        }
+    }
+    ImGui::SetItemTooltip("Switches on two masks for the footwell, and adds them when this rig has none. Move and size them like any other.");
     rig = ed.activeRig();
 
     // The selected mask.
@@ -1215,6 +1226,34 @@ void LauncherApp::drawRigMasks()
                 noteEdit(ed.setTurnsWithWheel(*ed.selected(), turns));
             }
             ImGui::SetItemTooltip("For spokes, buttons and a display on the wheel. A round rim looks the same turned, so it doesn't need it.");
+        }
+        if (buttons_) {
+            const rigmask::MaskRef selected = *ed.selected();
+            if (lightFor_ && !(*lightFor_ == selected)) {
+                lightFor_.reset();
+                updateButtons();
+            }
+            if (m->button) {
+                ImGui::Text("Lit by button %d of %s", m->button->button, m->button->device.c_str());
+                ImGui::SameLine();
+                if (ImGui::SmallButton("No button")) {
+                    noteEdit(ed.setButton(selected, std::nullopt));
+                }
+            } else if (ImGui::Button(lightFor_ ? "Cancel##light" : "Light it with a button: click, then press it")) {
+                lightFor_ = lightFor_ ? std::nullopt : std::optional<rigmask::MaskRef>(selected);
+                learnButton_ = false;
+                updateButtons();
+            }
+            ImGui::SetItemTooltip("While you hold the button the mask shows only the real world. Choose less real world for the mask to see the difference.");
+            if (lightFor_) {
+                ImGui::SameLine();
+                ImGui::TextColored(kAmber, "Press the button now.");
+                if (const std::optional<buttons::LearnedButton> learned = buttons_->takeLearned()) {
+                    lightFor_.reset();
+                    noteEdit(ed.setButton(selected, config::MaskButton{learned->device, learned->button}));
+                    updateButtons();
+                }
+            }
         }
 
         // rotation_deg is yaw, pitch, roll.
@@ -1824,14 +1863,15 @@ void LauncherApp::updateButtons()
         }
     }
     mapping_ = buttons::makeMapping(wheelStore_->input().actions, reserved);
-    const buttons::ListenSettings settings{mapping_.inputs, buttonGames_, wheelStore_->input().pollMs, learnButton_};
+    const buttons::ListenSettings settings{mapping_.inputs, buttonGames_, wheelStore_->input().pollMs, learnButton_ || lightFor_.has_value(),
+        rigStore_ && rigStore_->editable() ? buttons::lightButtons(rigStore_->editor().config()) : std::vector<config::MaskButton>()};
     if (buttons_) {
         buttons_->use(settings);
         return;
     }
     buttons_ = std::make_unique<buttons::ButtonThread>(
         settings, [hwnd = hwnd_](std::string& error) { return buttons::makeWindowsButtonInputs(hwnd, error); },
-        [hwnd = hwnd_] { win::postWake(hwnd); });
+        [hwnd = hwnd_] { win::postWake(hwnd); }, [](panel::PanelError& error) { return wheel::makeWindowsWheelShareOs(error); });
 }
 
 void LauncherApp::say(const std::string& text, bool failed)
@@ -2018,6 +2058,7 @@ void LauncherApp::drawButtons()
     ImGui::BeginDisabled(!ready);
     if (ImGui::Button(learnButton_ ? "Cancel" : "Add a button: click, then press it")) {
         learnButton_ = !learnButton_;
+        lightFor_.reset();
         updateButtons();
     }
     ImGui::EndDisabled();
@@ -2041,6 +2082,9 @@ void LauncherApp::drawButtons()
     }
     for (const std::string& missing : status.missing) {
         wrappedColored(kAmber, missing + ".");
+    }
+    if (!status.lightError.empty()) {
+        wrappedColored(kRed, "No button lights a mask in the game: " + status.lightError + ".");
     }
     if (!status.error.empty()) {
         wrappedColored(kRed, "Not listening to buttons: " + status.error + ".");

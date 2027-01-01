@@ -194,6 +194,8 @@ public:
     bool setEnabled(const MaskRef& ref, bool enabled);
     // turns_with_wheel: only a wheel's mask can turn, false for another.
     bool setTurnsWithWheel(const MaskRef& ref, bool turns);
+    // The button that lights the mask; nullopt: none.
+    bool setButton(const MaskRef& ref, const std::optional<config::MaskButton>& button);
 
     // Selects a listed mask: base sizes = its sizes, factor 100 %. False when the ref
     // names no mask.

@@ -63,6 +63,17 @@ Mapping makeMapping(const std::vector<config::Binding>& actions, const std::vect
     return mapping;
 }
 
+std::vector<config::MaskButton> lightButtons(const config::RigConfig& rig)
+{
+    std::vector<config::MaskButton> out;
+    for (const config::ActiveMask& mask : config::activeMasks(rig).masks) {
+        if (mask.button && std::find(out.begin(), out.end(), *mask.button) == out.end()) {
+            out.push_back(*mask.button);
+        }
+    }
+    return out;
+}
+
 std::vector<std::string> distinctNames(const std::vector<std::string>& names)
 {
     std::vector<std::string> out;
@@ -79,14 +90,18 @@ void ButtonListener::use(const ListenSettings& settings)
 {
     const bool inputsChanged = !(settings.inputs == settings_.inputs);
     const bool learnChanged = settings.learn != settings_.learn;
+    const bool lightsChanged = !(settings.lights == settings_.lights);
     settings_ = settings;
+    if (lightsChanged) {
+        lightUntilNs_.assign(settings_.lights.size(), std::nullopt);
+    }
     if (inputsChanged) {
         keysDown_.assign(settings_.inputs.size(), std::nullopt);
     }
     if (learnChanged) {
         learned_.reset();
     }
-    if (inputsChanged || learnChanged) {
+    if (inputsChanged || learnChanged || lightsChanged) {
         open_.erase(std::remove_if(open_.begin(), open_.end(), [this](const Open& o) { return !wanted(o.name); }), open_.end());
         lastTryNs_.reset();  // look now
     }
@@ -96,7 +111,8 @@ bool ButtonListener::wanted(const std::string& name) const
 {
     return settings_.learn || std::any_of(settings_.inputs.begin(), settings_.inputs.end(), [&](const MappedInput& input) {
                return !input.hotkey && input.binding.device == name;
-           });
+           }) ||
+           std::any_of(settings_.lights.begin(), settings_.lights.end(), [&](const config::MaskButton& light) { return light.device == name; });
 }
 
 void ButtonListener::connect(std::int64_t steadyNs)
@@ -107,6 +123,9 @@ void ButtonListener::connect(std::int64_t steadyNs)
     bool needed = settings_.learn;  // one may be plugged in meanwhile
     for (const MappedInput& input : settings_.inputs) {
         needed |= !input.hotkey && !isOpen(input.binding.device);
+    }
+    for (const config::MaskButton& light : settings_.lights) {
+        needed |= !isOpen(light.device);
     }
     if (!needed) {
         status_.missing.clear();
@@ -131,10 +150,18 @@ void ButtonListener::connect(std::int64_t steadyNs)
             status_.missing.push_back(name + ": " + error);
         }
     }
+    std::vector<std::string> names;
     for (const MappedInput& input : settings_.inputs) {
-        const std::string& name = input.binding.device;
+        if (!input.hotkey) {
+            names.push_back(input.binding.device);
+        }
+    }
+    for (const config::MaskButton& light : settings_.lights) {
+        names.push_back(light.device);
+    }
+    for (const std::string& name : names) {
         const std::string text = name + ": not connected";
-        if (!input.hotkey && std::find(status_.controllers.begin(), status_.controllers.end(), name) == status_.controllers.end() &&
+        if (std::find(status_.controllers.begin(), status_.controllers.end(), name) == status_.controllers.end() &&
             std::find(status_.missing.begin(), status_.missing.end(), text) == status_.missing.end()) {
             status_.missing.push_back(text);
         }
@@ -211,7 +238,29 @@ std::vector<config::Binding> ButtonListener::step(std::int64_t steadyNs)
     if (!settings_.learn) {
         stepKeys(pressed);
     }
+    stepLights(steadyNs);
     return pressed;
+}
+
+void ButtonListener::stepLights(std::int64_t steadyNs)
+{
+    lit_ = {};
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < settings_.lights.size(); ++i) {
+        const config::MaskButton& light = settings_.lights[i];
+        const auto device = std::find_if(open_.begin(), open_.end(), [&](const Open& o) { return o.name == light.device; });
+        const bool held = device != open_.end() && device->last && light.button >= 1 && light.button <= static_cast<int>(kMaxButtons) &&
+                          (*device->last)[static_cast<std::size_t>(light.button - 1)];
+        std::optional<std::int64_t>& until = lightUntilNs_[i];
+        if (held && !until) {
+            until = steadyNs + kShortestLightNs;
+        } else if (!held && until && steadyNs >= *until) {
+            until.reset();
+        }
+        if (until && count < lit_.size()) {
+            lit_[count++] = wheel::buttonKey(light.device, light.button);
+        }
+    }
 }
 
 std::optional<LearnedButton> ButtonListener::takeLearned() { return std::exchange(learned_, std::nullopt); }
@@ -219,12 +268,12 @@ std::optional<LearnedButton> ButtonListener::takeLearned() { return std::exchang
 // ---- ButtonThread --------------------------------------------------------------------------
 
 ButtonThread::ButtonThread(const ListenSettings& settings, std::function<std::unique_ptr<ButtonInputs>(std::string& error)> make,
-                           std::function<void()> notify)
+                           std::function<void()> notify, MakeShare makeShare)
     : settings_(settings)
 {
-    thread_ = std::thread([this, make = std::move(make), notify = std::move(notify)] {
+    thread_ = std::thread([this, make = std::move(make), notify = std::move(notify), makeShare = std::move(makeShare)] {
         try {
-            run(make, notify);
+            run(make, notify, makeShare);
         } catch (const std::exception& e) {
             std::lock_guard<std::mutex> lock(mutex_);
             status_ = ListenStatus{};
@@ -266,7 +315,8 @@ ListenStatus ButtonThread::status() const
     return status_;
 }
 
-void ButtonThread::run(const std::function<std::unique_ptr<ButtonInputs>(std::string& error)>& make, const std::function<void()>& notify)
+void ButtonThread::run(const std::function<std::unique_ptr<ButtonInputs>(std::string& error)>& make, const std::function<void()>& notify,
+                       const MakeShare& makeShare)
 {
     std::string error;
     const std::unique_ptr<ButtonInputs> inputs = make(error);
@@ -275,6 +325,14 @@ void ButtonThread::run(const std::function<std::unique_ptr<ButtonInputs>(std::st
         status_.error = error;
         return;
     }
+    panel::PanelError shareError;
+    const std::unique_ptr<wheel::WheelShareOs> share = makeShare ? makeShare(shareError) : nullptr;
+    std::optional<wheel::WheelShareWriter> writer;
+    if (share) {
+        writer.emplace(*share);
+        writer->start(shareError);
+    }
+    std::int64_t lastNs = 0;
     ButtonListener listener(*inputs);
     while (!stop_) {
         ListenSettings settings;
@@ -286,6 +344,10 @@ void ButtonThread::run(const std::function<std::unique_ptr<ButtonInputs>(std::st
         const std::int64_t now =
             std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         std::vector<config::Binding> pressed = listener.step(now);
+        lastNs = now;
+        if (writer) {
+            writer->publishButtons(listener.lit(), now);
+        }
         std::optional<LearnedButton> learned = listener.takeLearned();
         const bool news = !pressed.empty() || learned;
         {
@@ -299,11 +361,15 @@ void ButtonThread::run(const std::function<std::unique_ptr<ButtonInputs>(std::st
                 learned_ = std::move(learned);
             }
             status_ = listener.status();
+            status_.lightError = shareError.text;
         }
         if (news) {
             notify();
         }
-        inputs->wait(settings.inputs.empty() && !settings.learn ? kIdleMs : std::max(1, settings.pollMs));
+        inputs->wait(settings.inputs.empty() && settings.lights.empty() && !settings.learn ? kIdleMs : std::max(1, settings.pollMs));
+    }
+    if (writer) {
+        writer->publishButtons({}, lastNs);  // nothing stays lit without the launcher
     }
 }
 

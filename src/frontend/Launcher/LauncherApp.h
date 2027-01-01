@@ -277,6 +277,7 @@ private:
     std::unique_ptr<buttons::ButtonThread> buttons_;
     config::Binding newAction_;
     bool learnButton_ = false;
+    std::optional<rigmask::MaskRef> lightFor_;  // the mask whose button is asked for (M17)
     std::string buttonError_;
     std::string buttonInfo_;  // the last action
     bool buttonFailed_ = false;

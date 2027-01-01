@@ -351,8 +351,35 @@ Change addMask(cfg::RigConfig& config, cfg::MaskOwner owner, const std::string& 
     mask.softM.reset();
     mask.realWorld.reset();
     mask.turnsWithWheel = false;
+    mask.button.reset();
     masks->push_back(std::move(mask));
     return {masks->back().id, {}};
+}
+
+Change addFootwell(cfg::RigConfig& config)
+{
+    std::string error;
+    std::vector<cfg::MaskConfig>* masks = masksOf(config, cfg::MaskOwner::Rig, error);
+    const std::optional<cfg::RigProfile> builtIn = builtInRig();
+    if (masks == nullptr || !builtIn) {
+        return failed(masks == nullptr ? std::move(error) : "the built-in rig can't be read");
+    }
+    std::vector<cfg::MaskConfig> next = *masks;
+    for (const char* id : {"legs", "pedals"}) {
+        if (const auto mask = findId(next, id); mask != next.end()) {
+            mask->enabled = true;
+            continue;
+        }
+        const auto source = std::find_if(builtIn->masks.begin(), builtIn->masks.end(), [id](const cfg::MaskConfig& m) { return m.id == id; });
+        if (source == builtIn->masks.end() || next.size() >= kMaxMasks) {
+            return failed(source == builtIn->masks.end() ? std::string("the built-in rig has no ") + id + " mask"
+                                                         : "at most " + std::to_string(kMaxMasks) + " masks fit there");
+        }
+        next.push_back(*source);
+        next.back().enabled = true;
+    }
+    *masks = std::move(next);
+    return {"legs", {}};
 }
 
 Change renameMask(cfg::RigConfig& config, cfg::MaskOwner owner, const std::string& id, const std::string& name)

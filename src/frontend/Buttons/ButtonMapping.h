@@ -13,6 +13,8 @@
 
 #include "InputConfig.h"
 #include "RecenterHotkey.h"
+#include "RigConfig.h"
+#include "WheelShare.h"
 
 #include <atomic>
 #include <bitset>
@@ -74,7 +76,11 @@ struct ListenSettings {
     std::vector<std::string> games;  // process names; keys count only while one is in front
     int pollMs = 0;
     bool learn = false;  // listen to every controller, and report the next button instead of its action
+    std::vector<config::MaskButton> lights;  // the buttons that light a mask (M17)
 };
+
+// The buttons of the masks in use: the active rig's, its wheel's and its button box's that are on.
+std::vector<config::MaskButton> lightButtons(const config::RigConfig& rig);
 
 struct LearnedButton {
     std::string device;
@@ -85,11 +91,13 @@ struct ListenStatus {
     std::vector<std::string> controllers;  // at the last look
     std::vector<std::string> missing;      // mapped ones that aren't there or can't be read, with the cause
     std::string error;                     // why nothing is listened to
+    std::string lightError;                // why no button lights a mask in the game
 };
 
 class ButtonListener {
 public:
     static constexpr std::int64_t kRetryNs = 2000000000;  // fixed mechanics, as WheelReader's
+    static constexpr std::int64_t kShortestLightNs = 250000000;  // a quick tap is still seen
 
     explicit ButtonListener(ButtonInputs& inputs) : inputs_(inputs) {}
 
@@ -99,6 +107,8 @@ public:
     std::vector<config::Binding> step(std::int64_t steadyNs);
     // The button pressed while learning; once.
     std::optional<LearnedButton> takeLearned();
+    // The settings' lights that are held at the last step, or were kShortestLightNs ago.
+    wheel::PressedButtons lit() const { return lit_; }
     const ListenStatus& status() const { return status_; }
 
 private:
@@ -110,11 +120,14 @@ private:
     bool wanted(const std::string& name) const;
     void connect(std::int64_t steadyNs);
     void stepKeys(std::vector<config::Binding>& pressed);
+    void stepLights(std::int64_t steadyNs);
 
     ButtonInputs& inputs_;
     ListenSettings settings_;
     std::vector<Open> open_;
     std::vector<std::optional<bool>> keysDown_;  // by settings_.inputs
+    std::vector<std::optional<std::int64_t>> lightUntilNs_;  // by settings_.lights
+    wheel::PressedButtons lit_{};
     std::optional<std::int64_t> lastTryNs_;
     std::optional<LearnedButton> learned_;
     ListenStatus status_;
@@ -123,9 +136,11 @@ private:
 class ButtonThread {
 public:
     // make is called on the thread; nullptr ends it, and status says why. notify is called on
-    // the thread when take or takeLearned has something.
+    // the thread when take or takeLearned has something. makeShare, also called on it, is where
+    // the layer reads which masks are lit; without it none is.
+    using MakeShare = std::function<std::unique_ptr<wheel::WheelShareOs>(panel::PanelError& error)>;
     ButtonThread(const ListenSettings& settings, std::function<std::unique_ptr<ButtonInputs>(std::string& error)> make,
-                 std::function<void()> notify);
+                 std::function<void()> notify, MakeShare makeShare = nullptr);
     ~ButtonThread();
     ButtonThread(const ButtonThread&) = delete;
     ButtonThread& operator=(const ButtonThread&) = delete;
@@ -136,7 +151,7 @@ public:
     ListenStatus status() const;
 
 private:
-    void run(const std::function<std::unique_ptr<ButtonInputs>(std::string& error)>& make, const std::function<void()>& notify);
+    void run(const std::function<std::unique_ptr<ButtonInputs>(std::string& error)>& make, const std::function<void()>& notify, const MakeShare& makeShare);
 
     mutable std::mutex mutex_;  // the four below
     ListenSettings settings_;

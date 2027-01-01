@@ -161,6 +161,8 @@ Edits `%LOCALAPPDATA%\SimRacingXR\config\rig.json`, the file the layer takes its
 | Facets (cylinder, torus) | `segments`; `major_segments`, `minor_segments` | Facets of the mesh, within the schema's 3 to 256. |
 | Margin | `margin_m` | cm; grows the mask on every side. |
 | **Turns with the wheel** (a wheel's masks only) | `turns_with_wheel` | The mask turns about the rim's middle with the steering wheel (section 8). For spokes, buttons and a display; a round rim looks the same turned. Needs a rim (torus) in the same wheel. |
+| **Light it with a button** | `button` | Click it, then press the button. While that button is held, the mask shows only the real world in the game. The game still gets the press. To see a difference, the mask needs a real world blend below 100 %. |
+| **Show legs and pedals** | the rig's `legs` and `pedals` masks | Switches both on, and adds them to a rig that has none (UR-11). Then move and size them like any other. |
 | **Pitch**, **Roll**, **Yaw** | `rotation_deg` (yaw, pitch, roll) | Degrees. |
 | Position (centre), collapsed: x, y, z | `position_m` | cm, rig space (-z is forward). |
 | Own soft edge, Own real world blend | the mask's `soft_m`, `real_world` | Off: the key is left out and the rig's value applies. On: starts at the rig's value. |

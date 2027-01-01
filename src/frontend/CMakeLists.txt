@@ -169,7 +169,7 @@ srxr_frontend_warnings(srxr_wheel_logic)
 # UT-37). Builds anywhere; ButtonInputsWin is the launcher's.
 add_library(srxr_button_logic STATIC Buttons/ButtonMapping.cpp)
 target_include_directories(srxr_button_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Buttons")
-target_link_libraries(srxr_button_logic PUBLIC srxr_recenter_logic srxr_config Threads::Threads)
+target_link_libraries(srxr_button_logic PUBLIC srxr_panelshare srxr_recenter_logic srxr_config Threads::Threads)
 target_compile_features(srxr_button_logic PUBLIC cxx_std_17)
 srxr_frontend_warnings(srxr_button_logic)
 

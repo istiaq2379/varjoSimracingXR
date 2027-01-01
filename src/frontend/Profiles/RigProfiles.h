@@ -56,6 +56,9 @@ Change removeDevice(config::RigConfig& config, Device device, const std::string&
 
 // Switched on, where the built-in button box is (box, cylinder) or the built-in rim (torus).
 Change addMask(config::RigConfig& config, config::MaskOwner owner, const std::string& name, config::MaskShape shape);
+// The built-in legs and pedals masks (UR-11), for a rig that has none yet; those it has are
+// switched on. Neither moves: the seat and the pedals stay where they are in the rig.
+Change addFootwell(config::RigConfig& config);
 Change renameMask(config::RigConfig& config, config::MaskOwner owner, const std::string& id, const std::string& name);
 Change removeMask(config::RigConfig& config, config::MaskOwner owner, const std::string& id);
 // On or off, by id: the rig's own, else the fitted wheel's, else the fitted button box's.
