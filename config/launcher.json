@@ -24,6 +24,28 @@
       "layerProcess": "Le Mans Ultimate.exe",
       "mustNotBeRunning": ["Le Mans Ultimate.exe"],
       "note": "Start Steam first. Unverified: the path, the exe's name, whether +XR is still the way to start it in OpenXR (guides also name +VR), and whether Easy Anti-Cheat accepts the layer (IT-02). If it refuses, don't work around it."
+    },
+    {
+      "id": "ace",
+      "name": "Assetto Corsa EVO",
+      "exeCandidates": [
+        "%ProgramFiles(x86)%\\Steam\\steamapps\\common\\Assetto Corsa EVO\\AssettoCorsaEVO.exe"
+      ],
+      "arguments": [],
+      "layerProcess": "AssettoCorsaEVO.exe",
+      "mustNotBeRunning": ["AssettoCorsaEVO.exe"],
+      "note": "Start Steam first. Unverified: the path, the exe's name, and how the game is told to use OpenXR when it isn't started from Steam's own choice of modes."
+    },
+    {
+      "id": "eawrc",
+      "name": "EA Sports WRC",
+      "exeCandidates": [
+        "%ProgramFiles(x86)%\\Steam\\steamapps\\common\\EA SPORTS WRC\\WRC.exe"
+      ],
+      "arguments": [],
+      "layerProcess": "WRC.exe",
+      "mustNotBeRunning": ["WRC.exe"],
+      "note": "Switched off in games.json: players report that its anti-cheat closes the game when another program's OpenXR layer is loaded. Decide before you switch it on, and don't work around it. Path and exe name unverified."
     }
   ],
   "testMaskPanel": {

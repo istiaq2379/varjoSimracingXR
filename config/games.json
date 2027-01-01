@@ -22,6 +22,20 @@
       "exe": ["Le Mans Ultimate.exe"],
       "enabled": true,
       "quirks": { "graphics": "d3d11" }
+    },
+    {
+      "id": "ace",
+      "name": "Assetto Corsa EVO",
+      "exe": ["AssettoCorsaEVO.exe"],
+      "enabled": true,
+      "quirks": { "graphics": "d3d12" }
+    },
+    {
+      "id": "eawrc",
+      "name": "EA Sports WRC",
+      "exe": ["WRC.exe"],
+      "enabled": false,
+      "quirks": { "graphics": "d3d12" }
     }
   ]
 }
