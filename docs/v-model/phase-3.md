@@ -14,7 +14,7 @@
 
 - [ ] The `mode` field in diagnostics.json and its schema, shipped set to `production`
 - [ ] Logger, one-second CSV Sampler and optional Tracy CPU and GPU zones in profiling builds
-- [ ] Counters: core counters always on; all counters and per-frame and per-event timestamps in development mode
+- [x] Counters: core counters always on; all counters and per-frame and per-event timestamps in development mode (M20; not run on the rig)
 - [ ] Run health summary at session end, in the format in [proof.md](proof.md)
 - [x] CrashReporter: writer thread, buffers and dump path set up at load; chained unhandled-exception filter; one dump per process
 - [x] CrashReporter guard around each layer entry point in LayerDispatch (with varjo-xr4-integration-dev, IF-09), and CrashReporter in the bench
@@ -40,6 +40,7 @@
 | --- | --- | --- | --- | --- |
 | UT-16 | Sampler, Logger | Write 10 samples and 10 log lines, then end the session | Fixed CSV header and columns; all lines in the log; a health summary whose values match the samples | Not run |
 | UT-17 | GameProfiles, GameQuirks | iRacingSim64DX11.exe listed in games.json with its quirks, unknown.exe not | Only listed games enabled; the listed game's quirks come back as written | Pass on the Mac stand-in, M13 |
+| UT-32 | Counters | Count in production, then in development mode, from several threads; fill the ring of times past its end; run the Recorder in both modes | Only the core counts in production; no count or time lost; the newest times kept and the rest reported; the log, the summary and the times file agree | Pass on the Mac (M20) |
 
 ### Integration tests
 

@@ -6,12 +6,14 @@
 
 Diagnostics come in two tiers. Production diagnostics ship in the final product and are always on; they exist to leave crash data for later analysis. Development diagnostics are for development and rig tests; they show that each part runs as it should, and are off in the shipped defaults. The `mode` field in diagnostics.json picks the tier, so a Release build can be diagnosed on the rig without a rebuild.
 
-Built so far: the log with a size cap, the run health summary, the one-second samples and the CSV (M11), and crash dumps and records (M19). Still to come: the core counters, a timestamp per frame, and Tracy.
+Built so far: the log with a size cap, the run health summary, the one-second samples and the CSV (M11), crash dumps and records (M19), and the counters and a time for each frame (M20). Still to come: Tracy.
 
 | Tier | On when | What it gives | Cost |
 | --- | --- | --- | --- |
 | Production (SR-16) | Always, in every build | Minidump and crash record on a crash in the layer or the bench; info, warn and error log with rotation and a size cap; core counters (frames seen, errors, pass-through fallbacks); the run health summary | Nothing on the per-frame path beyond the core counters |
 | Development (SR-15) | `mode` is `development` in diagnostics.json | Everything above, plus all counters, a timestamp per frame and event, trace-level log, the one-second diagnostics CSV and, in a profiling build, Tracy zones | ≤ 0.05 ms CPU per frame at the default rate; one check of the mode when off |
+
+The counters (`src/diagnostics/Counters`) are one table for the whole process. Frames seen, pass-through fallbacks and errors always count and are in the run health summary and in a crash record. In development mode every hooked call and every mask drawn counts too, and each sample writes them to the log as a `counters ...` line. The times go to `SimRacingXR_Times_<start>.csv` and not to the log, whose size is capped: `time_s` as in the other CSV, the frame's number, and the moment (`wait_frame_returned`, `mask_drawn`, `end_frame_entered`, `end_frame_submitted`, `mask_fallback`, `error`, `space_changed`). The file ends at `times_mb`. The frame path puts them in a ring of 8192 in fixed memory, which the sampling thread empties. That is about 20 seconds of frames, so a longer `sample_ms` loses some, and the log says how many.
 
 Timestamps use the QueryPerformanceCounter clock, which is monotonic, and each log line also carries the wall-clock time, so a log lines up with a clip or a CSV. Tracy is built only into profiling builds, since its client listens on a network port; the shipped build has no Tracy code.
 
