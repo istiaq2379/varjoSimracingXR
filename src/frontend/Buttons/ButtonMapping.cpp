@@ -137,7 +137,11 @@ void ButtonListener::connect(std::int64_t steadyNs)
     lastTryNs_ = steadyNs;
     status_.error.clear();
     status_.missing.clear();
-    status_.controllers = distinctNames(inputs_.list(status_.error));
+    std::vector<std::string> controllers = distinctNames(inputs_.list(status_.error));
+    if (controllers != status_.controllers) {
+        open_.clear();  // of two with one name, the one that is left has the other's name now
+    }
+    status_.controllers = std::move(controllers);
     for (std::size_t i = 0; i < status_.controllers.size(); ++i) {
         const std::string& name = status_.controllers[i];
         if (!wanted(name) || isOpen(name)) {

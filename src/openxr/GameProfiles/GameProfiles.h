@@ -19,6 +19,7 @@
 namespace srxr::openxr {
 
 inline constexpr const char* kGamesFileName = "games.json";
+inline constexpr const char* kBenchId = "bench";  // our own test program, not a game
 
 struct GameQuirks {
     std::string graphics;  // "d3d11", "d3d12"; empty: not said

@@ -46,16 +46,21 @@ bool checkLauncher(const json::Value& document, std::string& error)
     if (const rigmask::RigPanelConfigResult panel = rigmask::parseRigPanelConfig(text, limits.limits); !panel.ok && !panel.sectionMissing) {
         refuse(panel.error);
     }
-    if (const recenter::SectionResult recenter = recenter::parseRecenterSection(text); !recenter.ok && !recenter.sectionMissing) {
+    const recenter::SectionResult recenter = recenter::parseRecenterSection(text);
+    if (!recenter.ok && !recenter.sectionMissing) {
         refuse(recenter.error);
     }
-    const maskswitch::HotkeysLoad keys = maskswitch::parseMaskHotkeys(text);
+    // One key for two jobs: the launcher would leave the second job without a key.
+    const std::optional<recenter::Hotkey> recenterKey = recenter.ok ? std::optional(recenter.hotkey) : std::nullopt;
+    maskswitch::HotkeysLoad keys = maskswitch::parseMaskHotkeys(text);
+    maskswitch::refuseRepeatedHotkeys(keys, recenterKey);
     for (const maskswitch::GroupHotkey& key : keys.keys) {
         if (!key.error.empty()) {
             refuse(key.error);
         }
     }
-    const menu::MenuConfig menu = menu::parseMenuConfig(text);
+    menu::MenuConfig menu = menu::parseMenuConfig(text);
+    menu::refuseRepeatedHotkey(menu, recenterKey, keys);
     if (!menu.error.empty()) {
         refuse(menu.error);
     }

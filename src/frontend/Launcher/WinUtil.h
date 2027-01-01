@@ -69,6 +69,8 @@ bool registerHotkey(void* hwnd, int id, const recenter::Hotkey& hotkey, std::str
 void unregisterHotkey(void* hwnd, int id);
 // Whether this key is held down now, whichever window has the focus.
 bool isKeyDown(std::uint32_t virtualKey);
+// The window, or one it opened such as a file window, is the one in use.
+bool isInFront(void* hwnd);
 
 // The exe file name of a running process, e.g. "iRacingSim64DX11.exe"; empty when there is
 // none with this id. A process that doesn't let itself be opened (a game's anti-cheat) is

@@ -225,6 +225,7 @@ private:
     menu::LayerStateReader layerState_;
     std::int64_t layerStateMs_ = 0;  // the next look at the file
     void readLayerState();
+    void addListedGames(std::vector<std::string>& processes) const;  // the ones switched on in games.json
     std::string activeRecenterKey() const;  // empty: none
 
     // Masks (rig.json, M4): limits from rig.schema.json, ranges from launcher.json's
@@ -279,6 +280,7 @@ private:
     std::unique_ptr<buttons::ButtonThread> buttons_;
     config::Binding newAction_;
     bool learnButton_ = false;
+    std::int64_t learnSeenMs_ = 0;  // when "Press the button now" was last drawn
     std::optional<rigmask::MaskRef> lightFor_;  // the mask whose button is asked for (M17)
     std::string buttonError_;
     std::string buttonInfo_;  // the last action

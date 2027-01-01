@@ -171,6 +171,8 @@ ImFont* loadFonts(float scale, float pixels)
 
 }  // namespace
 
+constexpr const wchar_t* kWindowClass = L"SimRacingXRLauncher";
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 {
     namespace sf = srxr::frontend;
@@ -180,8 +182,20 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     const sf::BuildIdentity build = sf::buildIdentity();
     const std::wstring title = sf::win::widen("SimRacingXR Launcher " + build.version + " (" + build.commit + ")");
 
+    // One launcher at a time: with two, each mapped button would act twice. Per signed-in
+    // person; Windows lets go of the name when this program ends, however it ends.
+    const HANDLE only = CreateMutexW(nullptr, FALSE, L"Local\\SimRacingXR_Launcher_Running");
+    if (only != nullptr && GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (const HWND other = FindWindowW(kWindowClass, nullptr)) {
+            ShowWindow(other, IsIconic(other) ? SW_RESTORE : SW_SHOW);
+            SetForegroundWindow(other);
+        }
+        CloseHandle(only);
+        return 0;
+    }
+
     WNDCLASSEXW wc{sizeof(wc), CS_CLASSDC, wndProc, 0, 0, instance, nullptr, LoadCursorW(nullptr, IDC_ARROW), nullptr, nullptr,
-                   L"SimRacingXRLauncher", nullptr};
+                   kWindowClass, nullptr};
     RegisterClassExW(&wc);
     HWND hwnd = CreateWindowW(wc.lpszClassName, title.c_str(), WS_OVERLAPPEDWINDOW, 100, 100, static_cast<int>(860 * scale),
                               static_cast<int>(980 * scale), nullptr, nullptr, wc.hInstance, nullptr);

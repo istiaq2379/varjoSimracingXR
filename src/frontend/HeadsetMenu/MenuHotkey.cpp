@@ -242,6 +242,15 @@ std::vector<std::string> gameProcesses(const cli::GameList& games)
     return processes;
 }
 
+void addProcesses(std::vector<std::string>& processes, const std::vector<std::string>& more)
+{
+    for (const std::string& name : more) {
+        if (std::none_of(processes.begin(), processes.end(), [&name](const std::string& there) { return sameProcess(there, name); })) {
+            processes.push_back(name);
+        }
+    }
+}
+
 GameProcessesLoad loadGameProcesses(const std::filesystem::path& dataRoot, const std::filesystem::path& exeDir,
                                     const IsFileFn& isFile, const ReadTextFn& readText)
 {

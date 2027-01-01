@@ -9,6 +9,7 @@
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1247,10 +1248,12 @@ void LauncherApp::drawRigMasks()
             } else if (ImGui::Button(lightFor_ ? "Cancel##light" : "Light it with a button: click, then press it")) {
                 lightFor_ = lightFor_ ? std::nullopt : std::optional<rigmask::MaskRef>(selected);
                 learnButton_ = false;
+                learnSeenMs_ = steadyMs();
                 updateButtons();
             }
             ImGui::SetItemTooltip("While you hold the button the mask shows only the real world. Choose less real world for the mask to see the difference.");
             if (lightFor_) {
+                learnSeenMs_ = steadyMs();
                 ImGui::SameLine();
                 ImGui::TextColored(kAmber, "Press the button now.");
                 if (const std::optional<buttons::LearnedButton> learned = buttons_->takeLearned()) {
@@ -1510,6 +1513,10 @@ bool LauncherApp::drawProfileWindow()
 
 std::string LauncherApp::applyProfileEdit()
 {
+    rigStore_->refresh();
+    if (!rigStore_->editable() || rigStore_->conflict()) {
+        return "rig.json was changed outside the launcher. Close this and look at Masks (rig.json) first";
+    }
     rigmask::RigMaskEditor& ed = rigStore_->editor();
     const ProfileEdit& edit = profileEdit_;
     const config::RigConfig before = ed.config();
@@ -1565,7 +1572,11 @@ std::string LauncherApp::applyProfileEdit()
     }
     rigNotices_ = ed.notices();
     rigError_.clear();
-    if (wheelStore_) {
+    rigStore_->edited();
+    rigStore_->flush();
+    if (rigStore_->pending()) {  // the measurements of a wheel that is still in the file must stay
+        rigError_ = "Not saved to rig.json yet, so the rim measurements in calibration.json weren't changed with it.";
+    } else if (wheelStore_) {
         std::string error;
         if (!wheelStore_->editCalibration(
                 [&](config::CalibrationConfig& calibration) { return profiles::followRigs(calibration, before, next, copies); }, error)) {
@@ -1775,12 +1786,23 @@ void LauncherApp::startHeadsetMenu(ID3D11Device* device, ID3D11DeviceContext* co
         menuOff_ = "no games: " + games.error;
         return;
     }
+    addListedGames(games.processes);
     if (settings_) {
         picker_.emplace(*settings_, menuConfig_.settings.positionStepMeters);
     }
     desktopConfig_ = menu::loadDesktopConfig(root, paths_.launcherDir, isFileStd, readTextFileStd);
     menu_ = std::make_unique<menu::HeadsetMenuWin>(hwnd_, device, context, menuConfig_, desktopConfig_.settings, std::move(games.processes),
                                                    static_cast<menu::MenuActions&>(*this));
+}
+
+void LauncherApp::addListedGames(std::vector<std::string>& processes) const
+{
+    // A launcher.json of one's own may be older than a game; games.json is what the layer goes by.
+    for (const openxr::GameProfile& game : openxr::loadGames(rigFolder_.path).games) {
+        if (game.enabled && game.id != openxr::kBenchId) {
+            menu::addProcesses(processes, game.exe);
+        }
+    }
 }
 
 std::string LauncherApp::activeRecenterKey() const
@@ -1805,9 +1827,19 @@ void LauncherApp::tick(bool windowDrawn)
     }
     if (wheelStore_ && steadyMs() >= wheelRefreshMs_) {
         wheelStore_->refresh();
+        if (rigStore_ && !rigDragging_) {
+            rigStore_->refresh();  // which wheel is fitted and which buttons light a mask come from it
+        }
         updateWheel();
         updateButtons();
         undoThere_ = isFileStd(rigFolder_.path / config::kCalibrationUndoFileName);
+    }
+    // Asked for a button and forgotten: while it waits, no mapped button or key does anything.
+    constexpr std::int64_t kLearnUnseenMs = 1000;
+    if ((learnButton_ || lightFor_) && (!win::isInFront(hwnd_) || steadyMs() - learnSeenMs_ > kLearnUnseenMs)) {
+        learnButton_ = false;
+        lightFor_.reset();
+        updateButtons();
     }
     if (fileJob_ != FileJob::None) {
         const FileJob job = fileJob_;
@@ -1882,6 +1914,7 @@ void LauncherApp::updateButtons()
         buttonGamesRead_ = true;
         menu::GameProcessesLoad games = menu::loadGameProcesses(win::dataRoot(), paths_.launcherDir, isFileStd, readTextFileStd);
         buttonGames_ = std::move(games.processes);
+        addListedGames(buttonGames_);
         buttonGamesError_ = games.error;
     }
     std::vector<buttons::ReservedKey> reserved;
@@ -2006,7 +2039,12 @@ void LauncherApp::runAction(const config::Binding& binding)
     if (ed.replace(std::move(next))) {
         rigNotices_ = ed.notices();
         rigStore_->edited();
+        rigStore_->flush();  // now: nothing else is written while a file window is open
         updateWheel();
+        if (rigStore_->pending()) {
+            say("Changed (" + input + "), but not saved yet. See Masks (rig.json) in the launcher's window.", true);
+            return;
+        }
     }
     say((binding.action == Action::Mask ? "Mask " + change.id + " switched" : "Fitted: " + change.id) + " (" + input + ").", false);
 }
@@ -2094,12 +2132,14 @@ void LauncherApp::drawButtons()
     ImGui::BeginDisabled(!ready);
     if (ImGui::Button(learnButton_ ? "Cancel" : "Add a button: click, then press it")) {
         learnButton_ = !learnButton_;
+        learnSeenMs_ = steadyMs();
         lightFor_.reset();
         updateButtons();
     }
     ImGui::EndDisabled();
     ImGui::PopItemWidth();
     if (learnButton_) {
+        learnSeenMs_ = steadyMs();
         ImGui::SameLine();
         ImGui::TextColored(kAmber, "Press the button now.");
         if (const std::optional<buttons::LearnedButton> learned = buttons_->takeLearned(); learned && ready) {
@@ -2259,6 +2299,9 @@ void LauncherApp::runFileJob(FileJob job)
 {
     rigError_.clear();
     rigInfo_.clear();
+    if (rigStore_) {
+        rigStore_->refresh();  // an export has what the file has now
+    }
     if (!rigStore_ || !rigStore_->editable() || !wheelStore_) {
         return;
     }
@@ -2376,6 +2419,11 @@ void LauncherApp::undoCalibration()
         rigError_ = "The masks are back, but not the measurement in calibration.json: " + error;
     } else {
         rigInfo_ = "The masks and the rim measurement of " + before.device.id + " are as they were before.";
+        if (!before.record && now->record && now->record->rotationRangeDeg) {  // its range went with the measurement
+            std::array<char, 32> range{};
+            std::snprintf(range.data(), range.size(), "%.0f", wheelStore_->rangeDeg(before.rig, before.device.id));
+            rigInfo_ += std::string(" Its steering range is ") + range.data() + " degrees again; check it in Steering wheel.";
+        }
     }
     updateWheel();
 }

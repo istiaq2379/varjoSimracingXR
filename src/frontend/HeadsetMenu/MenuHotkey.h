@@ -86,6 +86,9 @@ struct KeysToRegister {
     bool menuKey = false;         // headsetMenu.hotkey
     bool navigationKeys = false;  // Up, Down, Left, Right and Enter
 };
+// Adds what isn't there yet, whatever the case of its letters.
+void addProcesses(std::vector<std::string>& processes, const std::vector<std::string>& more);
+
 bool operator==(const KeysToRegister& a, const KeysToRegister& b);
 bool operator!=(const KeysToRegister& a, const KeysToRegister& b);
 

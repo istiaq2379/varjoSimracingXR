@@ -383,6 +383,12 @@ std::string processExeName(unsigned long processId)
 static_assert(kWakeMessage == WM_APP + 1, "a message of the launcher's own");
 void postWake(void* hwnd) { PostMessageW(static_cast<HWND>(hwnd), kWakeMessage, 0, 0); }
 
+bool isInFront(void* hwnd)
+{
+    const HWND front = GetForegroundWindow();
+    return front != nullptr && GetAncestor(front, GA_ROOTOWNER) == static_cast<HWND>(hwnd);
+}
+
 void waitForMessage(unsigned int milliseconds)
 {
     MsgWaitForMultipleObjectsEx(0, nullptr, milliseconds, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
