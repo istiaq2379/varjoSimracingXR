@@ -25,7 +25,7 @@ namespace srxr
 class LayerLog
 {
 public:
-    static constexpr size_t kLineBytes = 384;  // longer lines are cut, never split; the summary line needs up to about 280
+    static constexpr size_t kLineBytes = 512;  // longer lines are cut, never split; the summary line needs up to about 400
 
     // Allocates the queue. queueLines of 0 is treated as 1.
     explicit LayerLog(uint32_t queueLines);
