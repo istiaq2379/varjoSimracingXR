@@ -39,6 +39,7 @@ constexpr char kShaderSource[] = R"hlsl(
 cbuffer MaskConstants : register(b0)
 {
     row_major float4x4 clipFromMesh;
+    float4 lineColor;
 };
 
 struct MeshVertex
@@ -68,6 +69,9 @@ float4 VsFull(uint id : SV_VertexID) : SV_Position
 // The mesh's alpha goes through blend op MIN, so the smallest alpha at a pixel wins.
 float4 PsMask(MeshVertex input) : SV_Target { return float4(0.0, 0.0, 0.0, saturate(input.alpha)); }
 float4 PsAlphaOne() : SV_Target { return float4(0.0, 0.0, 0.0, 1.0); }
+
+// The outline view's line shells: opaque, colour written too.
+float4 PsLine(MeshVertex input) : SV_Target { return float4(lineColor.rgb, 1.0); }
 )hlsl";
 
 // Queries in flight; a slot still busy skips that frame's sample. BOOTSTRAP: a fixed
@@ -84,6 +88,13 @@ struct SwapchainEntry {
     std::vector<ComPtr<ID3D11RenderTargetView>> views;  // imageCount * arraySize, image-major
 };
 
+// The constant buffer, as the shader lays it out.
+struct MaskConstants {
+    float clipFromMesh[16];
+    float lineColor[4];
+};
+static_assert(sizeof(MaskConstants) % 16 == 0, "constant buffers come in 16-byte pieces");
+
 struct TimingSlot {
     ComPtr<ID3D11Query> disjoint;
     ComPtr<ID3D11Query> begin;
@@ -99,8 +110,19 @@ struct MeshSet {
     ComPtr<ID3D11Buffer> alphas;    // slot 1: one float per vertex
     ComPtr<ID3D11Buffer> indices;
     uint32_t indexCount = 0;        // 0: nothing to cut
-    uint32_t coreIndexCount = 0;    // indices before this are core shells (both faces); the rest soft rings (front faces)
+    uint32_t coreIndexCount = 0;    // indices before this are core shells (both faces); then soft rings (front faces)
+    uint32_t lineIndexCount = 0;    // the last indices: line shells (front faces, coloured, drawn first)
+    float lineColor[3] = {};
 };
+
+// What the draws need to know of a mesh besides its buffers.
+void useCounts(MeshSet& set, const MaskMeshData& mesh)
+{
+    set.indexCount = mesh.indexCount;
+    set.coreIndexCount = coreIndicesOf(mesh);
+    set.lineIndexCount = mesh.lineIndexCount;
+    std::memcpy(set.lineColor, mesh.lineColor, sizeof(set.lineColor));
+}
 
 class D3D11MaskRenderer final : public MaskRenderer
 {
@@ -137,11 +159,13 @@ private:
     ComPtr<ID3D11VertexShader> m_vsFull;
     ComPtr<ID3D11PixelShader> m_psMask;
     ComPtr<ID3D11PixelShader> m_psOne;
+    ComPtr<ID3D11PixelShader> m_psLine;
     ComPtr<ID3D11InputLayout> m_layout;
     MeshSet m_sets[2];
     uint32_t m_active = 0;  // the set the draws use
     ComPtr<ID3D11Buffer> m_constants;
     ComPtr<ID3D11BlendState> m_blendReplace;  // force-alpha-one pass: alpha written as is
+    ComPtr<ID3D11BlendState> m_blendLine;     // line shells: colour and alpha written as they are
     ComPtr<ID3D11BlendState> m_blendMin;      // mask mesh: alpha = min(mask, image)
     ComPtr<ID3D11RasterizerState> m_rasterizer;       // core shells and the full-rectangle pass: no culling
     ComPtr<ID3D11RasterizerState> m_rasterizerRings;  // soft rings: back faces culled
@@ -250,6 +274,8 @@ bool D3D11MaskRenderer::startSession(const MaskSessionDesc& desc, MaskRendererEr
         initial.indexCount = desc.indexCount;
         initial.alphas = desc.alphas;
         initial.coreIndexCount = desc.coreIndexCount;
+        initial.lineIndexCount = desc.lineIndexCount;
+        std::memcpy(initial.lineColor, desc.lineColor, sizeof(initial.lineColor));
         if (initial.alphas == nullptr && initial.vertexCount > 0) {
             zeroAlphas.assign(initial.vertexCount, 0.0f);
             initial.alphas = zeroAlphas.data();
@@ -257,6 +283,7 @@ bool D3D11MaskRenderer::startSession(const MaskSessionDesc& desc, MaskRendererEr
         if (!checkMaskMesh(initial, error)) {
             return false;
         }
+        useCounts(m_sets[0], initial);
     }
     m_device = static_cast<ID3D11Device*>(desc.nativeDevice);  // ComPtr assignment adds a reference
     HRESULT hr = m_device.As(&m_device1);
@@ -294,15 +321,17 @@ bool D3D11MaskRenderer::startSession(const MaskSessionDesc& desc, MaskRendererEr
         error.set("d3dcompiler_47.dll has no D3DCompile");
         return fail();
     }
-    ComPtr<ID3DBlob> vsMesh, vsFull, psMask, psOne;
+    ComPtr<ID3DBlob> vsMesh, vsFull, psMask, psOne, psLine;
     if (!compile(compileFn, "VsMesh", "vs_4_0", vsMesh, error) || !compile(compileFn, "VsFull", "vs_4_0", vsFull, error) ||
-        !compile(compileFn, "PsMask", "ps_4_0", psMask, error) || !compile(compileFn, "PsAlphaOne", "ps_4_0", psOne, error)) {
+        !compile(compileFn, "PsMask", "ps_4_0", psMask, error) || !compile(compileFn, "PsAlphaOne", "ps_4_0", psOne, error) ||
+        !compile(compileFn, "PsLine", "ps_4_0", psLine, error)) {
         return fail();
     }
     if (FAILED(hr = m_device->CreateVertexShader(vsMesh->GetBufferPointer(), vsMesh->GetBufferSize(), nullptr, m_vsMesh.GetAddressOf())) ||
         FAILED(hr = m_device->CreateVertexShader(vsFull->GetBufferPointer(), vsFull->GetBufferSize(), nullptr, m_vsFull.GetAddressOf())) ||
         FAILED(hr = m_device->CreatePixelShader(psMask->GetBufferPointer(), psMask->GetBufferSize(), nullptr, m_psMask.GetAddressOf())) ||
-        FAILED(hr = m_device->CreatePixelShader(psOne->GetBufferPointer(), psOne->GetBufferSize(), nullptr, m_psOne.GetAddressOf()))) {
+        FAILED(hr = m_device->CreatePixelShader(psOne->GetBufferPointer(), psOne->GetBufferSize(), nullptr, m_psOne.GetAddressOf())) ||
+        FAILED(hr = m_device->CreatePixelShader(psLine->GetBufferPointer(), psLine->GetBufferSize(), nullptr, m_psLine.GetAddressOf()))) {
         error.set("creating the mask shaders failed, hr 0x%08lX", static_cast<unsigned long>(hr));
         return fail();
     }
@@ -335,12 +364,10 @@ bool D3D11MaskRenderer::startSession(const MaskSessionDesc& desc, MaskRendererEr
             return fail();
         }
     }
-    m_sets[0].indexCount = desc.indexCount;
-    m_sets[0].coreIndexCount = desc.coreIndexCount == 0 ? desc.indexCount : desc.coreIndexCount;
     m_active = 0;
     D3D11_BUFFER_DESC buffer = {};
     buffer.Usage = D3D11_USAGE_DEFAULT;
-    buffer.ByteWidth = 16 * sizeof(float);
+    buffer.ByteWidth = sizeof(MaskConstants);
     buffer.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     if (FAILED(hr = m_device->CreateBuffer(&buffer, nullptr, m_constants.GetAddressOf()))) {
         error.set("creating the mask constant buffer failed, hr 0x%08lX", static_cast<unsigned long>(hr));
@@ -350,6 +377,9 @@ bool D3D11MaskRenderer::startSession(const MaskSessionDesc& desc, MaskRendererEr
     D3D11_BLEND_DESC blendReplace = {};
     blendReplace.RenderTarget[0].BlendEnable = FALSE;
     blendReplace.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALPHA;
+    D3D11_BLEND_DESC blendLine = {};
+    blendLine.RenderTarget[0].BlendEnable = FALSE;
+    blendLine.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     // MIN on alpha (the factors are ignored for MIN, but must be valid): overlapping
     // shells and masks keep the smallest alpha whatever the draw order, and the mask
     // never raises the image's alpha. Colour is not written (write mask alpha only).
@@ -383,6 +413,7 @@ bool D3D11MaskRenderer::startSession(const MaskSessionDesc& desc, MaskRendererEr
     depth.DepthEnable = FALSE;
     depth.StencilEnable = FALSE;
     if (FAILED(hr = m_device->CreateBlendState(&blendReplace, m_blendReplace.GetAddressOf())) ||
+        FAILED(hr = m_device->CreateBlendState(&blendLine, m_blendLine.GetAddressOf())) ||
         FAILED(hr = m_device->CreateBlendState(&blendMin, m_blendMin.GetAddressOf())) ||
         FAILED(hr = m_device->CreateRasterizerState(&raster, m_rasterizer.GetAddressOf())) ||
         FAILED(hr = m_device->CreateRasterizerState(&rasterRings, m_rasterizerRings.GetAddressOf())) ||
@@ -605,6 +636,7 @@ bool D3D11MaskRenderer::draw(uint64_t key, uint32_t imageIndex, const MaskEyeDra
     m_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     m_context->IASetIndexBuffer(mesh.indices.Get(), DXGI_FORMAT_R32_UINT, 0);
     m_context->VSSetConstantBuffers(0, 1, &constants);
+    m_context->PSSetConstantBuffers(0, 1, &constants);
     m_context->RSSetState(m_rasterizer.Get());
     const float blendFactor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     m_context->OMSetDepthStencilState(m_depth.Get(), 0);
@@ -627,17 +659,28 @@ bool D3D11MaskRenderer::draw(uint64_t key, uint32_t imageIndex, const MaskEyeDra
             m_context->PSSetShader(m_psOne.Get(), nullptr, 0);
             m_context->Draw(3, 0);
         }
-        m_context->UpdateSubresource(m_constants.Get(), 0, nullptr, eye.clipFromMesh, 0, 0);
+        MaskConstants values = {};
+        std::memcpy(values.clipFromMesh, eye.clipFromMesh, sizeof(values.clipFromMesh));
+        std::memcpy(values.lineColor, mesh.lineColor, sizeof(mesh.lineColor));
+        m_context->UpdateSubresource(m_constants.Get(), 0, nullptr, &values, 0, 0);
         if (mesh.indexCount > 0) {  // an empty mesh cuts nothing
-            m_context->OMSetBlendState(m_blendMin.Get(), blendFactor, 0xFFFFFFFFu);
             m_context->IASetInputLayout(m_layout.Get());
             m_context->IASetVertexBuffers(0, 2, vertexBuffers, strides, offsets);
             m_context->VSSetShader(m_vsMesh.Get(), nullptr, 0);
+            if (mesh.lineIndexCount > 0) {  // the outline view: lines first, then the cores cut their insides out
+                m_context->RSSetState(m_rasterizerRings.Get());
+                m_context->OMSetBlendState(m_blendLine.Get(), blendFactor, 0xFFFFFFFFu);
+                m_context->PSSetShader(m_psLine.Get(), nullptr, 0);
+                m_context->DrawIndexed(mesh.lineIndexCount, mesh.indexCount - mesh.lineIndexCount, 0);
+                m_context->RSSetState(m_rasterizer.Get());
+            }
+            m_context->OMSetBlendState(m_blendMin.Get(), blendFactor, 0xFFFFFFFFu);
             m_context->PSSetShader(m_psMask.Get(), nullptr, 0);
             m_context->DrawIndexed(mesh.coreIndexCount, 0, 0);  // core shells, both faces
-            if (mesh.indexCount > mesh.coreIndexCount) {
+            const uint32_t ringIndexCount = mesh.indexCount - mesh.lineIndexCount - mesh.coreIndexCount;
+            if (ringIndexCount > 0) {
                 m_context->RSSetState(m_rasterizerRings.Get());
-                m_context->DrawIndexed(mesh.indexCount - mesh.coreIndexCount, mesh.coreIndexCount, 0);  // soft rings, front faces
+                m_context->DrawIndexed(ringIndexCount, mesh.coreIndexCount, 0);  // soft rings, front faces
             }
         }
     }
@@ -684,10 +727,7 @@ bool D3D11MaskRenderer::beginMeshUpload(const MaskMeshData& mesh, MaskRendererEr
         return false;
     }
     // Counts and arrays only: the contents were checked where the mesh was built.
-    if ((mesh.vertexCount == 0) != (mesh.indexCount == 0) || mesh.indexCount % 3 != 0 || mesh.coreIndexCount % 3 != 0 ||
-        mesh.coreIndexCount > mesh.indexCount || (mesh.vertexCount > 0 && (mesh.positions == nullptr || mesh.alphas == nullptr)) ||
-        (mesh.indexCount > 0 && mesh.indices == nullptr)) {
-        error.set("malformed mask mesh update (%u vertices, %u indices, %u core indices)", mesh.vertexCount, mesh.indexCount, mesh.coreIndexCount);
+    if (!checkMaskMeshCounts(mesh, error)) {
         return false;
     }
     m_upload = mesh;
@@ -766,9 +806,7 @@ bool D3D11MaskRenderer::finishMeshUpload(MaskRendererError& error)
         return false;
     }
     m_active = 1 - m_active;
-    MeshSet& mesh = m_sets[m_active];
-    mesh.indexCount = m_upload.indexCount;
-    mesh.coreIndexCount = m_upload.coreIndexCount == 0 ? m_upload.indexCount : m_upload.coreIndexCount;
+    useCounts(m_sets[m_active], m_upload);
     m_uploading = false;
     m_uploadReady = false;
     m_upload = MaskMeshData{};
@@ -813,6 +851,7 @@ void D3D11MaskRenderer::endSession()
     m_vsFull.Reset();
     m_psMask.Reset();
     m_psOne.Reset();
+    m_psLine.Reset();
     m_layout.Reset();
     for (MeshSet& set : m_sets) {
         set = MeshSet{};
@@ -820,6 +859,7 @@ void D3D11MaskRenderer::endSession()
     m_active = 0;
     m_constants.Reset();
     m_blendReplace.Reset();
+    m_blendLine.Reset();
     m_blendMin.Reset();
     m_rasterizer.Reset();
     m_rasterizerRings.Reset();

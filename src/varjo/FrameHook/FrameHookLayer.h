@@ -473,6 +473,7 @@ private:
     std::unique_ptr<RigMaskReader> m_rigReader;  // instance creation until the watcher takes it
     std::optional<MaskFileStamp> m_rigStartStamp;
     std::vector<LayerMask> m_rigStartMasks;  // instance creation: the masks of the first mesh, every group
+    MaskOutline m_rigStartOutline;           // and their line, for the outline view
     // The headset menu is in the game's frames: the rig.json watcher checks more often
     // (FrameHookSettings::menuRigCheckMs). Stored by xrEndFrame, read by that thread,
     // so declared before it.

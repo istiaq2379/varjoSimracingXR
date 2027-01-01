@@ -22,6 +22,12 @@
 // ring. Rings are shells of the same primitive grown by MaskGeometry::inflate (sizes
 // and radii, never faces pushed out: plan, Module design, MaskGeometry).
 //
+// Outline view (MaskSwitches::outline, M6). To check the masks against the real parts, each
+// mask gets a line shell: the same primitive grown by the outline's width, drawn as an
+// opaque colour before the cores cut their insides out. Meanwhile every mask is its core
+// only, without rings, and alpha 0 whatever its real_world, so the line never tints the
+// inside. A mask whose line doesn't fit the mesh or can't be inflated is drawn without one.
+//
 // Refusals. A mask whose values are bad, or whose core or any ring MaskGeometry refuses
 // to inflate, is refused on its own with a line saying why; the other masks are still
 // drawn. A mask that would take the mesh past the vertex or index cap is refused the
@@ -29,6 +35,7 @@
 // no mask is left.
 
 #include "MaskGeometry.h"
+#include "MaskRenderer.h"
 #include "MaskSwitches.h"
 #include "RigConfig.h"
 
@@ -84,6 +91,12 @@ struct LayerMask {
     uint32_t minorSegments = 0;     // torus: segments around the tube (>= kMinSegments)
 };
 
+// The outline view's line, from rig.json (config::OutlineConfig).
+struct MaskOutline {
+    float widthM = 0.0f;  // outside the mask's surface, metres
+    float color[3] = {};  // red, green, blue, 0..1
+};
+
 // The most the combined mask mesh may hold. A fixed safety cap, not a tuning value: it
 // bounds the GPU buffers and the draw (mask GPU budget 0.5 ms, SR-07) whatever the list
 // asks for. 65536 vertices hold, for example, twelve 32 x 16 tori with four soft rings
@@ -105,6 +118,7 @@ struct MaskMeshReport {
     uint32_t shells = 0;   // core shells plus soft rings in the mesh
     uint32_t skipped = 0;  // masks left out because real_world is 0 (nothing to show)
     uint32_t coreIndices = 0;  // indices [0, coreIndices) are core shells; the soft rings' follow
+    uint32_t lineIndices = 0;  // the last ones: line shells
     std::vector<std::string> lines;  // one per mask: drawn (shape, sizes, rings, alpha, counts) or refused (why)
 };
 
@@ -112,9 +126,10 @@ struct MaskMeshReport {
 // Allocates (setup or the watcher thread, never the frame path). Returns true when at
 // least one mask was drawn. A mask with realWorld 0 is skipped with a line (it would
 // write alpha 1, which the MIN blend ignores). The vertices are in mask order, core
-// then rings; the indices are every core shell's first, then every ring's.
+// then rings; the indices are every core shell's first, then every ring's, then every
+// line's. outline: draw the outline view with this line; nullptr: the masks as they are.
 bool buildMaskMesh(const std::vector<LayerMask>& masks, const MaskMeshLimits& limits, detection::Mesh& mesh, std::vector<float>& alphas,
-    MaskMeshReport& report);
+    MaskMeshReport& report, const MaskOutline* outline = nullptr);
 
 // The latest combined mesh, handed from the thread that builds it to the render thread
 // (M4: rig.json changes while the game runs). Writers: instance setup, then the rig.json
@@ -134,6 +149,8 @@ struct MaskMeshCounts {
     uint32_t shells = 0;   // core shells and soft rings
     uint32_t coreIndices = 0;  // indices before this are core shells (MaskMeshReport::coreIndices); 0 with no rings: all core
     uint32_t skipped = 0;      // masks with real_world 0
+    uint32_t lineIndices = 0;  // the last indices: line shells (MaskMeshReport::lineIndices)
+    float lineColor[3] = {};
 };
 
 struct MaskMeshView {
@@ -144,6 +161,9 @@ struct MaskMeshView {
     uint32_t indexCount = 0;
     MaskMeshCounts counts;  // counts.coreIndices: as MaskMeshData::coreIndexCount
 };
+
+// The view as the renderer takes it.
+MaskMeshData meshDataOf(const MaskMeshView& view);
 
 class MaskMeshStore
 {

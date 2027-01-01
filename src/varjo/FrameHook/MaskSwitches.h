@@ -1,16 +1,18 @@
 #pragma once
 
 // MaskSwitches: the person's on/off switch for each mask, as the launcher writes them to
-// %LOCALAPPDATA%\SimRacingXR\config\mask-switches.cfg (SR-01, SR-11).
+// %LOCALAPPDATA%\SimRacingXR\config\mask-switches.cfg (SR-01, SR-11), and whether a line is
+// drawn around each mask, to check its fit (M6, SR-02).
 //
 // The file is UTF-8 text with one "key = value" per line:
 //   # comment
 //   cabin = on
 //   wheel = off
 //   button_box = on
+//   outline = off
 // "#" starts a comment anywhere on a line. Blank lines, CRLF, a byte order mark and spaces
 // around the key and value are fine. Keys and values are lower case. A missing key means
-// on, and so does a missing file (the caller's case: parse an empty text). An unknown key,
+// on (for outline: off), and so does a missing file (the caller's case: parse an empty text). An unknown key,
 // a bad value or a repeated key loses only its own line, with a warning: a newer launcher
 // may write keys this layer doesn't know. The first good line for a key counts.
 //
@@ -29,11 +31,12 @@ struct MaskSwitches {
     bool cabin = true;
     bool wheel = true;
     bool buttonBox = true;
+    bool outline = false;  // a coloured line around every mask drawn; the masks are hard-edged and fully cut then
 };
 
 constexpr bool operator==(const MaskSwitches& a, const MaskSwitches& b) noexcept
 {
-    return a.cabin == b.cabin && a.wheel == b.wheel && a.buttonBox == b.buttonBox;
+    return a.cabin == b.cabin && a.wheel == b.wheel && a.buttonBox == b.buttonBox && a.outline == b.outline;
 }
 constexpr bool operator!=(const MaskSwitches& a, const MaskSwitches& b) noexcept { return !(a == b); }
 
@@ -49,25 +52,26 @@ struct MaskSwitchesParse {
 
 MaskSwitchesParse parseMaskSwitches(std::string_view text);
 
-// For the log: "cabin off, wheel on, button box on".
+// For the log: "cabin off, wheel on, button box on", with ", outlines on" when they are.
 std::string describeMaskSwitches(const MaskSwitches& switches);
 
 // The switches in one word, so the frame path reads them all from one lock-free
-// std::atomic<uint32_t>. A set bit means off, so 0 is the default: every mask on.
+// std::atomic<uint32_t>. 0 is the default: every mask on, no outlines.
 inline constexpr uint32_t kMaskSwitchCabinOff = 1u << 0;
 inline constexpr uint32_t kMaskSwitchWheelOff = 1u << 1;
 inline constexpr uint32_t kMaskSwitchButtonBoxOff = 1u << 2;
+inline constexpr uint32_t kMaskOutlineOn = 1u << 3;
 
 constexpr uint32_t packMaskSwitches(const MaskSwitches& switches) noexcept
 {
     return (switches.cabin ? 0u : kMaskSwitchCabinOff) | (switches.wheel ? 0u : kMaskSwitchWheelOff) |
-           (switches.buttonBox ? 0u : kMaskSwitchButtonBoxOff);
+           (switches.buttonBox ? 0u : kMaskSwitchButtonBoxOff) | (switches.outline ? kMaskOutlineOn : 0u);
 }
 
 // Ignores bits it doesn't know.
 constexpr MaskSwitches unpackMaskSwitches(uint32_t bits) noexcept
 {
     return MaskSwitches{(bits & kMaskSwitchCabinOff) == 0, (bits & kMaskSwitchWheelOff) == 0,
-                        (bits & kMaskSwitchButtonBoxOff) == 0};
+                        (bits & kMaskSwitchButtonBoxOff) == 0, (bits & kMaskOutlineOn) != 0};
 }
 }  // namespace srxr

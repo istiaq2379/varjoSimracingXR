@@ -65,12 +65,16 @@ RigMaskSource systemRigMaskSource();
 // marginM is 0: activeMasks already inflated each primitive by its margin_m.
 std::vector<LayerMask> layerMasksFromRig(const config::ActiveMasks& active);
 
+// The active rig's outline as the mesh takes it.
+MaskOutline maskOutlineFromRig(const config::ActiveMasks& active);
+
 // One rig.json load.
 struct RigMaskLoad {
     bool accepted = false;  // the file was read and taken: masks are its masks
     bool usable = false;    // masks hold the masks in use (the file, the last good one or the built-in default)
     config::Source source = config::Source::None;
     std::vector<LayerMask> masks;
+    MaskOutline outline;                // the rig's line for the outline view
     std::vector<std::string> logLines;  // ConfigLoader's lines and activeMasks' problems
     std::string error;                  // why the file was refused, when it was
 };
@@ -118,10 +122,11 @@ public:
     // and, when it differs, builds the mesh again from the last accepted masks with only the
     // groups switched on (switchedOnMasks) and publishes it, with rig.json unchanged too. A
     // rig.json change is built with the switches of that moment. Every mask off gives an
-    // empty mesh (no_masks), not a fallback. Call before start(). Without it, every mask
-    // is drawn.
+    // empty mesh (no_masks), not a fallback. With kMaskOutlineOn in the word, the mesh is the
+    // outline view's, with the line of outline (from then on rig.json's). Call before
+    // start(). Without it, every mask is drawn and no line.
     using SwitchBits = std::function<uint32_t()>;
-    void setMaskSwitches(SwitchBits switchBits, std::vector<LayerMask> allMasks, uint32_t builtWith);
+    void setMaskSwitches(SwitchBits switchBits, std::vector<LayerMask> allMasks, uint32_t builtWith, const MaskOutline& outline = {});
 
     // One check at time nowNs (monotonic). Log lines are appended to logLines.
     void poll(int64_t nowNs, std::vector<std::string>& logLines);
@@ -168,6 +173,7 @@ private:
     uint64_t m_applied = 0;
     SwitchBits m_switchBits;           // empty: no switches, every mask drawn
     std::vector<LayerMask> m_allMasks;  // the last accepted masks, every group
+    MaskOutline m_outline;              // and their line
     uint32_t m_builtSwitches = 0;       // the switch word the mesh in use was built with
     uint64_t m_switchChanges = 0;
     uint64_t m_checks = 0;
@@ -185,7 +191,14 @@ private:
 
 // The mesh for a mask list as the layer logs and publishes it: buildMaskMesh within
 // limits, then one summary line after the per-mask lines in lines. Returns the counts;
-// mesh and alphas hold the mesh (empty when no mask could be drawn).
+// mesh and alphas hold the mesh (empty when no mask could be drawn). outline: as in
+// buildMaskMesh.
 MaskMeshCounts buildLayerMesh(const std::vector<LayerMask>& masks, const MaskMeshLimits& limits, detection::Mesh& mesh, std::vector<float>& alphas,
-    std::vector<std::string>& lines, const char* summaryPrefix);
+    std::vector<std::string>& lines, const char* summaryPrefix, const MaskOutline* outline = nullptr);
+
+// outline when switchBits asks for the outline view, else nullptr.
+inline const MaskOutline* wantedOutline(const MaskOutline& outline, uint32_t switchBits)
+{
+    return (switchBits & kMaskOutlineOn) != 0 ? &outline : nullptr;
+}
 }  // namespace srxr

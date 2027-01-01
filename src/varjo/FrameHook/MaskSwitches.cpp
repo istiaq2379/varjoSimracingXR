@@ -16,6 +16,7 @@ constexpr Key kKeys[] = {
     {"cabin", &MaskSwitches::cabin},
     {"wheel", &MaskSwitches::wheel},
     {"button_box", &MaskSwitches::buttonBox},
+    {"outline", &MaskSwitches::outline},
 };
 constexpr std::size_t kKeyCount = sizeof(kKeys) / sizeof(kKeys[0]);
 
@@ -114,6 +115,6 @@ std::string describeMaskSwitches(const MaskSwitches& switches)
 {
     const auto word = [](bool on) { return on ? "on" : "off"; };
     return std::string("cabin ") + word(switches.cabin) + ", wheel " + word(switches.wheel) + ", button box " +
-           word(switches.buttonBox);
+           word(switches.buttonBox) + (switches.outline ? ", outlines on" : "");
 }
 }  // namespace srxr

@@ -386,6 +386,7 @@ void FrameHookLayer::prepareMasks()
             }
             if (load.usable) {
                 masks = std::move(load.masks);
+                m_rigStartOutline = load.outline;
                 m_rigMasks = true;
                 m_rigReader = std::move(reader);
                 m_log.writeOutsideFrame("Masks from rig.json (%s): test-mask.cfg's box_center_m, box_size_m and box_rotation_deg are ignored, so the "
@@ -430,7 +431,7 @@ void FrameHookLayer::startMaskWatcher()
             const std::string path = m_rigReader->source().pathForLog;
             auto watcher = std::make_unique<RigMaskWatcher>(std::move(m_rigReader), m_rigStartStamp, *m_meshStore, MaskMeshLimits{},
                 m_settings.maskReloadLogIntervalNs);
-            watcher->setMaskSwitches([this]() { return m_maskSwitches.load(std::memory_order_acquire); }, m_rigStartMasks, 0u);
+            watcher->setMaskSwitches([this]() { return m_maskSwitches.load(std::memory_order_acquire); }, m_rigStartMasks, 0u, m_rigStartOutline);
             watcher->setPeriod(m_maskSettings.liveReloadMs, m_settings.menuRigCheckMs, [this]() { return m_menuShown.load(std::memory_order_relaxed); });
             if (m_settings.maskWatcherThread) {
                 const ClockNs clock = m_clock;
@@ -526,7 +527,8 @@ void FrameHookLayer::applyStartMaskSwitches() noexcept
                 detection::Mesh mesh;
                 std::vector<float> alphas;
                 std::vector<std::string> build;
-                const MaskMeshCounts counts = buildLayerMesh(on, MaskMeshLimits{}, mesh, alphas, build, "Rig masks now (mask switches)");
+                const MaskMeshCounts counts = buildLayerMesh(on, MaskMeshLimits{}, mesh, alphas, build, "Rig masks now (mask switches)",
+                    wantedOutline(m_rigStartOutline, bits));
                 std::string why;
                 if (m_meshStore->publish(mesh, alphas, counts, &why)) {
                     lines.push_back("Mask switches " + describeMaskSwitches(unpackMaskSwitches(bits)) + ": " + std::to_string(hidden) + " of " +
@@ -740,12 +742,15 @@ void FrameHookLayer::startMaskSession(XrInstance instance, const XrSessionCreate
         if (empty && !m_rigMasks) {
             return;  // the test box always has a mesh; without one there is nothing to start
         }
-        desc.positions = view.positions;
-        desc.vertexCount = view.vertexCount;
-        desc.indices = view.indices;
-        desc.indexCount = view.indexCount;
-        desc.alphas = view.alphas;
-        desc.coreIndexCount = view.counts.coreIndices;
+        const MaskMeshData data = meshDataOf(view);
+        desc.positions = data.positions;
+        desc.vertexCount = data.vertexCount;
+        desc.indices = data.indices;
+        desc.indexCount = data.indexCount;
+        desc.alphas = data.alphas;
+        desc.coreIndexCount = data.coreIndexCount;
+        desc.lineIndexCount = data.lineIndexCount;
+        std::memcpy(desc.lineColor, data.lineColor, sizeof(desc.lineColor));
         started = m.renderer->startSession(desc, error);
     });
     if (generation == 0 || (empty && !m_rigMasks)) {
@@ -1191,14 +1196,7 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
                 stepped = true;
                 if (generation != m.uploadGeneration) {
                     m.uploadGeneration = 0;
-                    MaskMeshData data;
-                    data.positions = view.positions;
-                    data.vertexCount = view.vertexCount;
-                    data.indices = view.indices;
-                    data.indexCount = view.indexCount;
-                    data.alphas = view.alphas;
-                    data.coreIndexCount = view.counts.coreIndices;
-                    if (!m.renderer->beginMeshUpload(data, meshError)) {
+                    if (!m.renderer->beginMeshUpload(meshDataOf(view), meshError)) {
                         uploadFailed = true;
                         return false;
                     }

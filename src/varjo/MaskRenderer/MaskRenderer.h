@@ -5,7 +5,8 @@
 // vertex's alpha (0 by default) inside the mask mesh into the game's own swapchain
 // image with blend op MIN, leaving its colour as it is, optionally after writing alpha
 // 1 everywhere in the eye's rectangle. M4: the mesh holds every mask and its soft-edge
-// rings (LayerMasks.h), each shell with its own alpha.
+// rings (LayerMasks.h), each shell with its own alpha. M6: with the outline view on it also
+// holds a line shell around each mask, the one thing that writes colour.
 //
 // Plain C++ with no OpenXR, D3D or platform headers, so FrameHook stays portable and a
 // unit test can hand FrameHook a fake renderer (UT-15: inject a renderer error). The
@@ -72,6 +73,12 @@ struct MaskSessionDesc {
     // a ring covers exactly its silhouette from outside and an eye inside a ring isn't
     // tinted all over. 0: every index is a core shell (no rings; M3's call).
     uint32_t coreIndexCount = 0;
+    // The last lineIndexCount indices are line shells (the outline view): drawn first, front
+    // faces only, as the opaque colour lineColor (red, green, blue in 0..1, written through the
+    // target's view) with alpha 1. The cores cut their insides out after that, so what is left is a band
+    // around each mask. 0: no lines, and no cost.
+    uint32_t lineIndexCount = 0;
+    float lineColor[3] = {};
 };
 
 // A replacement mesh for updateMesh and beginMeshUpload, laid out as in MaskSessionDesc.
@@ -83,14 +90,25 @@ struct MaskMeshData {
     uint32_t indexCount = 0;
     const float* alphas = nullptr;
     uint32_t coreIndexCount = 0;  // as MaskSessionDesc::coreIndexCount
+    uint32_t lineIndexCount = 0;  // as MaskSessionDesc::lineIndexCount
+    float lineColor[3] = {};
 };
 
 // Checks a mesh fully: vertices and indices both zero or both not, the index count a
 // multiple of 3, every array present, every index below vertexCount, every alpha in
-// 0..1 (NaN fails), coreIndexCount a multiple of 3 and at most indexCount. False with
+// 0..1 (NaN fails), coreIndexCount and lineIndexCount multiples of 3 that fit in indexCount
+// together, and the line colour in 0..1. checkMaskMeshCounts is the part of it that doesn't
+// look at the contents. False with
 // the cause. Loops over the whole mesh: run it where the mesh is built (MaskMeshStore::
 // publish, on the writer thread) or at session start, not per frame.
 inline bool checkMaskMesh(const MaskMeshData& mesh, MaskRendererError& error);
+inline bool checkMaskMeshCounts(const MaskMeshData& mesh, MaskRendererError& error);
+
+// How many indices, from the first, are core shells: coreIndexCount, where 0 means all but the lines.
+inline uint32_t coreIndicesOf(const MaskMeshData& mesh)
+{
+    return mesh.coreIndexCount == 0 ? mesh.indexCount - mesh.lineIndexCount : mesh.coreIndexCount;
+}
 
 // How far a chunked upload (beginMeshUpload) got.
 enum class MaskUploadStep {
@@ -218,13 +236,29 @@ inline void MaskRendererError::set(const char* format, ...)
     va_end(args);
 }
 
-inline bool checkMaskMesh(const MaskMeshData& mesh, MaskRendererError& error)
+inline bool checkMaskMeshCounts(const MaskMeshData& mesh, MaskRendererError& error)
 {
     if ((mesh.vertexCount == 0) != (mesh.indexCount == 0) || mesh.indexCount % 3 != 0 || mesh.coreIndexCount % 3 != 0 ||
-        mesh.coreIndexCount > mesh.indexCount || (mesh.vertexCount > 0 && (mesh.positions == nullptr || mesh.alphas == nullptr)) ||
+        mesh.lineIndexCount % 3 != 0 || mesh.lineIndexCount > mesh.indexCount || mesh.coreIndexCount > mesh.indexCount - mesh.lineIndexCount ||
+        (mesh.vertexCount > 0 && (mesh.positions == nullptr || mesh.alphas == nullptr)) ||
         (mesh.indexCount > 0 && mesh.indices == nullptr)) {
-        error.set("malformed mask mesh (%u vertices, %u indices, %u core indices)", mesh.vertexCount, mesh.indexCount, mesh.coreIndexCount);
+        error.set("malformed mask mesh (%u vertices, %u indices, %u core and %u line indices)", mesh.vertexCount, mesh.indexCount, mesh.coreIndexCount,
+            mesh.lineIndexCount);
         return false;
+    }
+    return true;
+}
+
+inline bool checkMaskMesh(const MaskMeshData& mesh, MaskRendererError& error)
+{
+    if (!checkMaskMeshCounts(mesh, error)) {
+        return false;
+    }
+    for (const float part : mesh.lineColor) {
+        if (!(part >= 0.0f && part <= 1.0f)) {  // also false for NaN
+            error.set("the outline colour has %g, outside 0..1", static_cast<double>(part));
+            return false;
+        }
     }
     for (uint32_t i = 0; i < mesh.vertexCount; ++i) {
         const float alpha = mesh.alphas[i];
