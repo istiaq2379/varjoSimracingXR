@@ -21,9 +21,8 @@ cbuffer ConstantBuffer : register(b0) {
     matrix view;
     matrix projection;
     float4 color;
-    float dilation;
     float maskMode;
-    float2 padding;
+    float3 padding;
 };
 
 struct VsInput {
@@ -38,8 +37,7 @@ struct VsOutput {
 
 VsOutput main(VsInput input) {
     VsOutput output;
-    // Inflate along the normal so the silhouette slightly over-covers the real object.
-    float4 pos = float4(input.position + input.normal * dilation, 1.0f);
+    float4 pos = float4(input.position, 1.0f);
     pos = mul(pos, world);
     pos = mul(pos, view);
     pos = mul(pos, projection);
@@ -55,9 +53,8 @@ cbuffer ConstantBuffer : register(b0) {
     matrix view;
     matrix projection;
     float4 color;
-    float dilation;
     float maskMode;
-    float2 padding;
+    float3 padding;
 };
 
 struct PsInput {
@@ -75,12 +72,6 @@ float4 main(PsInput input) : SV_TARGET {
     return float4(color.rgb * lambert, color.a);
 }
 )src";
-
-DirectX::XMMATRIX XM_CALLCONV primitiveLocalMatrix(const MaskPrimitive& p)
-{
-    return DirectX::XMMatrixRotationRollPitchYaw(p.eulerRadians.x, p.eulerRadians.y, p.eulerRadians.z) *
-           DirectX::XMMatrixTranslation(p.center.x, p.center.y, p.center.z);
-}
 
 DirectX::XMMATRIX XM_CALLCONV poseMatrix(const XrPosef& pose)
 {
@@ -202,11 +193,11 @@ void D3D11RigScene::buildGeometry()
         const uint32_t base = static_cast<uint32_t>(vertices.size());
         for (int i = 0; i <= ringSegments; i++) {
             const float u = (static_cast<float>(i) / ringSegments) * 2.0f * c_pi;
-            const DirectX::XMFLOAT3 ringDir{std::cos(u), std::sin(u), 0.0f};
+            const DirectX::XMFLOAT3 ringDir{std::cos(u), 0.0f, -std::sin(u)};  // around local Y
             for (int j = 0; j <= tubeSegments; j++) {
                 const float v = (static_cast<float>(j) / tubeSegments) * 2.0f * c_pi;
-                const DirectX::XMFLOAT3 n{ringDir.x * std::cos(v), ringDir.y * std::cos(v), std::sin(v)};
-                vertices.push_back({{ringDir.x * ringRadius + n.x * tubeRadius, ringDir.y * ringRadius + n.y * tubeRadius, n.z * tubeRadius}, n});
+                const DirectX::XMFLOAT3 n{ringDir.x * std::cos(v), std::sin(v), ringDir.z * std::cos(v)};
+                vertices.push_back({{ringDir.x * ringRadius + n.x * tubeRadius, n.y * tubeRadius, ringDir.z * ringRadius + n.z * tubeRadius}, n});
             }
         }
         for (int i = 0; i < ringSegments; i++) {
@@ -273,8 +264,7 @@ void D3D11RigScene::render(const RigState& state, const DirectX::XMMATRIX& viewM
     const float blendFactor[4]{0, 0, 0, 0};
     m_dc->OMSetBlendState(state.maskMode ? m_maskBlendState.Get() : m_solidBlendState.Get(), blendFactor, 0xffffffff);
 
-    // Row vectors: the calibrated rig pose first, then the per-frame pose (the seated anchor) places it in appSpace.
-    const DirectX::XMMATRIX rig = poseMatrix(m_config.rigPose) * poseMatrix(state.rigPose);
+    const DirectX::XMMATRIX rig = poseMatrix(state.rigPose);  // rig space in appSpace
 
     const DirectX::XMVECTOR axis =
         DirectX::XMVector3Normalize(DirectX::XMVectorSet(m_config.hubAxis.x, m_config.hubAxis.y, m_config.hubAxis.z, 0.0f));
@@ -285,14 +275,12 @@ void D3D11RigScene::render(const RigState& state, const DirectX::XMMATRIX& viewM
     Constants constants{};
     XMStoreFloat4x4(&constants.view, viewMatrix);
     XMStoreFloat4x4(&constants.projection, projectionMatrix);
-    constants.dilation = m_config.dilation;
     constants.maskMode = state.maskMode ? 1.0f : 0.0f;
 
     for (const Batch& batch : m_batches) {
         const MaskPrimitive& p = m_config.primitives[batch.primitiveIndex];
-        if (!p.enabled) continue;
 
-        DirectX::XMMATRIX world = primitiveLocalMatrix(p);
+        DirectX::XMMATRIX world = poseMatrix(p.pose);
         if (p.rotatesWithSteering) world = world * steer;
         world = world * rig;
 

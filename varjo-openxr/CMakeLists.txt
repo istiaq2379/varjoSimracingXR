@@ -56,14 +56,12 @@ target_compile_definitions(${_target} PRIVATE
     SRXR_LAYER_ENABLE_ENV="${SRXR_LAYER_ENABLE_ENV}"
     SRXR_LAYER_DISABLE_ENV="${SRXR_LAYER_DISABLE_ENV}")
 
-# The rim calibration (RimCapture, M6) writes rig.json and calibration.json as the rest of
-# SimRacingXR reads them: srxr_config and srxr_detection, and the launcher's file helper.
+# The bench lines up rig.json's masks (MaskCalibration, M8), measures the rim (RimCapture, M6)
+# and turns the wheel's masks (WheelShare, M7) with the code the launcher and the layer use.
+set(SRXR_FRONTEND_BUILD_APP OFF)  # its libraries only
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../src/detection" "${CMAKE_CURRENT_BINARY_DIR}/detection" EXCLUDE_FROM_ALL)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../src/config" "${CMAKE_CURRENT_BINARY_DIR}/config" EXCLUDE_FROM_ALL)
-set(_launcher_dir "${CMAKE_CURRENT_SOURCE_DIR}/../src/frontend/Launcher")
-target_sources(${_target} PRIVATE "${_launcher_dir}/FileAccess.cpp")
-set_source_files_properties("${_launcher_dir}/FileAccess.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-target_include_directories(${_target} PRIVATE "${_launcher_dir}")
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../src/frontend" "${CMAKE_CURRENT_BINARY_DIR}/frontend" EXCLUDE_FROM_ALL)
 
 # d3d11, dxgi and d3dcompiler are linked with #pragma comment(lib, ...) in main.cpp.
-target_link_libraries(${_target} srxr_config srxr_detection OpenXR OpenXRLoader GLM "pathcch.lib" "shlwapi.lib" windowscodecs)
+target_link_libraries(${_target} srxr_calibration_logic srxr_panelshare srxr_config srxr_detection OpenXR OpenXRLoader GLM "pathcch.lib" "shlwapi.lib" windowscodecs)

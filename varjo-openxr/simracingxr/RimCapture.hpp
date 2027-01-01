@@ -26,6 +26,9 @@
 #include <string>
 #include <vector>
 
+// The centre, as the layer saves it (RigAnchorStore).
+inline constexpr const char* kAnchorFileName = "rig-anchor.json";
+
 class RimCapture
 {
 public:

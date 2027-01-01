@@ -32,9 +32,8 @@ private:
         DirectX::XMFLOAT4X4 view;
         DirectX::XMFLOAT4X4 projection;
         DirectX::XMFLOAT4 color;
-        float dilation;
         float maskMode;
-        float padding[2];
+        float padding[3];
     };
     static_assert(sizeof(Constants) % 16 == 0, "Constant buffer must be 16-byte aligned");
 

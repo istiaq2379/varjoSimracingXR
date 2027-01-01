@@ -14,7 +14,6 @@ namespace det = srxr::detection;
 
 namespace
 {
-constexpr const char* kAnchorFileName = "rig-anchor.json";  // written by the layer (RigAnchorStore)
 constexpr int kRingPieces = 72;                             // how finely the fitted ring is drawn
 
 struct Files {

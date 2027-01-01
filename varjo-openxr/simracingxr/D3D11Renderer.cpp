@@ -82,7 +82,7 @@ D3D11Renderer::D3D11Renderer(XrInstance instance, XrSystemId systemId, bool mark
     createRasterizerState();
     createDepthStencilStates();
     m_markerRenderer.init(m_device.Get(), m_dc.Get());
-    m_rigRenderer.init(m_device.Get(), m_dc.Get(), RigConfig::makeDefault());
+    m_rigRenderer.init(m_device.Get(), m_dc.Get(), RigConfig{});
 
     m_graphicsBindings.device = GetD3DDevice();
 

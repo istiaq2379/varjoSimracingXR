@@ -1,5 +1,7 @@
 
 #include <map>
+#include <memory>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 #include <iostream>
@@ -11,13 +13,18 @@
 #include "D3D11Renderer.hpp"
 #include "Window.h"
 #include "SpatialEntityHelpers.hpp"
-#include "RigCalibration.hpp"
+#include "RigDrawing.hpp"
 #include "HandGestures.hpp"
 #include "SeatedAnchor.hpp"
 #include "KeyQueue.hpp"
 #include "RimCapture.hpp"
+#include "Anchoring.h"
 #include "ConfigStore.h"
 #include "FileAccess.h"
+#include "InputConfig.h"
+#include "MaskCalibration.h"
+#include "RigMaskPanelConfig.h"
+#include "WheelShareWin.h"
 
 #pragma comment(lib, "d3dcompiler.lib")
 #pragma comment(lib, "d3d11.lib")
@@ -44,8 +51,6 @@ struct SwapChain {
     uint32_t width;
     uint32_t height;
 };
-
-enum Key { NOOP, Quit, ViewOffset, Passthrough, CreateSpatialAnchor, DeleteSpatialAnchors, Recentre };
 
 // The console input the keys come from. Standard input when it is a console; otherwise (a
 // launcher redirected stdin, or it is not a console) the console itself through CONIN$, opened
@@ -85,31 +90,13 @@ char nextConsoleChar()
     return 0;
 }
 
-// One key per frame, from the console or else from the mirror window (KeyQueue), so the
-// keys work whichever of the two has focus. rawChar gets the lower-case character for
-// RigCalibration::handleKey.
-Key gotKey(char* rawChar = nullptr)
+// One typed character per frame, from the console or else from the mirror window (KeyQueue),
+// so the keys work whichever of the two has focus; 0: none. What it does is in input.json.
+char typedCharacter()
 {
     char ascii = nextConsoleChar();
-    if (ascii == 0 && !popKeyChar(ascii)) {
-        return NOOP;
-    }
-    const char lower = static_cast<char>(tolower(static_cast<unsigned char>(ascii)));
-    if (rawChar) *rawChar = lower;
-    switch (lower) {
-        case '\033': printf("Quit requested.\n"); return Quit;
-        case 'v': return ViewOffset;
-        case 'p': return Passthrough;
-        case 'a': return CreateSpatialAnchor;
-        case 'd': return DeleteSpatialAnchors;
-        case 'c': return Recentre;
-        default: return NOOP;
-    }
-}
-
-srxr::detection::Pose toRigPose(const XrPosef& pose)
-{
-    return {{pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w}, {pose.position.x, pose.position.y, pose.position.z}};
+    if (ascii == 0) popKeyChar(ascii);
+    return ascii;
 }
 
 Cube cubeAt(const srxr::detection::Vec3& position, float scale)
@@ -216,14 +203,6 @@ LayerReport printApiLayers()
         printf("    Set XR_LOADER_DEBUG=all to see which manifests the loader read and why it skipped them\n");
     }
     return report;
-}
-
-// The absolute form of a path relative to the working directory, or path itself if that fails.
-std::string absolutePath(const char* path)
-{
-    char full[MAX_PATH]{};
-    const DWORD length = GetFullPathNameA(path, MAX_PATH, full, nullptr);
-    return (length > 0 && length < MAX_PATH) ? std::string(full) : std::string(path);
 }
 
 void printViewSizes(bool foveationSupported, const std::vector<XrViewConfigurationView>& configViews, const std::vector<XrViewConfigurationView>& foveatedViews)
@@ -335,10 +314,8 @@ int main(int argc, char** argv)
     const bool useSpatialEntityMarkers = hasArgument(argc, argv, "--spatial-entity-markers");
     const bool useOpenXR11 = hasArgument(argc, argv, "--openxr11");
 
-    // IT-01: which layers this run has, and which calibration file it reads and writes.
+    // IT-01: which layers this run has.
     const LayerReport layerReport = printApiLayers();
-    const std::string rigCalibrationPath = absolutePath("rig_calibration.txt");
-    printf("Rig calibration file: %s\n", rigCalibrationPath.c_str());
 
 #pragma region Boilerplate
     uint32_t instanceExtensionCount;
@@ -922,7 +899,41 @@ int main(int argc, char** argv)
     float viewOffset = 1.f;
     bool enablePassthrough = true;
 
-    RigCalibration rigCalibration(rigCalibrationPath);
+    // The masks of rig.json, lined up here by keys and hands (MaskCalibration.h, M8).
+    const std::filesystem::path configFolder = srxr::config::resolveConfigFolderFromSystem().path;
+    const auto say = [](const std::string& line) { printf("%s\n", line.c_str()); };
+    srxr::config::ConfigLoader inputLoader(configFolder);
+    const srxr::config::InputLoad input = srxr::config::loadInputConfig(inputLoader);
+    if (!input.load.error.empty()) say("input.json: " + input.load.error);
+    const srxr::config::BenchConfig benchKeys = srxr::config::benchConfig(input.config);
+    srxr::frontend::ReplaceFileFn replaceRig;
+    srxr::config::FileReader readRig = srxr::config::readFileFromDisk;
+    if (configFolder.empty()) {  // the built-in masks, and nothing is written
+        replaceRig = [](const std::filesystem::path&, const std::filesystem::path&, std::string& error) {
+            error = "there is no config folder (LOCALAPPDATA isn't set)";
+            return false;
+        };
+        readRig = [](const std::filesystem::path&) { return srxr::config::FileRead{srxr::config::FileRead::Status::Missing, {}, {}}; };
+    }
+    srxr::frontend::rigmask::RigMaskStore rigStore(
+        configFolder / srxr::config::kRigFileName, srxr::frontend::rigmask::embeddedRigLimits().limits, benchKeys.saveMs, replaceRig, readRig);
+    srxr::frontend::calibration::MaskCalibration maskCalibration(rigStore, benchKeys, say);
+    bool seeMasks = false;      // the real world through the masks; else solid shapes
+    bool surroundings = false;  // a dark room around them
+
+    // The launcher's steering angle, as a game gets it (WheelShare.h, M7).
+    srxr::panel::PanelError wheelError;
+    const std::unique_ptr<srxr::wheel::WheelShareOs> wheelOs = srxr::wheel::makeWindowsWheelShareOs(wheelError);
+    std::optional<srxr::wheel::WheelShareReader> wheelAngle;
+    if (wheelOs) wheelAngle.emplace(*wheelOs, 1000000000);
+
+    // The centre saved in a game, in the room's space: the masks then sit as they do there.
+    std::optional<srxr::detection::Pose> savedCentre;
+    if (!configFolder.empty()) {
+        savedCentre = srxr::detection::anchorFromText(srxr::config::readFileFromDisk(configFolder / kAnchorFileName).text).anchor;
+    }
+    say(savedCentre ? "The rig's centre is the one saved in a game (rig-anchor.json)."
+                    : "No centre is saved yet: the rig starts where you sit now. Press the recenter key in iRacing once, so that the masks sit the same there.");
     GestureRecognizer gestureRecognizer;
     RimCapture rimCapture({srxr::config::resolveConfigFolderFromSystem().path, srxr::config::readFileFromDisk,
                               [](const std::filesystem::path& file, const std::string& text, std::string& error) {
@@ -930,9 +941,8 @@ int main(int argc, char** argv)
                               },
                               [](const std::string& line) { printf("%s\n", line.c_str()); }},
         handTrackingProperties.supportsHandTracking == XR_TRUE);
-    rigCalibration.printHelp();
-    renderer->setRigConfig(rigCalibration.config());
-    rigCalibration.clearConfigDirty();
+    say(maskCalibration.help());
+    maskCalibration.start();
 
     const XrSessionState sessionState = XR_SESSION_STATE_VISIBLE;
 
@@ -942,31 +952,46 @@ int main(int argc, char** argv)
     seatedAnchor.orientation.w = 1.0f;
     bool anchorSet = false;
 
-    Key key;
-    char rawKey = 0;
-    while (rawKey = 0, key = gotKey(&rawKey), key != Quit) {
+    using srxr::config::BenchAction;
+    bool quit = false;
+    while (!quit) {
         if (!renderer->showWindow()) break;
 
-        if (rawKey != 0) {
-            if (rimCapture.handleKey(rawKey)) {
-                key = NOOP;  // p is its own key meanwhile, not the passthrough one
-            } else {
-                rigCalibration.handleKey(rawKey);
-            }
+        const char typed = typedCharacter();
+        std::optional<BenchAction> action;
+        if (typed == '\033') {
+            printf("Quit requested.\n");
+            quit = true;
+            continue;
+        }
+        if (typed != 0) action = srxr::config::benchAction(benchKeys, typed);
+        if (action == BenchAction::MeasureRim) {
+            maskCalibration.flush();
+            rimCapture.handleKey('o');
+            action.reset();
+        } else if (rimCapture.active() && typed != 0) {
+            rimCapture.handleKey(static_cast<char>(tolower(static_cast<unsigned char>(typed))));
+            action.reset();  // its own keys meanwhile, not the bench's
+        }
+        if (action && maskCalibration.act(*action)) action.reset();
+
+        if (action == BenchAction::SeeMasks) {
+            seeMasks = !seeMasks;
+            surroundings = seeMasks;  // lining up solid shapes needs the real rig in view
+            printf("Masks: %s\n", seeMasks ? "the real world shows through them" : "solid shapes");
+        }
+        if (action == BenchAction::Surroundings) {
+            surroundings = !surroundings;
+            printf("Surroundings: %s\n", surroundings ? "dark" : "the real world");
         }
 
-        if (viewOffsetAvailable && (key == ViewOffset)) {
-            // toggle between offset values
-            if (viewOffset == 0.f) {
-                viewOffset = 1.f;
-            } else {
-                viewOffset = 0.f;
-            }
+        if (viewOffsetAvailable && action == BenchAction::ViewOffset) {
+            viewOffset = viewOffset == 0.f ? 1.f : 0.f;
             // note - this has an effect only is blend mode is ALPHA (XR3)
             XRCHECK(xrSetViewOffsetVARJO(session, viewOffset));
         }
 
-        if (key == Passthrough) {
+        if (action == BenchAction::Passthrough) {
             enablePassthrough = enablePassthrough ? false : true;
         }
 
@@ -976,7 +1001,7 @@ int main(int argc, char** argv)
         XrFrameState frameState{XR_TYPE_FRAME_STATE};
         XRCHECK(xrWaitFrame(session, &frameWaitInfo, &frameState));
 
-        if (!anchorSet || key == Recentre) {
+        if (!anchorSet || action == BenchAction::Recenter) {
             XrSpaceLocation headLocation{XR_TYPE_SPACE_LOCATION};
             const XrSpaceLocationFlags needed = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
             if (XR_SUCCEEDED(xrLocateSpace(headSpace, appSpace, frameState.predictedDisplayTime, &headLocation)) &&
@@ -985,7 +1010,7 @@ int main(int argc, char** argv)
                 anchorSet = true;
                 printf("Recentred at (%.3f %.3f %.3f) yaw %.1f deg\n", seatedAnchor.position.x, seatedAnchor.position.y, seatedAnchor.position.z,
                     yawDegrees(seatedAnchor.orientation));
-            } else if (key == Recentre) {
+            } else if (action == BenchAction::Recenter) {
                 printf("Recentre ignored: the head is not tracked\n");
             }
         }
@@ -995,11 +1020,11 @@ int main(int argc, char** argv)
         }
 
         if (spatialEntitiesEnabled) {
-            if (key == CreateSpatialAnchor) {
+            if (action == BenchAction::AddAnchor) {
                 XrPosef initialPose = {{0, 0, 0, 1}, {0, 0, -1}};
                 entityHelper->createAnchor(spatialContext, viewSpace, initialPose, frameState.predictedDisplayTime);
                 std::printf("Spatial anchor created\n");
-            } else if (key == DeleteSpatialAnchors) {
+            } else if (action == BenchAction::DeleteAnchors) {
                 entityHelper->destroyAnchors(spatialContext);
                 std::printf("Spatial anchors deleted\n");
             }
@@ -1208,21 +1233,30 @@ int main(int argc, char** argv)
             }
         }
 
-        // Hands are tracked in appSpace; the rig primitives live in the seated anchor's frame.
-        GestureState gesturesInRig = gestureRecognizer.state();
-        const XrPosef appToRig = invertPose(seatedAnchor);
-        for (HandGesture& hand : gesturesInRig.hands) {
-            hand.pinchPose = composePose(appToRig, hand.pinchPose);
+        std::optional<srxr::detection::Pose> stageInApp;
+        XrSpaceLocation stageLocation{XR_TYPE_SPACE_LOCATION};
+        const XrSpaceLocationFlags stageNeeded = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
+        if (stageSpace != XR_NULL_HANDLE &&
+            XR_SUCCEEDED(xrLocateSpace(stageSpace, appSpace, frameState.predictedDisplayTime, &stageLocation)) &&
+            (stageLocation.locationFlags & stageNeeded) == stageNeeded) {
+            stageInApp = toRigPose(stageLocation.pose);
+        }
+        // Rig space in appSpace: the centre saved in a game, else where the person sat here.
+        const srxr::detection::Pose rigInApp =
+            savedCentre && stageInApp ? srxr::detection::compose(*stageInApp, *savedCentre) : toRigPose(seatedAnchor);
+        if (action == BenchAction::Recenter && savedCentre && stageInApp) {
+            printf("The centre stays the one saved in a game: change it there with the recenter key.\n");
+        }
+
+        // Hands are tracked in appSpace; the masks are in rig space.
+        srxr::frontend::calibration::MaskCalibration::Hands handsInRig;
+        const srxr::detection::Pose appToRig = srxr::detection::inverse(rigInApp);
+        for (size_t i = 0; i < handsInRig.size(); i++) {
+            const HandGesture& hand = gestureRecognizer.state().hands[i];
+            handsInRig[i] = {hand.pinching, hand.pinchStarted, hand.fistStarted,
+                srxr::detection::transformPoint(appToRig, toRigPose(hand.pinchPose).position)};
         }
         if (rimCapture.active()) {
-            std::optional<srxr::detection::Pose> stageInApp;
-            XrSpaceLocation stageLocation{XR_TYPE_SPACE_LOCATION};
-            const XrSpaceLocationFlags needed = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
-            if (stageSpace != XR_NULL_HANDLE &&
-                XR_SUCCEEDED(xrLocateSpace(stageSpace, appSpace, frameState.predictedDisplayTime, &stageLocation)) &&
-                (stageLocation.locationFlags & needed) == needed) {
-                stageInApp = toRigPose(stageLocation.pose);
-            }
             RimCapture::Hands hands;
             for (size_t i = 0; i < hands.size(); i++) {
                 const HandGesture& hand = gestureRecognizer.state().hands[i];
@@ -1234,16 +1268,28 @@ int main(int argc, char** argv)
             for (const srxr::detection::Vec3& point : drawing.points) cubes.emplace_back(cubeAt(point, 0.06f));
             for (const srxr::detection::Vec3& piece : drawing.ring) cubes.emplace_back(cubeAt(piece, 0.02f));
             if (drawing.hand) cubes.emplace_back(cubeAt(*drawing.hand, 0.03f));
-            gesturesInRig = GestureState{};  // the hand on the rim must not grab a shape
+            handsInRig = {};  // the hand on the rim must not grab a mask
         }
-        rigCalibration.updateGestures(gesturesInRig);
-        if (rigCalibration.configDirty()) {
-            renderer->setRigConfig(rigCalibration.config());
-            rigCalibration.clearConfigDirty();
+        const int64_t steadyNs = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        const std::optional<srxr::wheel::WheelAngle> steering = wheelAngle ? wheelAngle->read(steadyNs) : std::nullopt;
+        const float steeringRad = steering ? steering->angleRad : 0.0f;
+        maskCalibration.update(handsInRig, steeringRad, steadyNs / 1000000);
+        if (maskCalibration.takeViewChanged()) {
+            renderer->setRigConfig(rigDrawing(maskCalibration.view().masks));
         }
-        // The renderer applies the calibrated rig pose, then this one: the seated anchor.
-        RigState rigState = rigCalibration.makeState(0.0f);
-        rigState.rigPose = composePose(seatedAnchor, rigState.rigPose);
+        if (!seeMasks && !rimCapture.active()) {
+            const std::vector<srxr::detection::Vec3> handles = maskCalibration.handles();  // for x, y and z
+            for (size_t i = 0; i < handles.size(); i++) {
+                const bool held = maskCalibration.heldHandle() == static_cast<int>(i);
+                cubes.emplace_back(cubeAt(srxr::detection::transformPoint(rigInApp, handles[i]), held ? 0.15f : 0.1f));
+            }
+        }
+        RigState rigState;
+        rigState.rigPose = toXrPose(rigInApp);
+        rigState.steeringAngleRadians = steeringRad;
+        rigState.maskMode = seeMasks;
+        rigState.virtualEnvironment = surroundings;
+        rigState.selectedPrimitive = seeMasks ? -1 : maskCalibration.view().selected;
         if (rimCapture.active()) {  // only passthrough, the points and the ring
             rigState.visible = false;
             rigState.virtualEnvironment = false;
@@ -1356,6 +1402,7 @@ int main(int argc, char** argv)
         XRCHECK(xrEndFrame(session, &frameEndInfo));
     }
 
+    maskCalibration.flush();
     XRCHECK(xrRequestExitSession(session));
 
     XrEventDataBuffer buffer{};
