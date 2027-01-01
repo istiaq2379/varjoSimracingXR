@@ -52,11 +52,12 @@ std::string adapterText(ID3D11Device* device)
 }  // namespace
 
 HeadsetMenuWin::HeadsetMenuWin(void* hwnd, ID3D11Device* device, ID3D11DeviceContext* context, const MenuConfig& config,
-                               std::vector<std::string> games, MenuActions& actions)
+                               const DesktopSettings& desktop, std::vector<std::string> games, MenuActions& actions)
     : hwnd_(hwnd),
       hotkey_(*config.hotkey),
       session_(*config.hotkey, config.settings.positionStepMeters, std::move(games), actions),
       picture_(device, context, config.settings.pictureWidthPixels, config.settings.pictureHeightPixels, fontFolder()),
+      desktopPicture_(device, context),
       adapter_(adapterText(device))
 {
     panel::PanelError why;
@@ -68,6 +69,7 @@ HeadsetMenuWin::HeadsetMenuWin(void* hwnd, ID3D11Device* device, ID3D11DeviceCon
     writer_.emplace(*os_);
     publisher_.emplace(*writer_, picture_, config.settings);
     publisher_->start(showError_);
+    desktop_.emplace(*writer_, desktopPicture_, desktop);
 
     gMenu = this;
     frontHook_ = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, onForeground, 0, 0, WINEVENT_OUTOFCONTEXT);
@@ -99,6 +101,9 @@ void HeadsetMenuWin::release()
         }
     }
     session_.close();
+    if (desktop_) {
+        desktop_->turnOff();
+    }
     if (publisher_) {
         publisher_->stop();
     }
@@ -126,11 +131,15 @@ void HeadsetMenuWin::update()
     checkFront();
     checkGame();
     syncKeys();  // before drawing, so the keys never wait for it
+    std::string error;
     if (!session_.isOpen()) {
         publisher_->hide();
+        if (!desktop_->update(static_cast<std::int64_t>(GetTickCount64()), false, error)) {
+            desktopError_ = error;
+        }
         return;
     }
-    std::string error;
+    desktop_->update(0, true, error);
     if (publisher_->show(session_.view(), error)) {
         showError_.clear();
         return;
@@ -138,6 +147,27 @@ void HeadsetMenuWin::update()
     showError_ = error;
     session_.close();
     syncKeys();
+}
+
+MenuMessage HeadsetMenuWin::toggleDesktop()
+{
+    if (released_ || !desktop_) {
+        return {"No desktop in the headset: " + showError_ + ".", true};
+    }
+    desktopError_.clear();
+    if (desktop_->isOn()) {
+        desktop_->turnOff();
+        return {"Desktop hidden", false};
+    }
+    if (session_.gamePid() == 0) {
+        return {"No desktop in the headset: start a game first.", true};
+    }
+    if (std::string error; !desktop_->turnOn(error)) {
+        return {"No desktop in the headset: " + error + ".", true};
+    }
+    session_.close();  // the person asked for the desktop, not for what is over it
+    update();
+    return {"Desktop shown", false};
 }
 
 void HeadsetMenuWin::checkMenuKey()
@@ -184,6 +214,7 @@ void HeadsetMenuWin::checkGame()
     }
     if (ended) {
         stopWatchingGame();
+        desktop_->turnOff();
         session_.gameEnded();
     }
 }
@@ -234,6 +265,9 @@ std::vector<std::string> HeadsetMenuWin::warnings() const
     std::vector<std::string> out;
     if (!showError_.empty()) {
         out.push_back("The menu can't be shown: " + showError_ + ".");
+    }
+    if (!desktopError_.empty()) {
+        out.push_back("The desktop can't be shown: " + desktopError_ + ".");
     }
     for (const Key& key : keys_) {
         if (!key.error.empty()) {

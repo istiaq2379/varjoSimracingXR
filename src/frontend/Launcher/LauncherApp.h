@@ -131,6 +131,7 @@ private:
     bool writeTestMaskFile();  // merges the sliders' values into test-mask.cfg now; false when it failed
     void reloadRigFile();      // (re)reads rig.json into the editor, dropping unwritten changes
     menu::MenuMessage writeRigIfDue();  // what the headset menu should say about it; empty: nothing
+    menu::MenuMessage toggleDesktop();  // M12b
     void refreshMenuFiles();   // picks up changes made to the menu's files outside the launcher
     // toggleMaskGroup, or to a given state (then the bench gets its key only when that changed the file).
     void switchMaskGroup(maskswitch::MaskGroup group, std::optional<bool> on);
@@ -280,6 +281,7 @@ private:
 
     // The headset menu (M5): launcher.json's headsetMenu section and its games.
     menu::MenuConfig menuConfig_;
+    menu::DesktopConfig desktopConfig_;
     std::string menuOff_;  // why there is no menu
     std::unique_ptr<menu::HeadsetMenuWin> menu_;
     std::int64_t menuRefreshMs_ = 0;  // the next look at the files while the menu is open

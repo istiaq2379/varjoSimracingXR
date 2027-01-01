@@ -1708,7 +1708,8 @@ void LauncherApp::startHeadsetMenu(ID3D11Device* device, ID3D11DeviceContext* co
         menuOff_ = "no games: " + games.error;
         return;
     }
-    menu_ = std::make_unique<menu::HeadsetMenuWin>(hwnd_, device, context, menuConfig_, std::move(games.processes),
+    desktopConfig_ = menu::loadDesktopConfig(root, paths_.launcherDir, isFileStd, readTextFileStd);
+    menu_ = std::make_unique<menu::HeadsetMenuWin>(hwnd_, device, context, menuConfig_, desktopConfig_.settings, std::move(games.processes),
                                                    static_cast<menu::MenuActions&>(*this));
 }
 
@@ -1851,6 +1852,13 @@ void LauncherApp::runAction(const config::Binding& binding)
         switched(std::string("Outlines switched ") + (on ? "on" : "off"));
         return;
     }
+    case Action::Desktop:
+        if (const menu::MenuMessage message = toggleDesktop(); message.failed) {
+            say(message.text, true);
+        } else {
+            say(message.text + " (" + input + ").", false);
+        }
+        return;
     case Action::Mask:
     case Action::NextWheel:
     case Action::NextButtonBox:
@@ -1880,6 +1888,11 @@ void LauncherApp::runAction(const config::Binding& binding)
         updateWheel();
     }
     say((binding.action == Action::Mask ? "Mask " + change.id + " switched" : "Fitted: " + change.id) + " (" + input + ").", false);
+}
+
+menu::MenuMessage LauncherApp::toggleDesktop()
+{
+    return menu_ ? menu_->toggleDesktop() : menu::MenuMessage{"No desktop in the headset: " + menuOff_, true};
 }
 
 void LauncherApp::saveActions(std::vector<config::Binding> actions)
@@ -2005,6 +2018,9 @@ unsigned int LauncherApp::idleWaitMs() const
     // write that is due, long enough to cost nothing when there is neither.
     constexpr unsigned int kBusyMs = 20;
     constexpr unsigned int kIdleMs = 100;
+    if (menu_ && menu_->desktopOn()) {
+        return std::min(kBusyMs, 1000u / desktopConfig_.settings.framesPerSecond);
+    }
     return (menu_ && menu_->isOpen()) || (rigStore_ && rigStore_->pending()) ? kBusyMs : kIdleMs;
 }
 
@@ -2136,9 +2152,17 @@ void LauncherApp::drawHeadsetMenu()
             wrappedColored(kAmber, menu::menuOffText(layerState_.state()));
         }
         ImGui::TextColored(kGrey, "Graphics adapter: %s; the game must use the same one.", menu_->adapter().c_str());
+        if (ImGui::Button(menu_->desktopOn() ? "Hide the desktop in the headset" : "Show the desktop in the headset")) {
+            const menu::MenuMessage message = toggleDesktop();
+            say(message.failed ? message.text : message.text + ".", message.failed);
+        }
+        wrappedColored(kGrey, "Or give the action desktop a wheel button, under Buttons and keys. A key can't hide it while the game isn't in front.");
         for (const std::string& warning : menu_->warnings()) {
             wrappedColored(kRed, warning);
         }
+    }
+    for (const std::string& problem : desktopConfig_.problems) {
+        wrappedColored(kAmber, problem);
     }
     for (const std::string& problem : menuConfig_.problems) {
         wrappedColored(kAmber, problem);

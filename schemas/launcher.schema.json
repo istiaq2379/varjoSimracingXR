@@ -41,6 +41,10 @@
     "headsetMenu": {
       "$ref": "#/$defs/headsetMenu",
       "description": "SimRacingXR's menu, shown as a panel in the headset (SR-19): the key that opens it, the panel and the mask position step. Ignored by srxr. When the person's copy of launcher.json lacks it, it is taken from the bundled config\\launcher.json; when that lacks it too, the defaults hold."
+    },
+    "desktopPanel": {
+      "$ref": "#/$defs/desktopPanel",
+      "description": "The Windows desktop as a panel in the headset (M12b): which monitor, and the panel. The launcher's button or the action desktop in input.json shows it. Ignored by srxr. Looked up as headsetMenu."
     }
   },
   "$defs": {
@@ -229,6 +233,19 @@
           "default": 0.01,
           "description": "How far one press on a mask position line moves the masks, in metres."
         }
+      }
+    },
+    "desktopPanel": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read when the launcher starts. A missing or refused number gets its default, and a refused one is reported.",
+      "properties": {
+        "monitor": { "type": "integer", "minimum": 1, "maximum": 16, "default": 1, "description": "1 is the main monitor, then the others in Windows' order. Only monitors on the graphics card the headset uses." },
+        "distanceMeters": { "type": "number", "minimum": 0.3, "maximum": 5, "default": 1.4, "description": "From the eyes to the panel, in metres." },
+        "belowEyeMeters": { "type": "number", "minimum": -1, "maximum": 1, "default": 0.1, "description": "How far the panel's centre is below eye height, in metres; negative is above." },
+        "widthMeters": { "type": "number", "minimum": 0.1, "maximum": 3, "default": 1.4, "description": "The panel's width in metres; its height follows from the monitor's shape." },
+        "pictureWidthPixels": { "type": "integer", "minimum": 256, "maximum": 2048, "default": 2048, "description": "The widest picture, in pixels. A smaller desktop keeps its size. Fewer pixels cost less graphics time." },
+        "framesPerSecond": { "type": "integer", "minimum": 1, "maximum": 60, "default": 30, "description": "The most pictures a second. Fewer cost less graphics time." }
       }
     },
     "fileName": {

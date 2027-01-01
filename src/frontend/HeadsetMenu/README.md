@@ -73,6 +73,22 @@ While `mask-switches.cfg` can't be read, the menu doesn't know the masks' state,
 - The person's `launcher.json` is looked at first, then the bundled one, as for `recenter`.
 - To check in the headset: whether iRacing also reacts to Shift+Down.
 
+## The desktop in the headset: `desktopPanel` in launcher.json (M12b)
+
+The action `desktop` in input.json (a wheel button, a button box button or a key) or the launcher's button shows a monitor as a panel in the game, and hides it again. It uses the menu's panel: an open menu covers it, and it comes back when the menu closes. It goes when the game ends. It needs the headset menu, so without a menu hotkey there is no desktop either.
+
+| Field | Default | Allowed | What |
+| --- | --- | --- | --- |
+| `monitor` | 1 | 1 to 16, whole | 1 is the main one, then the others in Windows' order |
+| `distanceMeters`, `belowEyeMeters`, `widthMeters` | 1.4, 0.1, 1.4 | As the menu's | The panel |
+| `pictureWidthPixels` | 2048 | 256 to 2048, whole | The widest picture; a smaller desktop keeps its size |
+| `framesPerSecond` | 30 | 1 to 60, whole | The most pictures a second |
+
+- Windows captures a monitor only on the graphics adapter the launcher runs on. Protected video stays black, and the lock screen and administrator prompts can't be captured: the last picture stays meanwhile.
+- The mouse and keyboard are the real ones, so a click on the desktop takes the focus from the game. A key for `desktop` then doesn't count until the game is in front again; a wheel button always does.
+- Nothing is captured while it is off, and a desktop that doesn't change is not copied.
+- Not there: the frame rate and the layer's frame time on the panel. They are in the layer's log and the run log's CSV.
+
 ## Code
 
 | File | What |
@@ -82,9 +98,11 @@ While `mask-switches.cfg` can't be read, the menu doesn't know the masks' state,
 | `MenuSession.{h,cpp}` | The menu while the launcher runs: the keys wanted now, carrying out a press through `MenuActions`, and the texts shown |
 | `LayerState.{h,cpp}` | Reads layer-state.json, and its texts |
 | `MenuPublisher.{h,cpp}` | When to draw, and what the layer is told |
+| `DesktopPanel.{h,cpp}` | The `desktopPanel` section, the picture's size, the mouse pointer's picture, and when the desktop is drawn and published |
+| `DesktopPictureWin.{h,cpp}` | Windows: captures the monitor (DXGI Desktop Duplication) and draws it into its own shared texture |
 | `MenuPictureWin.{h,cpp}` | Windows: Dear ImGui, in its own context, into the shared texture |
 | `HeadsetMenuWin.{h,cpp}` | Windows: registers the keys, watches the window in front and the game |
 
-The first five are portable C++17 in the library `srxr_menu_logic`. `LauncherApp` carries out the actions.
+Those without `Win` in their name are portable C++17 in the library `srxr_menu_logic`. `LauncherApp` carries out the actions.
 
 The game must run on the graphics adapter the launcher uses, Windows' default one; the launcher's window shows its name and LUID. The launcher can't see whether the headset really shows the menu.

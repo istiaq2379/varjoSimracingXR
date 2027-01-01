@@ -106,7 +106,7 @@ bool benchFromJson(const json::Value& bench, BenchConfig& out, std::string& erro
 }
 
 constexpr const char* kActionNames[] = {"recenter", "cabin",   "wheel",      "button_box",     "all_masks",
-                                       "mask",     "outline", "next_wheel", "next_button_box"};
+                                       "mask",     "outline", "next_wheel", "next_button_box", "desktop"};
 static_assert(std::size(kActionNames) == kInputActions, "one name per action");
 
 bool bindingFromJson(const json::Value& item, const std::string& field, Binding& out, std::string& error)

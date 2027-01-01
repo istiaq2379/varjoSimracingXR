@@ -8,8 +8,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
-#include <locale>
-#include <sstream>
 
 namespace srxr::frontend::menu {
 
@@ -44,23 +42,9 @@ constexpr PixelField kPixelFields[] = {
 constexpr double kMinPixels = 256;
 constexpr double kMaxPixels = 2048;
 
-std::string at(const json::Value& v)
-{
-    return " (line " + std::to_string(v.line) + " column " + std::to_string(v.column) + "): ";
-}
-
 std::string fieldPath(const std::string& name)
 {
     return std::string(kMenuSection) + "." + name;
-}
-
-// "0.3", with a point whatever the locale.
-std::string numberText(double number)
-{
-    std::ostringstream out;
-    out.imbue(std::locale::classic());
-    out << number;
-    return out.str();
 }
 
 // No hotkey, for a reason that isn't its own value; the default settings.
@@ -98,32 +82,10 @@ bool isKnownField(const std::string& name)
            std::any_of(std::begin(kPixelFields), std::end(kPixelFields), hasName);
 }
 
-// The member's number; nullopt when it is missing or, with a problem added, refused.
-std::optional<double> readNumber(const json::Value& section, const char* name, double min, double max, bool wholeNumber,
-                                 std::vector<std::string>& problems)
-{
-    const json::Value* value = section.find(name);
-    if (value == nullptr) {
-        return std::nullopt;
-    }
-    std::string why;
-    if (value->type != json::Type::Number) {
-        why = std::string("must be a number, not ") + json::toString(value->type);
-    } else if (wholeNumber && !value->integer) {
-        why = "must be a whole number, not " + value->text;
-    } else if (!(value->number >= min && value->number <= max)) {
-        why = "must be from " + numberText(min) + " to " + numberText(max) + ", not " + value->text;
-    } else {
-        return value->number;
-    }
-    problems.push_back(fieldPath(name) + at(*value) + why + "; the default is used");
-    return std::nullopt;
-}
-
 void readHotkey(const json::Value& value, MenuConfig& config)
 {
     config.hotkey.reset();
-    const std::string where = fieldPath(kHotkeyField) + at(value);
+    const std::string where = fieldPath(kHotkeyField) + jsonPlace(value);
     if (value.type != json::Type::String) {
         config.error = where + "must be a string, not " + json::toString(value.type);
         return;
@@ -182,12 +144,12 @@ MenuConfig parseMenuConfig(std::string_view launcherJsonText)
         return defaults();
     }
     if (section->type != json::Type::Object) {
-        return refused(kMenuSection + at(*section) + "must be an object, not " + json::toString(section->type));
+        return refused(kMenuSection + jsonPlace(*section) + "must be an object, not " + json::toString(section->type));
     }
     MenuConfig config;
     for (const auto& member : section->members) {
         if (!isKnownField(member.first)) {
-            config.problems.push_back(fieldPath(member.first) + at(member.second) + "unknown field, ignored (allowed: " +
+            config.problems.push_back(fieldPath(member.first) + jsonPlace(member.second) + "unknown field, ignored (allowed: " +
                                       allowedFields() + ")");
         }
     }
@@ -196,12 +158,12 @@ MenuConfig parseMenuConfig(std::string_view launcherJsonText)
         readHotkey(*hotkey, config);
     }
     for (const LengthField& field : kLengthFields) {
-        if (const auto number = readNumber(*section, field.name, field.min, field.max, false, config.problems)) {
+        if (const auto number = sectionNumber(kMenuSection, *section, field.name, field.min, field.max, false, config.problems)) {
             config.settings.*field.member = *number;
         }
     }
     for (const PixelField& field : kPixelFields) {
-        if (const auto number = readNumber(*section, field.name, kMinPixels, kMaxPixels, true, config.problems)) {
+        if (const auto number = sectionNumber(kMenuSection, *section, field.name, kMinPixels, kMaxPixels, true, config.problems)) {
             config.settings.*field.member = static_cast<std::uint32_t>(*number);
         }
     }

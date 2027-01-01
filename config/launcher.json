@@ -60,5 +60,13 @@
     "pictureWidthPixels": 1024,
     "pictureHeightPixels": 768,
     "positionStepMeters": 0.01
+  },
+  "desktopPanel": {
+    "monitor": 1,
+    "distanceMeters": 1.4,
+    "belowEyeMeters": 0.1,
+    "widthMeters": 1.4,
+    "pictureWidthPixels": 2048,
+    "framesPerSecond": 30
   }
 }

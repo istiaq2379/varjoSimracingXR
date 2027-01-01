@@ -6,6 +6,7 @@
 // UI thread only, the thread that owns hwnd and pumps its messages.
 #pragma once
 
+#include "DesktopPictureWin.h"
 #include "MenuPictureWin.h"
 #include "MenuPublisher.h"
 #include "MenuSession.h"
@@ -28,7 +29,7 @@ public:
     // config.hotkey must be there. actions must outlive this. Never fails as a whole: what
     // doesn't work is in warnings().
     HeadsetMenuWin(void* hwnd, ID3D11Device* device, ID3D11DeviceContext* context, const MenuConfig& config,
-                   std::vector<std::string> games, MenuActions& actions);
+                   const DesktopSettings& desktop, std::vector<std::string> games, MenuActions& actions);
     ~HeadsetMenuWin();
     HeadsetMenuWin(const HeadsetMenuWin&) = delete;
     HeadsetMenuWin& operator=(const HeadsetMenuWin&) = delete;
@@ -52,6 +53,11 @@ public:
     void release();
 
     bool isOpen() const { return session_.isOpen(); }
+
+    // The desktop as a panel (M12b): on when it is off, and off when it is on. It also goes
+    // when the game ends. The message says what happened.
+    MenuMessage toggleDesktop();
+    bool desktopOn() const { return desktop_ && desktop_->isOn(); }
     bool keyRegistered() const { return keys_[0].registered; }     // the menu key, now
     const std::string& adapter() const { return adapter_; }        // name and LUID, for the window
     std::vector<std::string> warnings() const;                     // keys and the picture
@@ -76,6 +82,9 @@ private:
     std::optional<panel::PanelShareWriter> writer_;
     MenuPictureWin picture_;
     std::optional<MenuPublisher> publisher_;
+    DesktopPictureWin desktopPicture_;
+    std::optional<DesktopPublisher> desktop_;
+    std::string desktopError_;  // why it went off by itself
     std::string adapter_;
     std::string showError_;
     std::array<Key, kMenuKeyCount> keys_;  // by MenuKey

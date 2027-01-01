@@ -4,9 +4,11 @@
 #pragma once
 
 #include "FileAccess.h"  // IsFileFn, ReadTextFn
+#include "JsonValue.h"
 
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -31,5 +33,12 @@ using TakeSectionFn = std::function<bool(const std::string& text)>;
 SectionLookup findLauncherSection(const std::string& section, const std::filesystem::path& dataRoot,
                                   const std::filesystem::path& exeDir, const IsFileFn& isFile, const ReadTextFn& readText,
                                   const TakeSectionFn& take);
+
+// " (line 9 column 15): ", after a field's name in a message.
+std::string jsonPlace(const config::json::Value& value);
+
+// The member's number; nullopt when it is missing or, with a problem added, refused.
+std::optional<double> sectionNumber(const std::string& sectionName, const config::json::Value& section, const char* name, double min,
+                                    double max, bool wholeNumber, std::vector<std::string>& problems);
 
 }  // namespace srxr::frontend

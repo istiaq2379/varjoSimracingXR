@@ -1,9 +1,9 @@
 // MenuPictureWin: the menu's look, and the shared texture it is drawn into (SR-19, IF-12).
 #include "MenuPictureWin.h"
 
+#include "ImGuiContextScope.h"
 #include "LauncherLogic.h"  // utf8ToPath
 
-#include "imgui.h"
 #include "imgui_impl_dx11.h"
 
 #include <algorithm>
@@ -37,18 +37,6 @@ constexpr ImU32 kFailed = IM_COL32(255, 130, 120, 255);
 
 // The layer holds the texture only while it copies it, on the game's render thread.
 constexpr DWORD kBusyTimeoutMs = 5;
-
-// Makes the menu's context the current one while it lives; the window's comes back after.
-class CurrentContext {
-public:
-    explicit CurrentContext(ImGuiContext* context) : before_(ImGui::GetCurrentContext()) { ImGui::SetCurrentContext(context); }
-    ~CurrentContext() { ImGui::SetCurrentContext(before_); }
-    CurrentContext(const CurrentContext&) = delete;
-    CurrentContext& operator=(const CurrentContext&) = delete;
-
-private:
-    ImGuiContext* before_;
-};
 
 // Segoe UI Semibold, else Segoe UI, else ImGui's own font.
 ImFont* loadFont(const std::string& folder, float pixels)

@@ -125,6 +125,7 @@ if(NOT TARGET srxr_panelshare)
     add_subdirectory("${SRXR_SRC_DIR}/varjo/HeadsetPanel" "${CMAKE_CURRENT_BINARY_DIR}/headsetpanel")
 endif()
 add_library(srxr_menu_logic STATIC
+    HeadsetMenu/DesktopPanel.cpp
     HeadsetMenu/LayerState.cpp
     HeadsetMenu/MenuHotkey.cpp
     HeadsetMenu/MenuModel.cpp
@@ -244,6 +245,7 @@ add_executable(SimRacingXR_Launcher WIN32
     Launcher/StatusWorker.cpp
     Launcher/WheelDeviceWin.cpp
     Launcher/WinUtil.cpp
+    HeadsetMenu/DesktopPictureWin.cpp
     HeadsetMenu/HeadsetMenuWin.cpp
     Buttons/ButtonInputsWin.cpp
     HeadsetMenu/MenuPictureWin.cpp)

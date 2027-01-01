@@ -57,8 +57,8 @@
         "properties": {
           "action": {
             "type": "string",
-            "enum": ["recenter", "cabin", "wheel", "button_box", "all_masks", "mask", "outline", "next_wheel", "next_button_box"],
-            "description": "recenter: put the masks where you sit. cabin, wheel, button_box, all_masks: those masks on or off. mask: one mask on or off. outline: the line around each mask on or off. next_wheel, next_button_box: fit the rig's next one."
+            "enum": ["recenter", "cabin", "wheel", "button_box", "all_masks", "mask", "outline", "next_wheel", "next_button_box", "desktop"],
+            "description": "recenter: put the masks where you sit. cabin, wheel, button_box, all_masks: those masks on or off. mask: one mask on or off. outline: the line around each mask on or off. next_wheel, next_button_box: fit the rig's next one. desktop: your Windows desktop as a panel in the headset, on or off."
           },
           "mask": {
             "type": "string",

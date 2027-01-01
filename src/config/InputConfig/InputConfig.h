@@ -70,9 +70,9 @@ std::optional<BenchAction> benchAction(const BenchConfig& bench, char typed);
 std::string keyName(char key);
 
 // What a mapped key or button does (M8c; SR-18, IF-11), in the order of the schema.
-enum class InputAction { Recenter, Cabin, Wheel, ButtonBox, AllMasks, Mask, Outline, NextWheel, NextButtonBox };
-inline constexpr std::size_t kInputActions = static_cast<std::size_t>(InputAction::NextButtonBox) + 1;
-const char* toString(InputAction action);  // "recenter" ... "next_button_box", as in the file
+enum class InputAction { Recenter, Cabin, Wheel, ButtonBox, AllMasks, Mask, Outline, NextWheel, NextButtonBox, Desktop };
+inline constexpr std::size_t kInputActions = static_cast<std::size_t>(InputAction::Desktop) + 1;
+const char* toString(InputAction action);  // "recenter" ... "desktop", as in the file
 
 // Either a key or a button of a game controller.
 struct Binding {
