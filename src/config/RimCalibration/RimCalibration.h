@@ -114,4 +114,10 @@ std::array<double, 3> yawPitchRollDeg(detection::Quat orientation);
 bool applyFoundRing(RigConfig& rig, const detection::Torus& ring, std::string& error);
 bool applyFoundBox(RigConfig& rig, MaskOwner owner, const detection::Box& box, std::string& error);
 
+// The same masks' sizes only, from a loaded picture (PartDetector, M7b): a picture doesn't say
+// where the part is. The wheel's ring gets its outer edge on the wheel's width and keeps its
+// thickness; the box gets this width and height and keeps its depth. Place and turn stay.
+bool applyWheelWidth(RigConfig& rig, double widthM, std::string& error);
+bool applyBoxSize(RigConfig& rig, MaskOwner owner, double widthM, double heightM, std::string& error);
+
 }  // namespace srxr::config
