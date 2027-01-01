@@ -7,7 +7,9 @@
 #include "HandMask.h"
 #include "WheelShare.h"
 
+#include <filesystem>
 #include <random>
+#include <stdexcept>
 
 namespace
 {
@@ -273,4 +275,40 @@ TEST_F(FrameHookHands, UT15_ARaceWithFailuresNeverLosesAFrame)
     EXPECT_GT(unmasked, 1000);
     EXPECT_EQ(0, allGoodUnmasked);
     EXPECT_EQ(srxr::FrameHookLayer::MaskState::On, layer->maskStatus().state);
+}
+
+// games.json (M13; UT-17 in the layer): in a program that isn't listed, or is switched off, the
+// runtime gets exactly the program's own request, nothing is hooked and no log is touched.
+TEST_F(FrameHookHands, UT17_TheLayerStepsAsideInOtherPrograms)
+{
+    fakeNext().handTracking = true;
+    m_rig->write(rigJson(0.5, true, true), ++m_stamp);
+    for (const bool throws : {false, true}) {
+        srxr::FrameHookSettings settings = handSettings();
+        settings.askGame = [throws]() -> srxr::openxr::GameAnswer {
+            if (throws) throw std::runtime_error("UT-17");
+            return {false, "", {}, "UT-17 not listed"};
+        };
+        settings.logFile = std::filesystem::temp_directory_path() / "srxr-ut17-no-such-folder" / "never.log";
+        MaskGame g;
+        auto layer = makeActiveLayer(settings);
+        startInstance(g);
+        ASSERT_FALSE(HasFatalFailure());
+        EXPECT_EQ(2u, fakeNext().createExtensions.size()) << "the program's own two";
+        EXPECT_EQ(srxr::LayerMode::Off, layer->maskStatus().mode);
+        EXPECT_FALSE(std::filesystem::exists(settings.logFile));
+        layer.reset();
+    }
+}
+
+TEST_F(FrameHookHands, UT17_AListedGameGetsItsMasks)
+{
+    fakeNext().handTracking = true;
+    m_rig->write(rigJson(0.5, true, true), ++m_stamp);
+    srxr::FrameHookSettings settings = handSettings();
+    settings.askGame = [] { return srxr::openxr::GameAnswer{true, "UT-17 game", {"d3d11"}, ""}; };
+    MaskGame g;
+    auto layer = rigGame(g, settings);
+    ASSERT_FALSE(HasFatalFailure());
+    EXPECT_EQ(1u, askedFor());
 }

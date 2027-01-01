@@ -600,7 +600,10 @@ TEST(SrxrGameList, UT34_ShippedLauncherJsonParses)
     ASSERT_TRUE(r.ok) << r.error;
     EXPECT_TRUE(r.error.empty());
     EXPECT_EQ(r.list.version, 1);
-    ASSERT_EQ(r.list.games.size(), 1u);
+    ASSERT_EQ(r.list.games.size(), 2u);
+    EXPECT_EQ(r.list.games[1].id, "lmu");  // M13
+    EXPECT_EQ(r.list.games[1].layerProcess, "Le Mans Ultimate.exe") << "as in games.json";
+    EXPECT_EQ(r.list.games[1].arguments, (std::vector<std::string>{"+XR"}));
     const auto& g = r.list.games[0];
     EXPECT_EQ(g.id, "iracing");
     EXPECT_EQ(g.name, "iRacing");
