@@ -6,7 +6,8 @@
 // image with blend op MIN, leaving its colour as it is, optionally after writing alpha
 // 1 everywhere in the eye's rectangle. M4: the mesh holds every mask and its soft-edge
 // rings (LayerMasks.h), each shell with its own alpha. M6: with the outline view on it also
-// holds a line shell around each mask, the one thing that writes colour.
+// holds a line shell around each mask. M21: with the light on (MaskLight) a last pass shades
+// the camera's share of each pixel. Those two are all that writes colour.
 //
 // Plain C++ with no OpenXR, D3D or platform headers, so FrameHook stays portable and a
 // unit test can hand FrameHook a fake renderer (UT-15: inject a renderer error). The
@@ -148,6 +149,17 @@ struct MaskEyeDraw {
     float clipFromHands[16] = {};
 };
 
+// The shade over what shows through the masks (M21, SR-23). Set before a frame's first draw and
+// the same for its eyes.
+struct MaskLight {
+    // True: after the masks, draw turns the eye rectangle into colour multiplied by alpha and
+    // lays the veil over the camera's share of each pixel. The image must then be submitted as
+    // premultiplied. False: draw writes alpha only, as without this.
+    bool on = false;
+    float veil[4] = {};  // red, green, blue (multiplied by alpha already), alpha; linear
+    float area[4] = {};  // the part of an eye that is measured: left, top, right, bottom, 0 to 1
+};
+
 // GPU time of the mask draws since the last takeTiming (both eyes of one frame are
 // one sample when they are drawn in one call), and of the mesh upload steps apart.
 struct MaskTiming {
@@ -231,6 +243,18 @@ public:
     {
         (void)mesh;
         error.set("this renderer can't draw hands");
+        return false;
+    }
+
+    // Whether setLight does anything. False: FrameHook submits as if the light were off.
+    virtual bool canLight() const { return false; }
+    // On the render thread, before a frame's first draw.
+    virtual void setLight(const MaskLight& light) { (void)light; }
+    // The mean linear colour of the game's picture in the area, from a frame or more ago, once
+    // per measurement. False: nothing new. Never waits. On the render thread.
+    virtual bool takeLight(float rgb[3])
+    {
+        (void)rgb;
         return false;
     }
 

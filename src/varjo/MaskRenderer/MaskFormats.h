@@ -23,4 +23,9 @@ int64_t renderTargetFormatFor(int64_t swapchainFormat, int64_t textureFormat);
 
 // True for a typed format with an alpha channel the renderer writes.
 bool isSupportedTypedFormat(int64_t format);
+
+// For such a format: the bytes of one texel (0 for any other), and its colour as linear values,
+// 1 is white. False when it isn't a number. Negative values, which float formats have, are 0.
+uint32_t texelBytes(int64_t format);
+bool linearColour(int64_t format, const void* texel, float rgb[3]);
 }  // namespace srxr::mask

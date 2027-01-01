@@ -129,6 +129,9 @@ public:
         return m_inner->startHands(indices, indexCount, vertexCapacity, error);
     }
     bool updateHands(const MaskMeshData& mesh, MaskRendererError& error) override { return m_inner->updateHands(mesh, error); }
+    bool canLight() const override { return m_inner->canLight(); }
+    void setLight(const MaskLight& light) override { m_inner->setLight(light); }
+    bool takeLight(float rgb[3]) override { return m_inner->takeLight(rgb); }
     void takeTiming(MaskTiming& timing) override { m_inner->takeTiming(timing); }
     uint64_t allocatedBytes() const override { return m_inner->allocatedBytes(); }
 

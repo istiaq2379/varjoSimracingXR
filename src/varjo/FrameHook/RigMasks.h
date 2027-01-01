@@ -79,6 +79,7 @@ struct RigMaskLoad {
     std::vector<LayerMask> masks;
     MaskOutline outline;                // the rig's line for the outline view
     detection::HandMaskSettings hands;  // and its hands
+    detection::GameLightSettings light;
     std::vector<std::string> logLines;  // ConfigLoader's lines and activeMasks' problems
     std::string error;                  // why the file was refused, when it was
 };
@@ -134,7 +135,7 @@ public:
     // start(). Without it, every mask is drawn and no line.
     using SwitchBits = std::function<uint32_t()>;
     void setMaskSwitches(SwitchBits switchBits, std::vector<LayerMask> allMasks, uint32_t builtWith, const MaskOutline& outline = {},
-        const detection::HandMaskSettings& hands = {});
+        const detection::HandMaskSettings& hands = {}, const detection::GameLightSettings& light = {});
 
     // The buttons that light masks (M17, IF-05): pressed returns those held now. While one of
     // a mask's is held, the mesh has that mask with real_world 1. Such a press is a mesh like
@@ -195,6 +196,7 @@ private:
     std::vector<LayerMask> m_allMasks;  // the last accepted masks, every group
     MaskOutline m_outline;              // and their line
     detection::HandMaskSettings m_hands;  // the same for the hands
+    detection::GameLightSettings m_light;  // and the shade
     uint32_t m_builtSwitches = 0;       // the switch word the mesh in use was built with
     uint64_t m_switchChanges = 0;
     Pressed m_pressed;                  // empty: no buttons

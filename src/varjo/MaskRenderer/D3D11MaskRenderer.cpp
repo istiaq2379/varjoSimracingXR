@@ -42,6 +42,7 @@ cbuffer MaskConstants : register(b0)
     row_major float4x4 clipFromMesh;
     row_major float4x4 clipFromTurned;
     float4 lineColor;
+    float4 veil;
     uint firstTurning;
     uint3 unused;
 };
@@ -80,12 +81,23 @@ float4 PsAlphaOne() : SV_Target { return float4(0.0, 0.0, 0.0, 1.0); }
 
 // The outline view's line shells: opaque, colour written too.
 float4 PsLine(MeshVertex input) : SV_Target { return float4(lineColor.rgb, 1.0); }
+
+// The game's light: blended so that colour = colour * alpha + veil * (1 - alpha) and
+// alpha = alpha + veil alpha * (1 - alpha), the veil being over the camera picture only.
+float4 PsLight() : SV_Target { return veil; }
 )hlsl";
 
 // Queries in flight; a slot still busy skips that frame's sample. BOOTSTRAP: a fixed
 // count until ConfigLoader (M4) brings diagnostics.json and its schema.
 constexpr uint32_t kTimingSlots = 4;
 constexpr size_t kSwapchainReserve = 16;
+
+// The game's light is measured from kLightTiles x kLightTiles small squares spread over the
+// area, copied to a texture the CPU reads once the copy is done: few enough pixels to cost
+// next to nothing, and no game image needs to be readable by a shader.
+constexpr uint32_t kLightTiles = 8;
+constexpr uint32_t kLightTilePx = 2;
+constexpr uint32_t kLightFrames = 4;  // at most one measurement in this many frames
 
 struct SwapchainEntry {
     uint64_t key = 0;
@@ -94,6 +106,10 @@ struct SwapchainEntry {
     uint32_t arraySize = 1;
     uint32_t imageCount = 0;
     std::vector<ComPtr<ID3D11RenderTargetView>> views;  // imageCount * arraySize, image-major
+    int64_t format = 0;                  // of the views
+    uint32_t mipLevels = 1;
+    ComPtr<ID3D11Texture2D> lightCopy;   // the squares; none: this swapchain's light isn't measured
+    bool lightPending = false;           // a copy is on its way into it
 };
 
 // The constant buffer, as the shader lays it out.
@@ -101,6 +117,7 @@ struct MaskConstants {
     float clipFromMesh[16];
     float clipFromTurned[16];
     float lineColor[4];
+    float veil[4];
     uint32_t firstTurning;
     uint32_t unused[3];
 };
@@ -152,6 +169,9 @@ public:
     bool finishMeshUpload(MaskRendererError& error) override;
     bool startHands(const uint32_t* indices, uint32_t indexCount, uint32_t vertexCapacity, MaskRendererError& error) override;
     bool updateHands(const MaskMeshData& mesh, MaskRendererError& error) override;
+    bool canLight() const override { return m_started; }
+    void setLight(const MaskLight& light) override;
+    bool takeLight(float rgb[3]) override;
     void takeTiming(MaskTiming& timing) override;
     uint64_t allocatedBytes() const override { return m_bufferBytes; }
     void endSession() override;
@@ -160,6 +180,8 @@ private:
     bool compile(pD3DCompile compileFn, const char* entry, const char* target, ComPtr<ID3DBlob>& code, MaskRendererError& error);
     void collectTiming();
     TimingSlot* takeSlot();
+    void copyLight(SwapchainEntry& entry, uint32_t imageIndex, const MaskEyeDraw& eye);
+    void readLight(SwapchainEntry& entry);
     // A DEFAULT-usage buffer of capacityBytes holding usedBytes of data (nullptr: zeros)
     // and zeros after them. Session start only (it may allocate the padding).
     bool makeMeshBuffer(UINT bindFlags, const void* data, size_t usedBytes, size_t capacityBytes, ComPtr<ID3D11Buffer>& buffer, const char* what,
@@ -176,6 +198,7 @@ private:
     ComPtr<ID3D11PixelShader> m_psMask;
     ComPtr<ID3D11PixelShader> m_psOne;
     ComPtr<ID3D11PixelShader> m_psLine;
+    ComPtr<ID3D11PixelShader> m_psLight;
     ComPtr<ID3D11InputLayout> m_layout;
     MeshSet m_sets[2];
     uint32_t m_active = 0;  // the set the draws use
@@ -186,12 +209,19 @@ private:
     ComPtr<ID3D11BlendState> m_blendReplace;  // force-alpha-one pass: alpha written as is
     ComPtr<ID3D11BlendState> m_blendLine;     // line shells: colour and alpha written as they are
     ComPtr<ID3D11BlendState> m_blendMin;      // mask mesh: alpha = min(mask, image)
+    ComPtr<ID3D11BlendState> m_blendLight;    // the veil under the game's picture
     ComPtr<ID3D11RasterizerState> m_rasterizer;       // core shells and the full-rectangle pass: no culling
     ComPtr<ID3D11RasterizerState> m_rasterizerRings;  // soft rings: back faces culled
     ComPtr<ID3D11DepthStencilState> m_depth;
     uint32_t m_vertexCapacity = 0;  // what each set's buffers hold room for
     uint32_t m_indexCapacity = 0;
     bool m_forceAlphaOne = true;
+
+    MaskLight m_light;
+    uint32_t m_lightWait = 0;      // frames until the next measurement
+    bool m_lightFrame = false;     // the next draw is its frame's first
+    bool m_lightMeasured = false;  // m_lightRgb is new
+    float m_lightRgb[3] = {};
 
     // The upload in progress into m_sets[1 - m_active] (beginMeshUpload). The arrays are
     // the caller's; it keeps them valid while it steps (MaskRenderer.h).
@@ -341,17 +371,18 @@ bool D3D11MaskRenderer::startSession(const MaskSessionDesc& desc, MaskRendererEr
         error.set("d3dcompiler_47.dll has no D3DCompile");
         return fail();
     }
-    ComPtr<ID3DBlob> vsMesh, vsFull, psMask, psOne, psLine;
+    ComPtr<ID3DBlob> vsMesh, vsFull, psMask, psOne, psLine, psLight;
     if (!compile(compileFn, "VsMesh", "vs_4_0", vsMesh, error) || !compile(compileFn, "VsFull", "vs_4_0", vsFull, error) ||
         !compile(compileFn, "PsMask", "ps_4_0", psMask, error) || !compile(compileFn, "PsAlphaOne", "ps_4_0", psOne, error) ||
-        !compile(compileFn, "PsLine", "ps_4_0", psLine, error)) {
+        !compile(compileFn, "PsLine", "ps_4_0", psLine, error) || !compile(compileFn, "PsLight", "ps_4_0", psLight, error)) {
         return fail();
     }
     if (FAILED(hr = m_device->CreateVertexShader(vsMesh->GetBufferPointer(), vsMesh->GetBufferSize(), nullptr, m_vsMesh.GetAddressOf())) ||
         FAILED(hr = m_device->CreateVertexShader(vsFull->GetBufferPointer(), vsFull->GetBufferSize(), nullptr, m_vsFull.GetAddressOf())) ||
         FAILED(hr = m_device->CreatePixelShader(psMask->GetBufferPointer(), psMask->GetBufferSize(), nullptr, m_psMask.GetAddressOf())) ||
         FAILED(hr = m_device->CreatePixelShader(psOne->GetBufferPointer(), psOne->GetBufferSize(), nullptr, m_psOne.GetAddressOf())) ||
-        FAILED(hr = m_device->CreatePixelShader(psLine->GetBufferPointer(), psLine->GetBufferSize(), nullptr, m_psLine.GetAddressOf()))) {
+        FAILED(hr = m_device->CreatePixelShader(psLine->GetBufferPointer(), psLine->GetBufferSize(), nullptr, m_psLine.GetAddressOf())) ||
+        FAILED(hr = m_device->CreatePixelShader(psLight->GetBufferPointer(), psLight->GetBufferSize(), nullptr, m_psLight.GetAddressOf()))) {
         error.set("creating the mask shaders failed, hr 0x%08lX", static_cast<unsigned long>(hr));
         return fail();
     }
@@ -413,6 +444,15 @@ bool D3D11MaskRenderer::startSession(const MaskSessionDesc& desc, MaskRendererEr
     blendMin.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
     blendMin.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_MIN;
     blendMin.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALPHA;
+    D3D11_BLEND_DESC blendLight = {};
+    blendLight.RenderTarget[0].BlendEnable = TRUE;
+    blendLight.RenderTarget[0].SrcBlend = D3D11_BLEND_INV_DEST_ALPHA;
+    blendLight.RenderTarget[0].DestBlend = D3D11_BLEND_DEST_ALPHA;
+    blendLight.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    blendLight.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_INV_DEST_ALPHA;
+    blendLight.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+    blendLight.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    blendLight.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     D3D11_RASTERIZER_DESC raster = {};
     raster.FillMode = D3D11_FILL_SOLID;
     raster.CullMode = D3D11_CULL_NONE;  // the eye may be inside a mask's core; both faces carry the same alpha
@@ -436,6 +476,7 @@ bool D3D11MaskRenderer::startSession(const MaskSessionDesc& desc, MaskRendererEr
     if (FAILED(hr = m_device->CreateBlendState(&blendReplace, m_blendReplace.GetAddressOf())) ||
         FAILED(hr = m_device->CreateBlendState(&blendLine, m_blendLine.GetAddressOf())) ||
         FAILED(hr = m_device->CreateBlendState(&blendMin, m_blendMin.GetAddressOf())) ||
+        FAILED(hr = m_device->CreateBlendState(&blendLight, m_blendLight.GetAddressOf())) ||
         FAILED(hr = m_device->CreateRasterizerState(&raster, m_rasterizer.GetAddressOf())) ||
         FAILED(hr = m_device->CreateRasterizerState(&rasterRings, m_rasterizerRings.GetAddressOf())) ||
         FAILED(hr = m_device->CreateDepthStencilState(&depth, m_depth.GetAddressOf()))) {
@@ -514,6 +555,18 @@ bool D3D11MaskRenderer::addSwapchain(uint64_t key, const MaskSwapchainDesc& desc
             entry.width = td.Width;
             entry.height = td.Height;
             entry.arraySize = td.ArraySize > 0 ? td.ArraySize : 1;
+            entry.format = format;
+            entry.mipLevels = td.MipLevels > 0 ? td.MipLevels : 1;
+            D3D11_TEXTURE2D_DESC copy = {};
+            copy.Width = copy.Height = kLightTiles * kLightTilePx;
+            copy.MipLevels = copy.ArraySize = 1;
+            copy.Format = td.Format;
+            copy.SampleDesc.Count = 1;
+            copy.Usage = D3D11_USAGE_STAGING;
+            copy.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            if (FAILED(m_device->CreateTexture2D(&copy, nullptr, entry.lightCopy.GetAddressOf()))) {
+                entry.lightCopy.Reset();  // the masks work without it, unshaded
+            }
             entry.views.resize(static_cast<size_t>(textureCount) * entry.arraySize);
         } else if (td.Width != entry.width || td.Height != entry.height || td.ArraySize != entry.arraySize) {
             error.set("swapchain image %u differs in size from image 0", i);
@@ -604,8 +657,8 @@ bool D3D11MaskRenderer::draw(uint64_t key, uint32_t imageIndex, const MaskEyeDra
         error.set("the D3D11 device was removed, reason 0x%08lX", static_cast<unsigned long>(removed));
         return false;
     }
-    const SwapchainEntry* entry = nullptr;
-    for (const SwapchainEntry& candidate : m_swapchains) {
+    SwapchainEntry* entry = nullptr;
+    for (SwapchainEntry& candidate : m_swapchains) {
         if (candidate.key == key) {
             entry = &candidate;
             break;
@@ -668,6 +721,17 @@ bool D3D11MaskRenderer::draw(uint64_t key, uint32_t imageIndex, const MaskEyeDra
         m_context->End(slot->begin.Get());
     }
 
+    if (m_light.on) {  // before anything is drawn into the game's picture
+        readLight(*entry);
+        if (m_lightFrame) {
+            m_lightFrame = false;
+            m_lightWait -= m_lightWait > 0 ? 1u : 0u;
+            if (m_lightWait == 0 && entry->lightCopy && !entry->lightPending) {
+                copyLight(*entry, imageIndex, eyes[0]);
+            }
+        }
+    }
+
     const UINT strides[2] = {static_cast<UINT>(3 * sizeof(float)), static_cast<UINT>(sizeof(float))};
     const UINT offsets[2] = {0, 0};
     ID3D11Buffer* vertexBuffers[2] = {mesh.vertices.Get(), mesh.alphas.Get()};
@@ -703,6 +767,7 @@ bool D3D11MaskRenderer::draw(uint64_t key, uint32_t imageIndex, const MaskEyeDra
         std::memcpy(values.clipFromTurned, eye.clipFromTurned, sizeof(values.clipFromTurned));
         values.firstTurning = mesh.firstTurning;
         std::memcpy(values.lineColor, mesh.lineColor, sizeof(mesh.lineColor));
+        std::memcpy(values.veil, m_light.veil, sizeof(values.veil));
         m_context->UpdateSubresource(m_constants.Get(), 0, nullptr, &values, 0, 0);
         if (mesh.indexCount > 0) {  // an empty mesh cuts nothing
             m_context->IASetInputLayout(m_layout.Get());
@@ -743,6 +808,14 @@ bool D3D11MaskRenderer::draw(uint64_t key, uint32_t imageIndex, const MaskEyeDra
             }
             m_context->IASetIndexBuffer(mesh.indices.Get(), DXGI_FORMAT_R32_UINT, 0);  // the next eye's first mesh
         }
+        if (m_light.on) {  // without a shade too: the image is submitted as premultiplied
+            m_context->RSSetState(m_rasterizer.Get());
+            m_context->OMSetBlendState(m_blendLight.Get(), blendFactor, 0xFFFFFFFFu);
+            m_context->IASetInputLayout(nullptr);
+            m_context->VSSetShader(m_vsFull.Get(), nullptr, 0);
+            m_context->PSSetShader(m_psLight.Get(), nullptr, 0);
+            m_context->Draw(3, 0);
+        }
     }
 
     // Unbind the game's image from the renderer's state before handing the game its state back.
@@ -753,6 +826,87 @@ bool D3D11MaskRenderer::draw(uint64_t key, uint32_t imageIndex, const MaskEyeDra
         slot->pending = true;
     }
     return true;  // game gives the state back
+}
+
+void D3D11MaskRenderer::setLight(const MaskLight& light)
+{
+    m_light = light;
+    m_lightFrame = true;
+}
+
+bool D3D11MaskRenderer::takeLight(float rgb[3])
+{
+    if (!m_lightMeasured) {
+        return false;
+    }
+    m_lightMeasured = false;
+    std::memcpy(rgb, m_lightRgb, sizeof(m_lightRgb));
+    return true;
+}
+
+void D3D11MaskRenderer::copyLight(SwapchainEntry& entry, uint32_t imageIndex, const MaskEyeDraw& eye)
+{
+    ComPtr<ID3D11Resource> image;
+    entry.views[static_cast<size_t>(imageIndex) * entry.arraySize + eye.arraySlice]->GetResource(image.GetAddressOf());
+    const float left = m_light.area[0] * static_cast<float>(eye.width), top = m_light.area[1] * static_cast<float>(eye.height);
+    const float stepX = (m_light.area[2] - m_light.area[0]) * static_cast<float>(eye.width) / kLightTiles;
+    const float stepY = (m_light.area[3] - m_light.area[1]) * static_cast<float>(eye.height) / kLightTiles;
+    if (eye.width < static_cast<int32_t>(kLightTilePx) || eye.height < static_cast<int32_t>(kLightTilePx)) {
+        return;
+    }
+    const auto at = [](float from, float step, uint32_t i, int32_t size) {  // the middle of step i, inside the eye
+        const int32_t px = static_cast<int32_t>(from + step * (static_cast<float>(i) + 0.5f));
+        const int32_t last = size - static_cast<int32_t>(kLightTilePx);
+        return static_cast<UINT>(px < 0 ? 0 : px > last ? last : px);
+    };
+    const UINT source = D3D11CalcSubresource(0, eye.arraySlice, entry.mipLevels);
+    for (uint32_t y = 0; y < kLightTiles; ++y) {
+        for (uint32_t x = 0; x < kLightTiles; ++x) {
+            const UINT px = static_cast<UINT>(eye.x) + at(left, stepX, x, eye.width), py = static_cast<UINT>(eye.y) + at(top, stepY, y, eye.height);
+            const D3D11_BOX box = {px, py, 0, px + kLightTilePx, py + kLightTilePx, 1};
+            m_context->CopySubresourceRegion(entry.lightCopy.Get(), 0, x * kLightTilePx, y * kLightTilePx, 0, image.Get(), source, &box);
+        }
+    }
+    entry.lightPending = true;
+    m_lightWait = kLightFrames;
+}
+
+void D3D11MaskRenderer::readLight(SwapchainEntry& entry)
+{
+    if (!entry.lightPending) {
+        return;
+    }
+    D3D11_MAPPED_SUBRESOURCE from = {};
+    const HRESULT hr = m_context->Map(entry.lightCopy.Get(), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &from);
+    if (hr == DXGI_ERROR_WAS_STILL_DRAWING) {
+        return;
+    }
+    entry.lightPending = false;
+    if (FAILED(hr)) {
+        return;
+    }
+    const uint32_t bytes = mask::texelBytes(entry.format);
+    float sum[3] = {};
+    uint32_t count = 0;
+    for (uint32_t y = 0; y < kLightTiles * kLightTilePx; ++y) {
+        const auto* row = static_cast<const unsigned char*>(from.pData) + static_cast<size_t>(y) * from.RowPitch;
+        for (uint32_t x = 0; x < kLightTiles * kLightTilePx; ++x) {
+            float rgb[3];
+            if (mask::linearColour(entry.format, row + static_cast<size_t>(x) * bytes, rgb)) {
+                sum[0] += rgb[0];
+                sum[1] += rgb[1];
+                sum[2] += rgb[2];
+                ++count;
+            }
+        }
+    }
+    m_context->Unmap(entry.lightCopy.Get(), 0);
+    if (count > 0) {
+        for (int c = 0; c < 3; ++c) {
+            m_lightRgb[c] = sum[c] / static_cast<float>(count);
+        }
+        m_lightMeasured = true;
+    }
 }
 
 bool D3D11MaskRenderer::updateMesh(const MaskMeshData& mesh, MaskRendererError& error)
@@ -966,6 +1120,10 @@ void D3D11MaskRenderer::endSession()
     m_upload = MaskMeshData{};
     m_uploadStream = 0;
     m_uploadOffset = 0;
+    m_light = MaskLight{};
+    m_lightWait = 0;
+    m_lightFrame = false;
+    m_lightMeasured = false;
     m_swapchains.clear();
     for (TimingSlot& slot : m_slots) {
         slot = TimingSlot{};
@@ -977,6 +1135,7 @@ void D3D11MaskRenderer::endSession()
     m_psMask.Reset();
     m_psOne.Reset();
     m_psLine.Reset();
+    m_psLight.Reset();
     m_layout.Reset();
     for (MeshSet& set : m_sets) {
         set = MeshSet{};
@@ -989,6 +1148,7 @@ void D3D11MaskRenderer::endSession()
     m_blendReplace.Reset();
     m_blendLine.Reset();
     m_blendMin.Reset();
+    m_blendLight.Reset();
     m_rasterizer.Reset();
     m_rasterizerRings.Reset();
     m_depth.Reset();

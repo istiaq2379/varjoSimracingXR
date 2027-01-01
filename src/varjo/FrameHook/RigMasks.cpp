@@ -183,6 +183,7 @@ RigMaskLoad RigMaskReader::load(const config::FileRead& text)
     out.masks = layerMasksFromRig(active);
     out.outline = maskOutlineFromRig(active);
     out.hands = handsFromRig(active);
+    out.light = active.light;
     // Only what pipeline.json lists.
     const auto leftOut = [this](const LayerMask& mask) {
         return (mask.group == MaskGroup::Cabin && !m_pipeline.cabin) || (mask.group == MaskGroup::Wheel && !m_pipeline.wheel) ||
@@ -257,7 +258,7 @@ void RigMaskWatcher::logApplied(std::vector<std::string>& logLines) const
 }
 
 void RigMaskWatcher::setMaskSwitches(SwitchBits switchBits, std::vector<LayerMask> allMasks, uint32_t builtWith, const MaskOutline& outline,
-    const detection::HandMaskSettings& hands)
+    const detection::HandMaskSettings& hands, const detection::GameLightSettings& light)
 {
     std::lock_guard<std::mutex> lock(m_pollMutex);
     m_switchBits = std::move(switchBits);
@@ -265,6 +266,7 @@ void RigMaskWatcher::setMaskSwitches(SwitchBits switchBits, std::vector<LayerMas
     m_builtSwitches = builtWith;
     m_outline = outline;
     m_hands = hands;
+    m_light = light;
     noteButtons();
 }
 
@@ -326,6 +328,7 @@ void RigMaskWatcher::applySwitchesLocked(std::vector<std::string>& logLines)
     std::vector<std::string> lines;  // the per-mask lines of a switch are left out: the masks didn't change
     MaskMeshCounts counts = buildLayerMesh(on, m_limits, m_mesh, m_alphas, lines, "Rig masks now (mask switches)", wantedOutline(m_outline, bits));
     counts.hands = wantedHands(m_hands, bits);
+    counts.light = m_light;
     const std::string switches = describeMaskSwitches(unpackMaskSwitches(bits));
     std::string why;
     if (!m_store.publish(m_mesh, m_alphas, counts, &why)) {
@@ -433,6 +436,7 @@ void RigMaskWatcher::pollLocked(int64_t nowNs, std::vector<std::string>& logLine
     }
     MaskMeshCounts counts = buildLayerMesh(on, m_limits, m_mesh, m_alphas, lines, "Rig masks now (live)", wantedOutline(load.outline, bits));
     counts.hands = wantedHands(load.hands, bits);
+    counts.light = load.light;
     std::string why;
     if (!m_store.publish(m_mesh, m_alphas, counts, &why)) {
         logLines.push_back("rig.json: the new mesh could not be handed to the renderer (" + why + "); the masks in use stay");

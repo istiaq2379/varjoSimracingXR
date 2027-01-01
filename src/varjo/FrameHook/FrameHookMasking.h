@@ -7,6 +7,7 @@
 // swapchains are created; the per-frame hooks only read and write fixed fields.
 
 #include "FrameHookLayer.h"
+#include "GameLight.h"
 #include "LayerMasks.h"
 #include "MaskGeometry.h"
 #include "MaskMath.h"
@@ -75,6 +76,7 @@ struct FrameHookLayer::MaskSession {
         XrRect2Di rect{};
         XrSpace space = XR_NULL_HANDLE;  // the space of the views it was drawn with
         detection::Pose eyePose;         // the eye pose it was drawn with
+        bool premultiplied = false;      // the light was on
     };
 
     XrSession session = XR_NULL_HANDLE;
@@ -111,6 +113,13 @@ struct FrameHookLayer::MaskSession {
     uint32_t windowWideFrames = 0;  // the hands had more margin: the car was still
     int64_t windowHandNsSum = 0;
     int64_t windowHandNsMax = 0;
+    // The shade by the game's light (M21), decided once a frame, so both eyes have the same.
+    detection::GameLightSettings lightSettings;  // came with the mesh
+    detection::GameLight light;
+    bool lit = false;          // this frame's images are premultiplied, with the shade in them
+    uint64_t lightSerial = 0;  // the frame it was decided in
+    XrTime lightTime = 0;
+    float lightBrightness = -1.0f;  // the latest measurement, for the log; below 0: none yet
     // The mesh being uploaded in steps (MaskRenderer::beginMeshUpload); 0: none.
     uint64_t uploadGeneration = 0;
 
@@ -251,6 +260,12 @@ struct FrameHookLayer::MaskSession {
         windowWideFrames = 0;
         windowHandNsSum = 0;
         windowHandNsMax = 0;
+        lightSettings = detection::GameLightSettings{};
+        light.reset();
+        lit = false;
+        lightSerial = 0;
+        lightTime = 0;
+        lightBrightness = -1.0f;
         meshUploads = 0;
         uploadGeneration = 0;
         for (Swapchain& swapchain : swapchains) {

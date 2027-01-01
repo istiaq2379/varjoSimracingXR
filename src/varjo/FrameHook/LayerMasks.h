@@ -162,6 +162,7 @@ struct MaskMeshCounts {
     uint32_t turningVertices = 0;  // the last vertices turn with the steering wheel,
     detection::WheelHub hub;       // about this hub
     detection::HandMaskSettings hands;  // not in this mesh: the hands are built every frame (HandMask)
+    detection::GameLightSettings light;  // the shade over all of them (GameLight)
 };
 
 struct MaskMeshView {

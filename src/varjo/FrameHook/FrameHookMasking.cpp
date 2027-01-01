@@ -452,6 +452,7 @@ void FrameHookLayer::prepareMasks()
                 masks = std::move(load.masks);
                 m_rigStartOutline = load.outline;
                 m_rigStartHands = load.hands;
+                m_rigStartLight = load.light;
                 m_rigMasks = true;
                 m_rigReader = std::move(reader);
                 m_log.writeOutsideFrame("Masks from rig.json (%s): test-mask.cfg's box_center_m, box_size_m and box_rotation_deg are ignored, so the "
@@ -478,6 +479,7 @@ void FrameHookLayer::prepareMasks()
     MaskMeshCounts counts = buildLayerMesh(masks, limits, mesh, alphas, lines, m_rigMasks ? "Rig masks" : "Test box mask");
     if (m_rigMasks) {
         counts.hands = m_rigStartHands;
+        counts.light = m_rigStartLight;
     }
     for (const std::string& line : lines) {
         m_log.writeOutsideFrame("%s", line.c_str());
@@ -500,7 +502,7 @@ void FrameHookLayer::startMaskWatcher()
             auto watcher = std::make_unique<RigMaskWatcher>(std::move(m_rigReader), m_rigStartStamp, *m_meshStore, MaskMeshLimits{},
                 m_settings.maskReloadLogIntervalNs);
             watcher->setMaskSwitches([this]() { return m_maskSwitches.load(std::memory_order_acquire); }, m_rigStartMasks, 0u, m_rigStartOutline,
-                m_rigStartHands);
+                m_rigStartHands, m_rigStartLight);
             watcher->setPeriod(m_maskSettings.liveReloadMs, m_settings.menuRigCheckMs, [this]() { return m_menuShown.load(std::memory_order_relaxed); },
                 m_settings.buttonCheckMs);
             if (m_settings.makeWheelShareOs) {
@@ -620,6 +622,7 @@ void FrameHookLayer::applyStartMaskSwitches() noexcept
                 MaskMeshCounts counts = buildLayerMesh(on, MaskMeshLimits{}, mesh, alphas, build, "Rig masks now (mask switches)",
                     wantedOutline(m_rigStartOutline, bits));
                 counts.hands = wantedHands(m_rigStartHands, bits);
+                counts.light = m_rigStartLight;
                 std::string why;
                 if (m_meshStore->publish(mesh, alphas, counts, &why)) {
                     lines.push_back("Mask switches " + describeMaskSwitches(unpackMaskSwitches(bits)) + ": " + std::to_string(hidden) + " of " +
@@ -881,6 +884,7 @@ void FrameHookLayer::startMaskSession(XrInstance instance, const XrSessionCreate
     m.meshTurning = counts.turningVertices;
     m.hub = counts.hub;
     m.handSettings = counts.hands;
+    m.lightSettings = counts.light;
     if (m_rigMasks && m_settings.wantHandTracking) {
         if (!m.hands) {
             m.hands = std::make_unique<detection::HandMask>();
@@ -1360,6 +1364,7 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
                 m.meshTurning = view.counts.turningVertices;
                 m.hub = view.counts.hub;
                 m.handSettings = view.counts.hands;
+                m.lightSettings = view.counts.light;
                 ++m.meshUploads;
                 return false;
             });
@@ -1385,6 +1390,11 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
     if (m.meshIndices == 0 && !m.handsShown) {
         noteUnmasked(UnmaskedReason::NoMasks);  // every mask off or refused: the game's frame as it is
         return true;
+    }
+
+    if (m.lightSerial != frame) {
+        m.lightSerial = frame;
+        updateLight(m);
     }
 
     // The live box, decided once per frame by its first draw, so both eyes always see the
@@ -1456,6 +1466,7 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
         d.rect = m.eyes[e].rect;
         d.space = m.viewSpace;
         d.eyePose = m.eyePose[e];
+        d.premultiplied = m.lit;
     }
     return true;
 }
@@ -1507,6 +1518,34 @@ void FrameHookLayer::updateHands(MaskSession& m)
         m.handsReady = false;  // the rig's masks go on without them
         m_log.write("Hands: no masks for them for the rest of this session, %s", error.text);
     }
+}
+
+void FrameHookLayer::updateLight(MaskSession& m)
+{
+    const bool on = m.lightSettings.enabled && m.renderer->canLight();
+    if (!on && !m.lit) {
+        return;  // as without this feature
+    }
+    MaskLight next;
+    next.on = on;
+    if (on) {
+        if (!m.lit) {
+            m.light.reset();
+            m.lightTime = m.viewsTime;
+        }
+        std::array<float, 3> rgb{};
+        if (m.renderer->takeLight(rgb.data())) {
+            m.light.measured(rgb);
+            m.lightBrightness = 0.2126f * rgb[0] + 0.7152f * rgb[1] + 0.0722f * rgb[2];
+        }
+        const detection::LightVeil veil = m.light.update(m.lightSettings, static_cast<float>(m.viewsTime - m.lightTime) * 1.0e-9f);
+        m.lightTime = m.viewsTime;
+        std::copy(veil.color.begin(), veil.color.end(), next.veil);
+        next.veil[3] = veil.alpha;
+        std::copy(m.lightSettings.area.begin(), m.lightSettings.area.end(), next.area);
+    }
+    m.renderer->setLight(next);
+    m.lit = on;
 }
 
 void FrameHookLayer::afterRelease(XrSwapchain swapchain, XrResult result)
@@ -1751,6 +1790,7 @@ const XrFrameEndInfo* FrameHookLayer::prepareSubmit(XrSession session, const XrF
     bool masked = active;
     uint32_t reasons = frameReasons;
     bool poseMismatch = false;
+    bool premultiplied = true;
     const float poseMatchM = m_maskSettings.poseMatchMm * 0.001f;
     const float poseMatchRad = m_maskSettings.poseMatchDeg * 3.14159265f / 180.0f;
     for (int e = 0; e < 2; ++e) {
@@ -1763,6 +1803,7 @@ const XrFrameEndInfo* FrameHookLayer::prepareSubmit(XrSession session, const XrF
             masked = false;
         }
         masked = masked && drawnHere;
+        premultiplied = premultiplied && d.premultiplied;
         if (drawnHere) {
             float positionM = 0.0f;
             float angleRad = 0.0f;
@@ -1806,6 +1847,9 @@ const XrFrameEndInfo* FrameHookLayer::prepareSubmit(XrSession session, const XrF
     }
     m.submitProjection = *projection;
     m.submitProjection.layerFlags |= XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT | XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT;
+    if (premultiplied) {  // the light pass multiplied the colour by alpha (both eyes: decided once a frame)
+        m.submitProjection.layerFlags &= ~static_cast<XrCompositionLayerFlags>(XR_COMPOSITION_LAYER_UNPREMULTIPLIED_ALPHA_BIT);
+    }
     m.submitLayers[projectionIndex] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&m.submitProjection);
     m.submitInfo = *frameEndInfo;
     m.submitInfo.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND;
@@ -1872,10 +1916,15 @@ void FrameHookLayer::writeMaskSummary(diagnostics::FrameWindow& window)
             static_cast<double>(m.windowHandNsSum) / m.windowHandFrames / 1.0e6, static_cast<double>(m.windowHandNsMax) / 1.0e6,
             m.tracking.failedCalls());
     }
+    char light[112] = "";
+    if (m.lit) {
+        const std::array<float, 3>& gains = m.light.gains();
+        std::snprintf(light, sizeof(light), " | light measured %.4f shown %.2f %.2f %.2f", m.lightBrightness, gains[0], gains[1], gains[2]);
+    }
     m_log.write("mask %s | masked %u of %u frames | unmasked because %s | draw cpu ms mean %.4f max %.4f | gpu ms mean %.4f p99 %.4f max %.4f (%u) | "
-                "pose mismatch %u | lock misses %u%s%s%s%s%s",
+                "pose mismatch %u | lock misses %u%s%s%s%s%s%s",
         stateName(m.state), m.windowMasked, m.windowFrames + lockMissFrames, reasons, drawMeanMs, static_cast<double>(m.windowDrawNsMax) / 1.0e6,
-        gpu.gpuMeanMs, gpuP99Ms, gpu.gpuMaxMs, gpu.gpuSamples, m.windowPoseMismatch, lockMisses, upload, steering, hands, m.cause[0] != '\0' ? " | cause: " : "", m.cause);
+        gpu.gpuMeanMs, gpuP99Ms, gpu.gpuMaxMs, gpu.gpuSamples, m.windowPoseMismatch, lockMisses, upload, steering, hands, light, m.cause[0] != '\0' ? " | cause: " : "", m.cause);
     m.windowFrames = 0;
     m.windowMasked = 0;
     m.windowDraws = 0;
