@@ -4,6 +4,7 @@
 #include "RigAnchor.h"
 #include "RigConfig.h"
 #include "RimCalibration.h"
+#include "DeviceFile.h"
 
 #include <cmath>
 #include <cstdio>
@@ -133,6 +134,7 @@ void RimCapture::start()
         return;
     }
     stop();
+    m_undoWritten = false;
     m_anchorInStage = *anchor.anchor;
     m_limits = cfg::rimFitLimits(files->calibration.capture);
     m_sampler.emplace(cfg::rimSamplerSettings(files->calibration.capture));
@@ -193,9 +195,24 @@ void RimCapture::save()
     // Read again: the launcher may have changed a file since the start.
     std::string error;
     std::optional<Files> files = loadFiles(m_access, error);
+    // What is there now, for the launcher's "Undo the last rim measurement" (M18). Once per
+    // capture: after a failed write rig.json can hold the new rim already.
+    std::string undo;
+    if (const cfg::RigProfile* rig = files && !m_undoWritten ? files->rig.activeRigProfile() : nullptr; rig != nullptr && rig->activeWheel) {
+        if (const auto wheel = cfg::deviceOf(files->rig, files->calibration, cfg::MaskOwner::Wheel, rig->id, *rig->activeWheel)) {
+            undo = cfg::deviceToJson(*wheel);
+        }
+    }
     if (!files || !cfg::applyRimFit(files->rig, files->calibration, *m_fit, error)) {
         m_access.say("Not saved: " + error);
         return;
+    }
+    if (!undo.empty()) {
+        if (!m_access.write(m_access.folder / cfg::kCalibrationUndoFileName, undo, error)) {
+            m_access.say(std::string("Not saved: ") + cfg::kCalibrationUndoFileName + " can't be written (" + error + "). Press Enter to try again.");
+            return;
+        }
+        m_undoWritten = true;
     }
     if (!m_access.write(m_access.folder / cfg::kRigFileName, cfg::rigToJson(files->rig), error)) {
         m_access.say("Not saved: rig.json can't be written (" + error + "). Press Enter to try again.");

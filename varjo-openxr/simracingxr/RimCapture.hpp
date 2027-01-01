@@ -80,6 +80,7 @@ private:
     srxr::detection::Pose m_anchorInStage;
     std::optional<srxr::detection::RimFit> m_fit;
     std::string m_whyNoFit;
+    bool m_undoWritten = false;  // of this capture
     std::optional<srxr::detection::Pose> m_rigInApp;
     std::optional<srxr::detection::Vec3> m_handInApp;
     bool m_saidNoStage = false;
