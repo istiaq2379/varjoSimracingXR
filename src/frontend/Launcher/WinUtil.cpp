@@ -392,7 +392,7 @@ std::optional<std::filesystem::path> chooseJsonFile(void* hwnd, bool save, const
 {
     std::vector<wchar_t> file(32768, L'\0');
     const std::wstring name = widen(suggestedName);
-    std::copy_n(name.begin(), std::min(name.size(), file.size() - 1), file.begin());
+    std::copy_n(name.begin(), (std::min)(name.size(), file.size() - 1), file.begin());
     OPENFILENAMEW ask{};
     ask.lStructSize = sizeof(ask);
     ask.hwndOwner = static_cast<HWND>(hwnd);
