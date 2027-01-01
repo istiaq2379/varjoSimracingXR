@@ -1,6 +1,7 @@
 #include "FrameHookLayer.h"
 #include "CallNext.h"
 #include "Counters.h"
+#include "Profiler.h"
 #include "CrashReporter.h"
 #include "FrameHookMasking.h"
 #include "MaskSettingsWatcher.h"
@@ -133,6 +134,7 @@ XrResult XRAPI_CALL hookGetInstanceProcAddr(XrInstance instance, const char* nam
 
 XrResult XRAPI_CALL hookWaitFrame(XrSession session, const XrFrameWaitInfo* frameWaitInfo, XrFrameState* frameState)
 {
+    SRXR_ZONE("xrWaitFrame");
     diagnostics::armCrashGuard();
     diagnostics::count(diagnostics::Count::WaitFrame);
     try {
@@ -145,6 +147,7 @@ XrResult XRAPI_CALL hookWaitFrame(XrSession session, const XrFrameWaitInfo* fram
 
 XrResult XRAPI_CALL hookEndFrame(XrSession session, const XrFrameEndInfo* frameEndInfo)
 {
+    SRXR_ZONE("xrEndFrame");
     diagnostics::armCrashGuard();
     diagnostics::count(diagnostics::Count::EndFrame);
     try {
@@ -875,6 +878,7 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
     }
     const int64_t after = m_clock();
     diagnostics::stamp(diagnostics::Moment::EndFrameSubmitted, after);
+    SRXR_FRAME();
 
     // The menu went off in this session: the launcher must stop taking keys for it. Off is
     // for good, so this runs once, or again next frame when a lock was busy.

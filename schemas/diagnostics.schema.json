@@ -40,6 +40,11 @@
       "default": 50,
       "description": "Development mode only: how large, in MB, the file with a time for each frame may grow (SimRacingXR_Times_<time>.csv). An hour takes about 50 MB. It ends there; 0 writes none. keep_csv counts for these files too."
     },
+    "tracy": {
+      "type": "boolean",
+      "default": false,
+      "description": "Development mode and the profiling build of the layer only: lets the Tracy program on this PC (localhost) show where the layer's time goes. The installed layer has no Tracy and ignores this."
+    },
     "warmup_s": {
       "type": "number",
       "minimum": 0,

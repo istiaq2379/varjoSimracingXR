@@ -42,6 +42,8 @@ bool diagnosticsFromJson(const json::Value& document, DiagnosticsConfig& out, st
     out.warmupS = warmup->number;
     const json::Value* times = member(document, "times_mb", json::Type::Number);  // files from before M20 have none
     out.timesMb = times != nullptr && times->number >= 0.0 && times->number <= 1000.0 ? static_cast<int>(times->number) : 50;
+    const json::Value* tracy = member(document, "tracy", json::Type::Bool);
+    out.tracy = tracy != nullptr && tracy->boolean;
     const json::Value* crash = member(document, "crash", json::Type::Object);  // files from before M19 have none
     const json::Value* keepCrashes = crash != nullptr ? member(*crash, "keep", json::Type::Number) : nullptr;
     const json::Value* dump = crash != nullptr ? member(*crash, "dump", json::Type::String) : nullptr;

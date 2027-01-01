@@ -118,6 +118,12 @@ if(NOT TARGET srxr_crash)
     add_subdirectory("${_srxr_src_dir}/diagnostics/CrashReporter" "${CMAKE_CURRENT_BINARY_DIR}/crash" EXCLUDE_FROM_ALL)
 endif()
 
+# srxr_profiler (diagnostics-dev's src/diagnostics/Profiler): timing zones, empty unless
+# SRXR_PROFILING is on (SR-15).
+if(NOT TARGET srxr_profiler)
+    add_subdirectory("${_srxr_src_dir}/diagnostics/Profiler" "${CMAKE_CURRENT_BINARY_DIR}/profiler" EXCLUDE_FROM_ALL)
+endif()
+
 # srxr_gameprofiles (openxr-integration-dev's src/openxr/GameProfiles): games.json, whether the
 # layer works in this program (M13, SR-09, IF-10).
 if(NOT TARGET srxr_gameprofiles)
@@ -159,7 +165,7 @@ target_compile_definitions(srxr_framehook PUBLIC
     SRXR_LAYER_NAME="${SRXR_LAYER_NAME}")
 set_target_properties(srxr_framehook PROPERTIES POSITION_INDEPENDENT_CODE ON)
 find_package(Threads REQUIRED)
-target_link_libraries(srxr_framehook PUBLIC Threads::Threads srxr_detection srxr_config srxr_headsetpanel srxr_recorder srxr_crash srxr_gameprofiles)
+target_link_libraries(srxr_framehook PUBLIC Threads::Threads srxr_detection srxr_config srxr_headsetpanel srxr_recorder srxr_crash srxr_profiler srxr_gameprofiles)
 if(SRXR_CRASH_TEST)
     target_compile_definitions(srxr_framehook PUBLIC SRXR_CRASH_TEST)
 endif()

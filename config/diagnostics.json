@@ -5,6 +5,7 @@
   "sample_ms": 1000,
   "keep_csv": 10,
   "times_mb": 50,
+  "tracy": false,
   "warmup_s": 60,
   "crash": {
     "keep": 10,

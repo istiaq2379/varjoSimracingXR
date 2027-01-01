@@ -1,6 +1,8 @@
 // RunRecorder: the layer's side of diagnostics' Recorder (M11; SR-07, SR-08, SR-15; UT-16).
 #include "RunRecorder.h"
 
+#include "Profiler.h"
+
 #include "ConfigFile.h"
 #include "DiagnosticsConfig.h"
 
@@ -65,6 +67,7 @@ decltype(diagnostics::RecorderSetup::settings) recorderSettingsFrom(std::filesys
         settings.sampleMs = load.config.sampleMs;
         settings.keepCsv = load.config.keepCsv;
         settings.timesMb = load.config.timesMb;
+        diagnostics::setProfiling(load.config.development && load.config.tracy);  // a profiling build only
         settings.health.warmupS = load.config.warmupS;
         settings.health.hookBudgetMs = load.config.hookCpuBudgetMs;
         settings.health.maskGpuBudgetMs = load.config.maskGpuBudgetMs;

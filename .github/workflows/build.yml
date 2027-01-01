@@ -107,6 +107,31 @@ jobs:
             build/varjo/Release/SimRacingXR_Layer.pdb
           if-no-files-found: error
 
+      - name: The shipped layer has no profiler
+        run: |
+          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$PWD/build/varjo/Release/SimRacingXR_Layer.dll"))
+          if ($text -match 'TracyPrf|TRACY_') { Write-Error 'Tracy is in the shipped layer'; exit 1 }
+
+      # SR-15: the layer with Tracy's zones, for a developer. Never in the rig bundle or the installer.
+      - name: Build the profiling layer
+        run: |
+          cmake -S src/varjo -B build/profiling -A x64 -DSRXR_PROFILING=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/profiling --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$PWD/build/profiling/Release/SimRacingXR_Layer.dll"))
+          if ($text -notmatch 'TracyPrf|TRACY_') { Write-Error 'The check for the shipped layer would not see Tracy'; exit 1 }
+
+      - name: Upload the profiling layer
+        uses: actions/upload-artifact@v7
+        with:
+          name: simracingxr-profiling
+          path: |
+            build/profiling/Release/SimRacingXR_Layer.dll
+            build/profiling/Release/SimRacingXR_Layer.json
+            build/profiling/Release/SimRacingXR_Layer.pdb
+          if-no-files-found: error
+
       # For ST-10 only: a file named crash-test in the config folder makes this layer crash.
       # Never in the rig bundle or the installer.
       - name: Build the crash test layer

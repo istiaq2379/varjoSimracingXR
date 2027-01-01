@@ -17,7 +17,8 @@ struct DiagnosticsConfig {
     int sampleMs = 0;
     int keepCsv = 0;
     double warmupS = 0.0;
-    int timesMb = 50;                // optional in the file, as the next
+    int timesMb = 50;                // optional in the file, as the next three
+    bool tracy = false;              // in a profiling build only
     int keepCrashes = 10;
     bool crashDumpWithData = false;  // crash.dump
     double hookCpuBudgetMs = 0.0;

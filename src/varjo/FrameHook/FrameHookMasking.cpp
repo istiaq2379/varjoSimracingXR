@@ -63,6 +63,7 @@
 #include "FrameHookMasking.h"
 #include "CallNext.h"
 #include "Counters.h"
+#include "Profiler.h"
 
 #include "ConfigStore.h"
 #include "MaskSettingsWatcher.h"
@@ -173,6 +174,7 @@ void noteCaught(FrameHookLayer::EntryPoint where) noexcept
 // keep their own work from throwing past a downstream call; these are the last guard.
 XrResult XRAPI_CALL hookCreateSession(XrInstance instance, const XrSessionCreateInfo* createInfo, XrSession* session)
 {
+    SRXR_ZONE("xrCreateSession");
     diagnostics::armCrashGuard();
     diagnostics::count(diagnostics::Count::CreateSession);
     try {
@@ -221,6 +223,7 @@ XrResult XRAPI_CALL hookDestroySwapchain(XrSwapchain swapchain)
 
 XrResult XRAPI_CALL hookAcquireSwapchainImage(XrSwapchain swapchain, const XrSwapchainImageAcquireInfo* acquireInfo, uint32_t* index)
 {
+    SRXR_ZONE("xrAcquireSwapchainImage");
     diagnostics::armCrashGuard();
     diagnostics::count(diagnostics::Count::AcquireSwapchainImage);
     try {
@@ -233,6 +236,7 @@ XrResult XRAPI_CALL hookAcquireSwapchainImage(XrSwapchain swapchain, const XrSwa
 
 XrResult XRAPI_CALL hookWaitSwapchainImage(XrSwapchain swapchain, const XrSwapchainImageWaitInfo* waitInfo)
 {
+    SRXR_ZONE("xrWaitSwapchainImage");
     diagnostics::armCrashGuard();
     diagnostics::count(diagnostics::Count::WaitSwapchainImage);
     try {
@@ -245,6 +249,7 @@ XrResult XRAPI_CALL hookWaitSwapchainImage(XrSwapchain swapchain, const XrSwapch
 
 XrResult XRAPI_CALL hookReleaseSwapchainImage(XrSwapchain swapchain, const XrSwapchainImageReleaseInfo* releaseInfo)
 {
+    SRXR_ZONE("xrReleaseSwapchainImage");
     diagnostics::armCrashGuard();
     diagnostics::count(diagnostics::Count::ReleaseSwapchainImage);
     try {
@@ -258,6 +263,7 @@ XrResult XRAPI_CALL hookReleaseSwapchainImage(XrSwapchain swapchain, const XrSwa
 XrResult XRAPI_CALL hookLocateViews(XrSession session, const XrViewLocateInfo* viewLocateInfo, XrViewState* viewState, uint32_t viewCapacityInput,
     uint32_t* viewCountOutput, XrView* views)
 {
+    SRXR_ZONE("xrLocateViews");
     diagnostics::armCrashGuard();
     diagnostics::count(diagnostics::Count::LocateViews);
     try {
@@ -1425,7 +1431,10 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
 
     const int64_t start = m_clock();
     MaskRendererError error;
-    const bool drawnOk = m.renderer->draw(handleKey(swapchain), imageIndex, eyes, eyeCount, error);
+    const bool drawnOk = [&] {
+        SRXR_ZONE("draw the masks");
+        return m.renderer->draw(handleKey(swapchain), imageIndex, eyes, eyeCount, error);
+    }();
     const int64_t took = m_clock() - start;
     ++m.windowDraws;
     m.windowDrawNsSum += took;
@@ -1833,6 +1842,7 @@ void FrameHookLayer::writeMaskSummary(diagnostics::FrameWindow& window)
     window.maskedFrames = m.windowMasked;
     if (gpu.gpuSamples > 0) {
         window.maskGpuP99Ms = gpuP99Ms;
+        SRXR_PLOT("masks, graphics time p99 (ms)", gpuP99Ms);
     }
     window.layerGpuBytes = m.renderer && m.state != MaskState::Inactive ? m.renderer->allocatedBytes() : 0;
     const uint32_t lockMissFrames = m.windowLockMissFrames.exchange(0, std::memory_order_relaxed);
