@@ -130,6 +130,11 @@ enum class MoveResult {
 MoveResult moveRigMask(config::RigConfig& config, const std::string& key, int axis, double metres, const RigLimits& limits,
                        std::string& error);
 
+// Turns one mask about its own middle: angle 0 yaw, 1 pitch, 2 roll, as rotation_deg. Past the
+// schema's limit it goes on from the other side, a whole turn back.
+MoveResult turnRigMask(config::RigConfig& config, const std::string& key, int angle, double degrees, const RigLimits& limits,
+                       std::string& error);
+
 // ---- Clamping to the schema ----------------------------------------------------------------
 
 // Clamps every value of every rig to the schema's limits (position_m, rotation_deg, the
@@ -228,6 +233,7 @@ public:
     bool moveAll(int axis, double metres, std::string& error);
     // One mask (moveRigMask), selected or not; the rest as moveAll.
     MoveResult moveOne(const std::string& key, int axis, double metres, std::string& error);
+    MoveResult turnOne(const std::string& key, int angle, double degrees, std::string& error);
 
     // The active rig.
     bool setRigSoftCm(double cm);

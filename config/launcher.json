@@ -115,7 +115,8 @@
     "widthMeters": 0.8,
     "pictureWidthPixels": 1024,
     "pictureHeightPixels": 768,
-    "positionStepMeters": 0.01
+    "positionStepMeters": 0.01,
+    "turnStepDegrees": 0.5
   },
   "desktopPanel": {
     "monitor": 1,

@@ -18,17 +18,18 @@ namespace {
 constexpr const char* kHotkeyField = "hotkey";
 
 // The limits of schemas/launcher.schema.json.
-struct LengthField {
+struct NumberField {
     const char* name;
     double MenuSettings::*member;
     double min;
     double max;
 };
-constexpr LengthField kLengthFields[] = {
+constexpr NumberField kNumberFields[] = {
     {"distanceMeters", &MenuSettings::distanceMeters, 0.3, 5.0},
     {"belowEyeMeters", &MenuSettings::belowEyeMeters, -1.0, 1.0},
     {"widthMeters", &MenuSettings::widthMeters, 0.1, 3.0},
     {"positionStepMeters", &MenuSettings::positionStepMeters, 0.001, 0.1},
+    {"turnStepDegrees", &MenuSettings::turnStepDegrees, 0.1, 10.0},
 };
 
 struct PixelField {
@@ -66,7 +67,7 @@ MenuConfig defaults()
 std::string allowedFields()
 {
     std::string names = kHotkeyField;
-    for (const LengthField& field : kLengthFields) {
+    for (const NumberField& field : kNumberFields) {
         names += std::string(", ") + field.name;
     }
     for (const PixelField& field : kPixelFields) {
@@ -78,7 +79,7 @@ std::string allowedFields()
 bool isKnownField(const std::string& name)
 {
     const auto hasName = [&name](const auto& field) { return name == field.name; };
-    return name == kHotkeyField || std::any_of(std::begin(kLengthFields), std::end(kLengthFields), hasName) ||
+    return name == kHotkeyField || std::any_of(std::begin(kNumberFields), std::end(kNumberFields), hasName) ||
            std::any_of(std::begin(kPixelFields), std::end(kPixelFields), hasName);
 }
 
@@ -157,7 +158,7 @@ MenuConfig parseMenuConfig(std::string_view launcherJsonText)
     if (const json::Value* hotkey = section->find(kHotkeyField)) {
         readHotkey(*hotkey, config);
     }
-    for (const LengthField& field : kLengthFields) {
+    for (const NumberField& field : kNumberFields) {
         if (const auto number = sectionNumber(kMenuSection, *section, field.name, field.min, field.max, false, config.problems)) {
             config.settings.*field.member = *number;
         }

@@ -63,6 +63,7 @@ public:
     bool moveAll(int axis, double metres, std::string& error);
     // The same for one mask, named by MaskListEntry::key (moveRigMask).
     MoveResult moveOne(const std::string& key, int axis, double metres, std::string& error);
+    MoveResult turnOne(const std::string& key, int angle, double degrees, std::string& error);  // turnRigMask
 
     // ---- Writing ----
 
@@ -87,6 +88,7 @@ public:
 
 private:
     bool readyToMove(std::string& error);
+    MoveResult moved(MoveResult result);
     RigWriteResult write(const DiskState* expected);
 
     std::filesystem::path file_;

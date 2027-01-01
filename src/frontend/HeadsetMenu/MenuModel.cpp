@@ -49,6 +49,11 @@ const char* label(MenuLine line)
     case MenuLine::PositionX: return "Left / right";
     case MenuLine::PositionY: return "Down / up";
     case MenuLine::PositionZ: return "Forward / back";
+    case MenuLine::TurnYaw: return "Turn (yaw)";
+    case MenuLine::TurnPitch: return "Tilt (pitch)";
+    case MenuLine::TurnRoll: return "Lean (roll)";
+    case MenuLine::MaskKeys: return "Key for this mask";
+    case MenuLine::DesktopKeys: return "Key for the desktop";
     case MenuLine::FittedWheel: return "Wheel fitted";
     case MenuLine::FittedButtonBox: return "Button box fitted";
     case MenuLine::SettingsOf: return "Settings of";
@@ -69,7 +74,12 @@ LineKind kind(MenuLine line)
     case MenuLine::Outlines: return LineKind::Switch;
     case MenuLine::PositionX:
     case MenuLine::PositionY:
-    case MenuLine::PositionZ: return LineKind::Step;
+    case MenuLine::PositionZ:
+    case MenuLine::TurnYaw:
+    case MenuLine::TurnPitch:
+    case MenuLine::TurnRoll: return LineKind::Step;
+    case MenuLine::MaskKeys:
+    case MenuLine::DesktopKeys: return LineKind::Keys;
     case MenuLine::MaskToMove: return LineKind::Choice;
     case MenuLine::FittedWheel:
     case MenuLine::FittedButtonBox:
@@ -144,7 +154,16 @@ MenuAction MenuModel::change(MenuKey key, const KnownSwitches& switches) const
         if (key == MenuKey::Enter) {
             return NoAction{};
         }
-        return MoveMasks{axisOf(line), key == MenuKey::Right ? positionStepMeters_ : -positionStepMeters_};
+        const double way = key == MenuKey::Right ? 1.0 : -1.0;
+        switch (line) {
+        case MenuLine::TurnYaw: return TurnMask{Angle::Yaw, -way * steps_.degrees};
+        case MenuLine::TurnPitch: return TurnMask{Angle::Pitch, way * steps_.degrees};
+        case MenuLine::TurnRoll: return TurnMask{Angle::Roll, -way * steps_.degrees};
+        default: return MoveMasks{axisOf(line), way * steps_.metres};
+        }
+    }
+    if (kind(line) == LineKind::Keys && key != MenuKey::Right) {
+        return ChangeKeys{line, key == MenuKey::Enter};
     }
     if (key != MenuKey::Enter) {
         return NoAction{};

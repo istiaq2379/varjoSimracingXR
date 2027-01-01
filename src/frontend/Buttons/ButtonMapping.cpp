@@ -51,7 +51,7 @@ Mapping makeMapping(const std::vector<config::Binding>& actions, const std::vect
             const bool same = input.hotkey ? other.hotkey == input.hotkey
                                            : !other.hotkey && other.binding.device == binding.device && other.binding.button == binding.button;
             if (problem.empty() && same) {
-                problem = std::string("is already used for ") + config::toString(other.binding.action);
+                problem = "is already used for " + actionText(other.binding);
             }
         }
         if (problem.empty()) {
@@ -61,6 +61,43 @@ Mapping makeMapping(const std::vector<config::Binding>& actions, const std::vect
         }
     }
     return mapping;
+}
+
+std::string actionText(const config::Binding& binding)
+{
+    return std::string(config::toString(binding.action)) + (binding.mask.empty() ? "" : " " + binding.mask);
+}
+
+std::string inputsText(const std::vector<config::Binding>& actions, config::InputAction action, const std::string& mask)
+{
+    std::string text;
+    for (const config::Binding& binding : actions) {
+        if (binding.action == action && binding.mask == mask) {
+            text += (text.empty() ? "" : ", ") + config::describeInput(binding);
+        }
+    }
+    return text;
+}
+
+bool addInput(std::vector<config::Binding>& actions, const config::Binding& binding, const std::vector<ReservedKey>& reserved, std::string& error)
+{
+    std::vector<config::Binding> next = actions;
+    next.push_back(binding);
+    const Mapping mapping = makeMapping(next, reserved);
+    if (mapping.problems.size() > makeMapping(actions, reserved).problems.size()) {
+        error = mapping.problems.back();
+        return false;
+    }
+    actions = std::move(next);
+    return true;
+}
+
+std::size_t removeInputs(std::vector<config::Binding>& actions, config::InputAction action, const std::string& mask)
+{
+    const std::size_t before = actions.size();
+    actions.erase(std::remove_if(actions.begin(), actions.end(), [&](const config::Binding& b) { return b.action == action && b.mask == mask; }),
+                  actions.end());
+    return before - actions.size();
 }
 
 std::vector<config::MaskButton> lightButtons(const config::RigConfig& rig)
@@ -89,7 +126,7 @@ std::vector<std::string> distinctNames(const std::vector<std::string>& names)
 void ButtonListener::use(const ListenSettings& settings)
 {
     const bool inputsChanged = !(settings.inputs == settings_.inputs);
-    const bool learnChanged = settings.learn != settings_.learn;
+    const bool learnChanged = settings.learn != settings_.learn || settings.learnKeys != settings_.learnKeys;
     const bool lightsChanged = !(settings.lights == settings_.lights);
     settings_ = settings;
     if (lightsChanged) {
@@ -100,6 +137,7 @@ void ButtonListener::use(const ListenSettings& settings)
     }
     if (learnChanged) {
         learned_.reset();
+        learnKeysDown_.reset();
     }
     if (inputsChanged || learnChanged || lightsChanged) {
         open_.erase(std::remove_if(open_.begin(), open_.end(), [this](const Open& o) { return !wanted(o.name); }), open_.end());
@@ -183,11 +221,7 @@ void ButtonListener::stepKeys(std::vector<config::Binding>& pressed)
         keysDown_.assign(settings_.inputs.size(), std::nullopt);  // not looked at: not a press when it is still down later
         return;
     }
-    std::uint32_t modifiers = 0;
-    modifiers |= inputs_.keyDown(kVkControl) ? recenter::kModCtrl : 0;
-    modifiers |= inputs_.keyDown(kVkMenu) ? recenter::kModAlt : 0;
-    modifiers |= inputs_.keyDown(kVkShift) ? recenter::kModShift : 0;
-    modifiers |= inputs_.keyDown(kVkLeftWin) || inputs_.keyDown(kVkRightWin) ? recenter::kModWin : 0;
+    const std::uint32_t modifiers = modifiersDown();
     for (std::size_t i = 0; i < settings_.inputs.size(); ++i) {
         const MappedInput& input = settings_.inputs[i];
         if (!input.hotkey) {
@@ -201,6 +235,39 @@ void ButtonListener::stepKeys(std::vector<config::Binding>& pressed)
         }
         keysDown_[i] = down;
     }
+}
+
+std::uint32_t ButtonListener::modifiersDown()
+{
+    std::uint32_t modifiers = 0;
+    modifiers |= inputs_.keyDown(kVkControl) ? recenter::kModCtrl : 0;
+    modifiers |= inputs_.keyDown(kVkMenu) ? recenter::kModAlt : 0;
+    modifiers |= inputs_.keyDown(kVkShift) ? recenter::kModShift : 0;
+    modifiers |= inputs_.keyDown(kVkLeftWin) || inputs_.keyDown(kVkRightWin) ? recenter::kModWin : 0;
+    return modifiers;
+}
+
+// A key that is already down when learning starts isn't a press. Space alone works the
+// launcher's own buttons, so it can only be typed in.
+void ButtonListener::learnKey()
+{
+    const std::uint32_t modifiers = modifiersDown();
+    const bool first = !learnKeysDown_;
+    std::bitset<256> now;
+    for (std::uint32_t key = 0x20; key < now.size(); ++key) {
+        const std::string name = recenter::toString({modifiers, key});
+        if (name.empty() || !inputs_.keyDown(key)) {
+            continue;
+        }
+        now.set(key);
+        recenter::Hotkey hotkey;
+        std::string error;
+        if (!first && !(*learnKeysDown_)[key] && !learned_ && name != "Space" &&
+            recenter::parseHotkey(name, recenter::PlainKeys::Allowed, hotkey, error)) {
+            learned_ = LearnedButton{{}, 0, name};
+        }
+    }
+    learnKeysDown_ = now;
 }
 
 std::vector<config::Binding> ButtonListener::step(std::int64_t steadyNs)
@@ -241,6 +308,8 @@ std::vector<config::Binding> ButtonListener::step(std::int64_t steadyNs)
     }
     if (!settings_.learn) {
         stepKeys(pressed);
+    } else if (settings_.learnKeys) {
+        learnKey();
     }
     stepLights(steadyNs);
     return pressed;
@@ -295,7 +364,7 @@ ButtonThread::~ButtonThread()
 void ButtonThread::use(const ListenSettings& settings)
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (settings.learn != settings_.learn) {
+    if (settings.learn != settings_.learn || settings.learnKeys != settings_.learnKeys) {
         learned_.reset();
     }
     settings_ = settings;

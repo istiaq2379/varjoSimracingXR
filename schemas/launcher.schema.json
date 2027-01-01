@@ -236,6 +236,13 @@
           "maximum": 0.1,
           "default": 0.01,
           "description": "How far one press on a mask position line moves the masks, in metres."
+        },
+        "turnStepDegrees": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 10,
+          "default": 0.5,
+          "description": "How far one press on a mask turn line turns the mask, in degrees."
         }
       }
     },

@@ -35,6 +35,7 @@ struct MenuSettings {
     std::uint32_t pictureWidthPixels = 1024;
     std::uint32_t pictureHeightPixels = 768;
     double positionStepMeters = 0.01;  // one press on a mask position line
+    double turnStepDegrees = 0.5;      // one press on a mask turn line
 };
 
 struct MenuConfig {

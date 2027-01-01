@@ -1179,7 +1179,8 @@ void LauncherApp::drawRigMasks()
         }
         ImGui::SetItemTooltip("On: the layer draws this mask. Off: kept in the file, not drawn.");
         ImGui::SameLine();
-        const std::string text = e.label + "  [" + config::toString(e.shape) + ", " + e.id + "]";
+        const std::string key = wheelStore_ ? buttons::inputsText(wheelStore_->input().actions, config::InputAction::Mask, e.id) : std::string();
+        const std::string text = e.label + "  [" + config::toString(e.shape) + ", " + e.id + "]" + (key.empty() ? "" : "   " + key);
         const bool isSelected = ed.selected() && *ed.selected() == e.ref;
         if (ImGui::Selectable(text.c_str(), isSelected)) {
             ed.select(e.ref);
@@ -1211,6 +1212,44 @@ void LauncherApp::drawRigMasks()
         ImGui::SeparatorText(title.c_str());
         double v = 0.0;
         int n = 0;
+        drawInputsOf(config::InputAction::Mask, m->id);
+
+        // Each row: a slider, then one step less and more. rotation_deg is yaw, pitch, roll.
+        const auto moveRow = [&](const char* label, double value, double lo, double hi, double step, const char* format, double& out) {
+            ImGui::PushID(label);
+            bool moved = slider("##value", value, lo, hi, format, out);
+            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+            ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+            for (const double way : {-1.0, 1.0}) {
+                if (ImGui::Button(way < 0.0 ? "-" : "+", ImVec2(ImGui::GetFrameHeight(), 0.0f))) {
+                    out = value + way * step;
+                    moved = true;
+                }
+                editing |= ImGui::IsItemActive();
+                ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+            }
+            ImGui::PopItemFlag();
+            ImGui::TextUnformatted(label);
+            ImGui::PopID();
+            return moved;
+        };
+        const double stepCm = menuConfig_.settings.positionStepMeters * 100.0, stepDeg = menuConfig_.settings.turnStepDegrees;
+        static const char* const kMoves[3] = {"Left / right (x)", "Down / up (y)", "Forward / back (z)"};
+        for (int k = 0; k < 3; ++k) {
+            if (moveRow(kMoves[k], m->positionM[static_cast<std::size_t>(k)] * 100.0, c.positionCm.min, c.positionCm.max, stepCm, "%.1f cm", v)) {
+                noteEdit(ed.setPositionCm(k, v));
+            }
+        }
+        if (moveRow("Turn (yaw)", m->rotationDeg[0], c.yawDeg.min, c.yawDeg.max, stepDeg, "%.1f deg", v)) {
+            noteEdit(ed.setRotationDeg(0, v));
+        }
+        if (moveRow("Tilt forward / back (pitch)", m->rotationDeg[1], c.pitchRollDeg.min, c.pitchRollDeg.max, stepDeg, "%.1f deg", v)) {
+            noteEdit(ed.setRotationDeg(1, v));
+        }
+        if (moveRow("Lean sideways (roll)", m->rotationDeg[2], c.pitchRollDeg.min, c.pitchRollDeg.max, stepDeg, "%.1f deg", v)) {
+            noteEdit(ed.setRotationDeg(2, v));
+        }
+        ImGui::TextColored(kGrey, "From the rig's centre. Ctrl+click a slider to type a number. Hold - or + to go on.");
 
         if (slider("Hole size", ed.scalePercent(), c.holeScalePercent.min, c.holeScalePercent.max, "%.0f %%", v)) {
             noteEdit(ed.setScalePercent(v));
@@ -1252,7 +1291,7 @@ void LauncherApp::drawRigMasks()
                 }
             } else if (ImGui::Button(lightFor_ ? "Cancel##light" : "Light it with a button: click, then press it")) {
                 lightFor_ = lightFor_ ? std::nullopt : std::optional<rigmask::MaskRef>(selected);
-                learnButton_ = false;
+                learnFor_.reset();
                 learnSeenMs_ = steadyMs();
                 updateButtons();
             }
@@ -1267,27 +1306,6 @@ void LauncherApp::drawRigMasks()
                     updateButtons();
                 }
             }
-        }
-
-        // rotation_deg is yaw, pitch, roll.
-        if (slider("Pitch (tilt forward/back)", m->rotationDeg[1], c.pitchRollDeg.min, c.pitchRollDeg.max, "%.1f deg", v)) {
-            noteEdit(ed.setRotationDeg(1, v));
-        }
-        if (slider("Roll (tilt sideways)", m->rotationDeg[2], c.pitchRollDeg.min, c.pitchRollDeg.max, "%.1f deg", v)) {
-            noteEdit(ed.setRotationDeg(2, v));
-        }
-        if (slider("Yaw (turn)", m->rotationDeg[0], c.yawDeg.min, c.yawDeg.max, "%.1f deg", v)) {
-            noteEdit(ed.setRotationDeg(0, v));
-        }
-        if (ImGui::TreeNode("Position (centre)")) {
-            ImGui::TextColored(kGrey, "Rig space: x right, y up, z back (-z is forward), from the reference space origin.");
-            static const char* const kAxes[3] = {"x (right)", "y (up)", "z (back)"};
-            for (int k = 0; k < 3; ++k) {
-                if (slider(kAxes[k], m->positionM[static_cast<std::size_t>(k)] * 100.0, c.positionCm.min, c.positionCm.max, "%.1f cm", v)) {
-                    noteEdit(ed.setPositionCm(k, v));
-                }
-            }
-            ImGui::TreePop();
         }
 
         // Per-mask overrides of the rig's soft edge and blend.
@@ -1867,10 +1885,16 @@ void LauncherApp::tick(bool windowDrawn)
     }
     // Asked for a button and forgotten: while it waits, no mapped button or key does anything.
     constexpr std::int64_t kLearnUnseenMs = 1000;
-    if ((learnButton_ || lightFor_) && (!win::isInFront(hwnd_) || steadyMs() - learnSeenMs_ > kLearnUnseenMs)) {
-        learnButton_ = false;
-        lightFor_.reset();
-        updateButtons();
+    constexpr std::int64_t kLearnInGameMs = 15000;
+    if (askingForKey()) {
+        if (!menu_ || !menu_->isOpen()) {
+            stopLearning();
+        } else if (steadyMs() - learnSeenMs_ > kLearnInGameMs) {
+            stopLearning();
+            menu_->say({"Nothing was pressed, so no key was added.", true});
+        }
+    } else if ((learnFor_ || lightFor_) && (!win::isInFront(hwnd_) || steadyMs() - learnSeenMs_ > kLearnUnseenMs)) {
+        stopLearning();
     }
     if (fileJob_ != FileJob::None) {
         const FileJob job = fileJob_;
@@ -1939,15 +1963,8 @@ void LauncherApp::drawGames()
 
 // ---- Buttons and keys (M8c) --------------------------------------------------------------------
 
-void LauncherApp::updateButtons()
+std::vector<buttons::ReservedKey> LauncherApp::reservedKeys() const
 {
-    if (!buttonGamesRead_) {
-        buttonGamesRead_ = true;
-        menu::GameProcessesLoad games = menu::loadGameProcesses(win::dataRoot(), paths_.launcherDir, isFileStd, readTextFileStd);
-        buttonGames_ = std::move(games.processes);
-        addListedGames(buttonGames_);
-        buttonGamesError_ = games.error;
-    }
     std::vector<buttons::ReservedKey> reserved;
     if (recenterConfig_.ok) {
         reserved.push_back({recenterConfig_.hotkey, "the recenter key"});
@@ -1962,9 +1979,21 @@ void LauncherApp::updateButtons()
             reserved.push_back({key.hotkey, "a key of the headset menu"});
         }
     }
-    mapping_ = buttons::makeMapping(wheelStore_->input().actions, reserved);
-    const buttons::ListenSettings settings{mapping_.inputs, buttonGames_, wheelStore_->input().pollMs, learnButton_ || lightFor_.has_value(),
-        rigStore_ && rigStore_->editable() ? buttons::lightButtons(rigStore_->editor().config()) : std::vector<config::MaskButton>()};
+    return reserved;
+}
+
+void LauncherApp::updateButtons()
+{
+    if (!buttonGamesRead_) {
+        buttonGamesRead_ = true;
+        menu::GameProcessesLoad games = menu::loadGameProcesses(win::dataRoot(), paths_.launcherDir, isFileStd, readTextFileStd);
+        buttonGames_ = std::move(games.processes);
+        addListedGames(buttonGames_);
+        buttonGamesError_ = games.error;
+    }
+    mapping_ = buttons::makeMapping(wheelStore_->input().actions, reservedKeys());
+    const buttons::ListenSettings settings{mapping_.inputs, buttonGames_, wheelStore_->input().pollMs, learnFor_ || lightFor_,
+        rigStore_ && rigStore_->editable() ? buttons::lightButtons(rigStore_->editor().config()) : std::vector<config::MaskButton>(), learnFor_.has_value()};
     if (buttons_) {
         buttons_->use(settings);
         return;
@@ -1991,6 +2020,121 @@ void LauncherApp::onButtons()
     for (const config::Binding& binding : buttons_->take()) {
         runAction(binding);
     }
+    takeLearnedInput();
+}
+
+// ---- Setting a key or button for one action (M23) ---------------------------------------------
+
+void LauncherApp::learnFor(config::InputAction action, const std::string& mask, bool fromMenu)
+{
+    learnFor_ = LearnFor{action, mask, fromMenu};
+    lightFor_.reset();
+    learnSeenMs_ = steadyMs();
+    updateButtons();
+}
+
+void LauncherApp::stopLearning()
+{
+    learnFor_.reset();
+    lightFor_.reset();
+    updateButtons();
+}
+
+void LauncherApp::takeLearnedInput()
+{
+    if (!learnFor_) {
+        return;
+    }
+    const std::optional<buttons::LearnedButton> learned = buttons_->takeLearned();
+    if (!learned) {
+        return;
+    }
+    const config::Binding binding{learnFor_->action, learnFor_->mask, learned->key, learned->device, learned->button};
+    stopLearning();
+    wheelStore_->refresh();
+    std::vector<config::Binding> actions = wheelStore_->input().actions;
+    std::string error;
+    if (!buttons::addInput(actions, binding, reservedKeys(), error)) {
+        say("Not added: " + error + ".", true);
+        return;
+    }
+    saveActions(std::move(actions));
+    say(buttonError_.empty() ? config::describeInput(binding) + " is now for " + buttons::actionText(binding) + "." : buttonError_, !buttonError_.empty());
+}
+
+void LauncherApp::drawInputsOf(config::InputAction action, const std::string& mask)
+{
+    if (!wheelStore_ || !buttons_) {
+        return;
+    }
+    ImGui::PushID(mask.c_str());
+    ImGui::PushID(static_cast<int>(action));
+    const std::string now = buttons::inputsText(wheelStore_->input().actions, action, mask);
+    ImGui::Text("Key or button: %s", now.empty() ? "none" : now.c_str());
+    if (!now.empty()) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Remove")) {
+            std::vector<config::Binding> actions = wheelStore_->input().actions;
+            buttons::removeInputs(actions, action, mask);
+            saveActions(std::move(actions));
+        }
+    }
+    ImGui::SameLine();
+    const bool asking = learnFor_ && !learnFor_->fromMenu && learnFor_->action == action && learnFor_->mask == mask;
+    if (ImGui::SmallButton(asking ? "Cancel###add" : "Add###add")) {
+        if (asking) {
+            stopLearning();
+        } else {
+            learnFor(action, mask, false);
+        }
+    }
+    ImGui::SetItemTooltip("Click, then press the key or the wheel button. Keys count only while a game is in front, and the game gets every press too.");
+    if (asking) {
+        learnSeenMs_ = steadyMs();
+        ImGui::SameLine();
+        ImGui::TextColored(kAmber, "Press it now.");
+    }
+    ImGui::PopID();
+    ImGui::PopID();
+}
+
+namespace {
+
+config::InputAction actionOf(const menu::KeysFor& what)
+{
+    return what.what == menu::KeysFor::What::Mask       ? config::InputAction::Mask
+           : what.what == menu::KeysFor::What::AllMasks ? config::InputAction::AllMasks
+                                                        : config::InputAction::Desktop;
+}
+
+}  // namespace
+
+std::string LauncherApp::keysText(const menu::KeysFor& what) const
+{
+    return wheelStore_ ? buttons::inputsText(wheelStore_->input().actions, actionOf(what), what.maskId) : std::string();
+}
+
+menu::MenuMessage LauncherApp::askForKey(const menu::KeysFor& what)
+{
+    if (!wheelStore_ || !buttons_) {
+        return {"Keys can't be set now. See Buttons and keys in the launcher's window.", true};
+    }
+    learnFor(actionOf(what), what.maskId, true);
+    return {what.name + ": press the wheel button or key now. The game gets it too. Enter: cancel.", false};
+}
+
+menu::MenuMessage LauncherApp::removeKeys(const menu::KeysFor& what)
+{
+    if (!wheelStore_) {
+        return {"Keys can't be set now. See Buttons and keys in the launcher's window.", true};
+    }
+    wheelStore_->refresh();
+    std::vector<config::Binding> actions = wheelStore_->input().actions;
+    if (buttons::removeInputs(actions, actionOf(what), what.maskId) == 0) {
+        return {what.name + " has no key or button.", false};
+    }
+    saveActions(std::move(actions));
+    return {buttonError_.empty() ? what.name + ": key or button removed." : buttonError_, !buttonError_.empty()};
 }
 
 void LauncherApp::runAction(const config::Binding& binding)
@@ -2110,9 +2254,6 @@ void LauncherApp::drawButtons()
     ImGui::PushID("buttonsandkeys");
     wrappedColored(kGrey, "What a wheel button, a button box button or a key does while you drive. The game gets every press too, so pick "
                           "ones it doesn't use. Keys count only while a game is in front.");
-    const auto actionText = [](const config::Binding& b) {
-        return std::string(config::toString(b.action)) + (b.mask.empty() ? "" : " " + b.mask);
-    };
     std::optional<std::vector<config::Binding>> changed;
     const std::vector<config::Binding>& actions = wheelStore_->input().actions;
     for (std::size_t i = 0; i < actions.size(); ++i) {
@@ -2122,7 +2263,7 @@ void LauncherApp::drawButtons()
             changed->erase(changed->begin() + static_cast<std::ptrdiff_t>(i));
         }
         ImGui::SameLine();
-        ImGui::Text("%s: %s", actionText(actions[i]).c_str(), config::describeInput(actions[i]).c_str());
+        ImGui::Text("%s: %s", buttons::actionText(actions[i]).c_str(), config::describeInput(actions[i]).c_str());
         ImGui::PopID();
     }
 
@@ -2161,23 +2302,20 @@ void LauncherApp::drawButtons()
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(!ready);
-    if (ImGui::Button(learnButton_ ? "Cancel" : "Add a button: click, then press it")) {
-        learnButton_ = !learnButton_;
-        learnSeenMs_ = steadyMs();
-        lightFor_.reset();
-        updateButtons();
+    const bool asking = learnFor_ && !learnFor_->fromMenu && learnFor_->action == newAction_.action && learnFor_->mask == newAction_.mask;
+    if (ImGui::Button(asking ? "Cancel###learn" : "Add a button or key: click, then press it###learn")) {
+        if (asking) {
+            stopLearning();
+        } else {
+            learnFor(newAction_.action, newAction_.mask, false);
+        }
     }
     ImGui::EndDisabled();
     ImGui::PopItemWidth();
-    if (learnButton_) {
+    if (asking) {
         learnSeenMs_ = steadyMs();
         ImGui::SameLine();
-        ImGui::TextColored(kAmber, "Press the button now.");
-        if (const std::optional<buttons::LearnedButton> learned = buttons_->takeLearned(); learned && ready) {
-            learnButton_ = false;
-            changed = actions;
-            changed->push_back({newAction_.action, newAction_.mask, {}, learned->device, learned->button});
-        }
+        ImGui::TextColored(kAmber, "Press it now.");
     }
     if (changed) {
         saveActions(std::move(*changed));
@@ -2713,6 +2851,21 @@ menu::MenuMessage LauncherApp::moveMask(const std::string& key, const std::strin
     return {name + " not moved: " + error + ".", true};
 }
 
+menu::MenuMessage LauncherApp::turnMask(const std::string& key, const std::string& name, menu::Angle angle, double degrees)
+{
+    if (!rigStore_ || !rigStore_->ok()) {
+        return {name + " not turned. See Masks (rig.json) in the launcher's window.", true};
+    }
+    std::string error;
+    if (rigStore_->turnOne(key, static_cast<int>(angle), degrees, error) != rigmask::MoveResult::Moved) {
+        return {name + " not turned: " + error + ".", true};
+    }
+    if (menu::MenuMessage message = writeRigIfDue(); !message.text.empty()) {
+        return message;
+    }
+    return {name + " turned " + menu::turnText(angle, degrees) + ".", false};
+}
+
 menu::MenuMessage LauncherApp::moveAllMasks(menu::Axis axis, double metres)
 {
     if (!rigStore_ || !rigStore_->ok()) {
@@ -2754,7 +2907,8 @@ void LauncherApp::drawHeadsetMenu()
             const menu::MenuMessage message = toggleDesktop();
             say(message.failed ? message.text : message.text + ".", message.failed);
         }
-        wrappedColored(kGrey, "Or give the action desktop a wheel button, under Buttons and keys. A key can't hide it while the game isn't in front.");
+        drawInputsOf(config::InputAction::Desktop, {});
+        wrappedColored(kGrey, "For the desktop. A wheel button is better than a key, which can't hide it while the game isn't in front.");
         for (const std::string& warning : menu_->warnings()) {
             wrappedColored(kRed, warning);
         }

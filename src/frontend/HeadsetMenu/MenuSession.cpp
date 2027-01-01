@@ -28,10 +28,13 @@ const char* hint(MenuLine line, bool known)
     case MenuLine::Outlines:
         return known ? "A line around each mask, to check that it fits." : "The mask switches can't be read; see the launcher's window.";
     case MenuLine::Recenter: return "Sit as you drive and look straight ahead, then press Enter.";
-    case MenuLine::MaskToMove: return known ? "Left, Right: choose the mask that the next three lines move." : kNoRig;
+    case MenuLine::MaskToMove: return known ? "Left, Right: choose the mask that the next lines are about." : kNoRig;
     case MenuLine::PositionX: return known ? "Left key: left. Right key: right." : kNoRig;
     case MenuLine::PositionY: return known ? "Left key: down. Right key: up." : kNoRig;
     case MenuLine::PositionZ: return known ? "Left key: forward. Right key: back, towards you." : kNoRig;
+    case MenuLine::TurnYaw: return known ? "Left key: turn left. Right key: turn right." : kNoRig;
+    case MenuLine::TurnPitch: return known ? "Left key: the far side down. Right key: up." : kNoRig;
+    case MenuLine::TurnRoll: return known ? "Left key: lean left. Right key: lean right." : kNoRig;
     default: break;
     }
     return "";
@@ -132,6 +135,18 @@ std::string positionText(Axis axis, double metres)
     return std::string(text) + directionText(axis, tenths);
 }
 
+std::string turnText(Angle angle, double degrees)
+{
+    static constexpr const char* kDirections[3][2] = {{"right", "left"}, {"down", "up"}, {"right", "left"}};
+    const double tenths = std::round(degrees * 10.0);
+    if (tenths == 0.0) {
+        return "0.0 deg";
+    }
+    char text[48];
+    std::snprintf(text, sizeof(text), "%.1f deg ", std::fabs(tenths) / 10.0);
+    return std::string(text) + kDirections[static_cast<int>(angle)][tenths > 0.0 ? 1 : 0];
+}
+
 std::string shortened(const std::string& text, const std::function<bool(const std::string&)>& fits)
 {
     if (text.empty() || fits(text)) {
@@ -152,9 +167,9 @@ std::string shortened(const std::string& text, const std::function<bool(const st
     return cut + "...";
 }
 
-MenuSession::MenuSession(const recenter::Hotkey& menuHotkey, double positionStepMeters, std::vector<std::string> games,
+MenuSession::MenuSession(const recenter::Hotkey& menuHotkey, const MenuSteps& steps, std::vector<std::string> games,
                          MenuActions& actions)
-    : menuHotkey_(menuHotkey), games_(std::move(games)), actions_(actions), model_(positionStepMeters)
+    : menuHotkey_(menuHotkey), games_(std::move(games)), actions_(actions), model_(steps)
 {
 }
 
@@ -303,6 +318,61 @@ void MenuSession::move(Axis axis, double metres)
     }
 }
 
+void MenuSession::turn(Angle angle, double degrees)
+{
+    if (!lostName_.empty()) {
+        return;  // view says why
+    }
+    const RigMasks list = actions_.rigMasks();
+    if (!list) {
+        message_ = {kNoRig, true};
+        return;
+    }
+    const Chosen now = chosen(*list);
+    if (now.all) {
+        message_ = {"Masks turn one at a time: choose one under Mask to move.", true};
+    } else if (now.mask == nullptr) {
+        message_ = {"No mask is fitted now.", true};
+    } else {
+        message_ = actions_.turnMask(now.mask->key, nameForMessage(*list, *now.mask), angle, degrees);
+        if (!message_.failed && !now.mask->hidden.empty()) {
+            message_.text += " You can't see it now. " + now.mask->hidden;
+        }
+    }
+}
+
+std::optional<KeysFor> MenuSession::keysFor(MenuLine line, const RigMasks& list) const
+{
+    if (line == MenuLine::DesktopKeys) {
+        return KeysFor{KeysFor::What::Desktop, {}, "The desktop"};
+    }
+    const Chosen now = list ? chosen(*list) : Chosen{};
+    if (now.all) {
+        return KeysFor{KeysFor::What::AllMasks, {}, kAllMasks};
+    }
+    if (now.mask == nullptr) {
+        return std::nullopt;
+    }
+    return KeysFor{KeysFor::What::Mask, now.mask->id, nameForMessage(*list, *now.mask)};
+}
+
+void MenuSession::changeKeys(MenuLine line, bool add, bool wasAsking)
+{
+    if (wasAsking) {
+        message_ = {"No key was added.", false};
+        return;
+    }
+    if (!lostName_.empty()) {
+        return;  // view says why
+    }
+    const std::optional<KeysFor> what = keysFor(line, actions_.rigMasks());
+    if (!what) {
+        message_ = {"No mask is fitted now.", true};
+        return;
+    }
+    message_ = add ? actions_.askForKey(*what) : actions_.removeKeys(*what);
+}
+
 void MenuSession::restartShift()
 {
     const RigMasks list = actions_.rigMasks();
@@ -334,7 +404,20 @@ void MenuSession::press(MenuKey key)
             }
         }
     }
-    const bool moves = kind(model_.selected()) == LineKind::Step && (key == MenuKey::Left || key == MenuKey::Right);
+    const bool wasAsking = actions_.askingForKey();
+    if (wasAsking) {
+        actions_.stopAskingForKey();  // any key of the menu
+        message_ = {};
+    }
+    const bool maskKeys = model_.selected() == MenuLine::MaskKeys && (key == MenuKey::Left || key == MenuKey::Enter);
+    if (maskKeys && !lostName_.empty()) {
+        if (key == MenuKey::Enter) {  // go on with the mask that view names
+            lostName_.clear();
+            message_ = {};
+        }
+        return;
+    }
+    const bool moves = maskKeys || (kind(model_.selected()) == LineKind::Step && (key == MenuKey::Left || key == MenuKey::Right));
     if (!moves && !lostName_.empty()) {
         lostName_.clear();
         message_ = {};
@@ -367,6 +450,10 @@ void MenuSession::press(MenuKey key)
         chooseNext(choice->step);
     } else if (const auto* masks = std::get_if<MoveMasks>(&action)) {
         move(masks->axis, masks->meters);
+    } else if (const auto* turned = std::get_if<TurnMask>(&action)) {
+        turn(turned->angle, turned->degrees);
+    } else if (const auto* bound = std::get_if<ChangeKeys>(&action)) {
+        changeKeys(bound->line, bound->add, wasAsking);
     } else if (const auto* other = std::get_if<ChangeOther>(&action)) {
         message_ = actions_.changeOther(other->line, other->step);
     }
@@ -376,6 +463,9 @@ void MenuSession::close()
 {
     model_.close();
     openedByItself_ = false;
+    if (actions_.askingForKey()) {
+        actions_.stopAskingForKey();
+    }
 }
 
 void MenuSession::say(MenuMessage message)
@@ -400,6 +490,10 @@ MenuView MenuSession::view() const
         const bool known = row.kind == LineKind::Switch ? row.on.has_value() : !aboutMasks || list.has_value();
         if (row.kind == LineKind::Other) {
             row.value = other ? other->value : "None";
+        } else if (row.kind == LineKind::Keys) {
+            const std::optional<KeysFor> what = keysFor(rows[i].line, list);
+            row.value = what ? actions_.keysText(*what) : std::string();
+            row.value = row.selected && actions_.askingForKey() ? "Press it now" : row.value.empty() ? "None" : row.value;
         } else if (!known) {
             row.value = "Unknown";
         } else if (row.kind == LineKind::Switch) {
@@ -412,6 +506,9 @@ MenuView MenuSession::view() const
                 row.valueOwner = ownerText(*list, *now.mask);
                 row.valueEnd = now.mask->hidden.empty() ? "" : " (off)";
             }
+        } else if (rows[i].line == MenuLine::TurnYaw || rows[i].line == MenuLine::TurnPitch || rows[i].line == MenuLine::TurnRoll) {
+            const Angle angle = rows[i].line == MenuLine::TurnYaw ? Angle::Yaw : rows[i].line == MenuLine::TurnPitch ? Angle::Pitch : Angle::Roll;
+            row.value = now.all ? "One mask at a time" : turnText(angle, now.mask->rotationDeg[static_cast<std::size_t>(angle)]);
         } else if (row.kind == LineKind::Step) {
             const Axis axis = rows[i].line == MenuLine::PositionX ? Axis::X : rows[i].line == MenuLine::PositionY ? Axis::Y : Axis::Z;
             const std::size_t k = static_cast<std::size_t>(axis);
@@ -425,12 +522,16 @@ MenuView MenuSession::view() const
         if (!row.selected) {
             continue;
         }
-        if (row.kind == LineKind::Step && list && (now.lost || !lostName_.empty())) {
+        if ((row.kind == LineKind::Step || rows[i].line == MenuLine::MaskKeys) && list && (now.lost || !lostName_.empty())) {
             view.message = {lostText(*list), true};
         } else if (!message_.text.empty()) {
             view.message = message_;
         } else if (centreNeeded(layer_) || maskingOff(layer_)) {
             view.message = {centreText(layer_, recenterKey_), centreNeeded(layer_)};
+        } else if (row.kind == LineKind::Keys) {
+            view.message = {rows[i].line == MenuLine::DesktopKeys ? "Shows and hides your Windows desktop. Enter: add a key or button. Left: remove."
+                                                                 : "Switches this mask on and off. Enter: add a key or button. Left: remove.",
+                            false};
         } else if (row.kind == LineKind::Other) {
             view.message = {other ? other->hint : std::string(), false};
         } else {

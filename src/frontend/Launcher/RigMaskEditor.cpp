@@ -343,6 +343,34 @@ MoveResult moveRigMask(RigConfig& config, const std::string& key, int axis, doub
     return MoveResult::Gone;
 }
 
+MoveResult turnRigMask(RigConfig& config, const std::string& key, int angle, double degrees, const RigLimits& limits, std::string& error)
+{
+    if (!isMove(angle, degrees)) {
+        error = "not a turn";
+        return MoveResult::Failed;
+    }
+    for (const MaskListEntry& entry : listMasks(config)) {
+        if (entry.key != key) {
+            continue;
+        }
+        double& value = findMask(config, entry.ref)->rotationDeg[static_cast<std::size_t>(angle)];
+        double to = roundTo(value + degrees, kDegreeStep);
+        if (to > limits.rotationDeg.max) {
+            to -= 360.0;
+        } else if (to < limits.rotationDeg.min) {
+            to += 360.0;
+        }
+        if (to < limits.rotationDeg.min || to > limits.rotationDeg.max) {
+            error = "outside rig.schema.json's limits";
+            return MoveResult::AtLimit;
+        }
+        value = to;
+        return MoveResult::Moved;
+    }
+    error = "that mask isn't fitted now or not in rig.json";
+    return MoveResult::Gone;
+}
+
 // ---- Clamping ------------------------------------------------------------------------------
 
 namespace {
@@ -862,6 +890,12 @@ MoveResult RigMaskEditor::moveOne(const std::string& key, int axis, double metre
 {
     notices_.clear();
     return moveRigMask(config_, key, axis, metres, limits_, error);
+}
+
+MoveResult RigMaskEditor::turnOne(const std::string& key, int angle, double degrees, std::string& error)
+{
+    notices_.clear();
+    return turnRigMask(config_, key, angle, degrees, limits_, error);
 }
 
 bool RigMaskEditor::takeSizes(RigConfig next, std::string& error)

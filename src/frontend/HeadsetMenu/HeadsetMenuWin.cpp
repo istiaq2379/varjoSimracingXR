@@ -55,7 +55,7 @@ HeadsetMenuWin::HeadsetMenuWin(void* hwnd, ID3D11Device* device, ID3D11DeviceCon
                                const DesktopSettings& desktop, std::vector<std::string> games, MenuActions& actions)
     : hwnd_(hwnd),
       hotkey_(*config.hotkey),
-      session_(*config.hotkey, config.settings.positionStepMeters, std::move(games), actions),
+      session_(*config.hotkey, {config.settings.positionStepMeters, config.settings.turnStepDegrees}, std::move(games), actions),
       picture_(device, context, config.settings.pictureWidthPixels, config.settings.pictureHeightPixels, fontFolder()),
       desktopPicture_(device, context),
       adapter_(adapterText(device))

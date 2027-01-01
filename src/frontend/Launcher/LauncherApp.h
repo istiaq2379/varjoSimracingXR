@@ -154,6 +154,12 @@ private:
     menu::MenuMessage recenter() override;
     menu::MenuMessage moveMask(const std::string& key, const std::string& name, menu::Axis axis, double metres) override;
     menu::MenuMessage moveAllMasks(menu::Axis axis, double metres) override;
+    menu::MenuMessage turnMask(const std::string& key, const std::string& name, menu::Angle angle, double degrees) override;
+    std::string keysText(const menu::KeysFor& what) const override;
+    bool askingForKey() const override { return learnFor_ && learnFor_->fromMenu; }
+    menu::MenuMessage askForKey(const menu::KeysFor& what) override;
+    void stopAskingForKey() override { stopLearning(); }
+    menu::MenuMessage removeKeys(const menu::KeysFor& what) override;
     menu::MenuMessage afterMove(const std::string& name, menu::Axis axis, double metres);
 
     void* hwnd_;
@@ -277,14 +283,25 @@ private:
     void runAction(const config::Binding& binding);
     void say(const std::string& text, bool failed);  // in the window and, when open, the headset menu
     void saveActions(std::vector<config::Binding> actions);
+    // The next key or button pressed gets this action (M23).
+    struct LearnFor {
+        config::InputAction action = config::InputAction::Mask;
+        std::string mask;
+        bool fromMenu = false;  // asked in the headset, else in the window
+    };
+    void learnFor(config::InputAction action, const std::string& mask, bool fromMenu);
+    void stopLearning();
+    void takeLearnedInput();
+    void drawInputsOf(config::InputAction action, const std::string& mask);  // what it has, Remove, and the button to add one
+    std::vector<buttons::ReservedKey> reservedKeys() const;
     buttons::Mapping mapping_;
     std::vector<std::string> buttonGames_;  // process names
     std::string buttonGamesError_;
     bool buttonGamesRead_ = false;
     std::unique_ptr<buttons::ButtonThread> buttons_;
     config::Binding newAction_;
-    bool learnButton_ = false;
-    std::int64_t learnSeenMs_ = 0;  // when "Press the button now" was last drawn
+    std::optional<LearnFor> learnFor_;
+    std::int64_t learnSeenMs_ = 0;  // when "Press it now" was last drawn, or the menu asked
     std::optional<rigmask::MaskRef> lightFor_;  // the mask whose button is asked for (M17)
     std::string buttonError_;
     std::string buttonInfo_;  // the last action

@@ -38,6 +38,7 @@ struct RigMask {
     std::string ownerKind;  // "rig", "wheel", "button box"
     std::string ownerName;
     std::array<double, 3> positionM{};  // position_m: metres in rig space (x, y, z)
+    std::array<double, 3> rotationDeg{};  // rotation_deg: yaw, pitch, roll
     std::string hidden;     // why it isn't drawn now, one short sentence; empty: it is drawn
 };
 struct RigMaskList {
@@ -50,6 +51,14 @@ using RigMasks = std::optional<RigMaskList>;  // nullopt: rig.json can't be used
 struct ChoiceText {
     std::string value;
     std::string hint;
+};
+
+// What a Keys line is about (M23).
+struct KeysFor {
+    enum class What { Mask, AllMasks, Desktop };
+    What what = What::Desktop;
+    std::string maskId;  // Mask
+    std::string name;    // for messages
 };
 
 class MenuActions {
@@ -67,6 +76,16 @@ public:
     // more nothing moves, never another mask.
     virtual MenuMessage moveMask(const std::string& key, const std::string& name, Axis axis, double metres) = 0;
     virtual MenuMessage moveAllMasks(Axis axis, double metres) = 0;
+
+    virtual MenuMessage turnMask(const std::string& key, const std::string& name, Angle angle, double degrees) = 0;
+
+    // The Keys lines: what is set now, empty for nothing; ask for the next key or button
+    // pressed; stop asking; take them all away.
+    virtual std::string keysText(const KeysFor&) const { return {}; }
+    virtual bool askingForKey() const { return false; }
+    virtual MenuMessage askForKey(const KeysFor&) { return {"Keys can't be set here.", true}; }
+    virtual void stopAskingForKey() {}
+    virtual MenuMessage removeKeys(const KeysFor&) { return {"Keys can't be set here.", true}; }
 
     // The Other lines. nullopt: there is nothing to choose.
     virtual std::optional<ChoiceText> otherText(MenuLine) { return std::nullopt; }
@@ -115,6 +134,8 @@ std::size_t firstShownRow(const MenuView& view, std::size_t shown);
 std::string positionText(Axis axis, double metres);
 // "left", "up", "back", ...; metres isn't 0.
 const char* directionText(Axis axis, double metres);
+// "12.5 deg left", and "0.0 deg" when it rounds to zero.
+std::string turnText(Angle angle, double degrees);
 
 // text when it fits, else as much of its start as fits with "..." after it. Never cuts a
 // UTF-8 character in two.
@@ -135,7 +156,7 @@ class MenuSession {
 public:
     // menuHotkey: MenuConfig::hotkey, which must be there. games: gameProcesses.
     // actions must outlive the session.
-    MenuSession(const recenter::Hotkey& menuHotkey, double positionStepMeters, std::vector<std::string> games, MenuActions& actions);
+    MenuSession(const recenter::Hotkey& menuHotkey, const MenuSteps& steps, std::vector<std::string> games, MenuActions& actions);
 
     // The window in front has changed: its exe and process id. Empty and 0: not known.
     // The menu stays open when the game loses focus, without its keys.
@@ -198,6 +219,10 @@ private:
     void choose(const RigMask* mask);  // nullptr: none
     void chooseNext(int step);
     void move(Axis axis, double metres);
+    void turn(Angle angle, double degrees);
+    // nullopt: there is no mask to set keys for.
+    std::optional<KeysFor> keysFor(MenuLine line, const RigMasks& list) const;
+    void changeKeys(MenuLine line, bool add, bool wasAsking);
     void restartShift();
     std::string lostText(const RigMaskList& list) const;
     bool allMasks_ = false;

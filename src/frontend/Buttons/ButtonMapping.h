@@ -47,6 +47,13 @@ struct Mapping {
 };
 Mapping makeMapping(const std::vector<config::Binding>& actions, const std::vector<ReservedKey>& reserved);
 
+// Setting them one by one (M23). mask: the mask's id for InputAction::Mask, else empty.
+std::string actionText(const config::Binding& binding);  // "desktop", "mask gloves"
+std::string inputsText(const std::vector<config::Binding>& actions, config::InputAction action, const std::string& mask);  // "Ctrl+F5, button 7 of Box"
+// False, with error set and actions unchanged, when the key or button has another job.
+bool addInput(std::vector<config::Binding>& actions, const config::Binding& binding, const std::vector<ReservedKey>& reserved, std::string& error);
+std::size_t removeInputs(std::vector<config::Binding>& actions, config::InputAction action, const std::string& mask);  // how many
+
 // Two controllers of one name: the second becomes "name #2", in Windows' order.
 std::vector<std::string> distinctNames(const std::vector<std::string>& names);
 
@@ -77,6 +84,7 @@ struct ListenSettings {
     int pollMs = 0;
     bool learn = false;  // listen to every controller, and report the next button instead of its action
     std::vector<config::MaskButton> lights;  // the buttons that light a mask (M17)
+    bool learnKeys = false;  // while learning: a key counts too, whatever window is in front
 };
 
 // The buttons of the masks in use: the active rig's, its wheel's and its button box's that are on.
@@ -85,6 +93,7 @@ std::vector<config::MaskButton> lightButtons(const config::RigConfig& rig);
 struct LearnedButton {
     std::string device;
     int button = 0;
+    std::string key;  // "Ctrl+F5" instead of the two above
 };
 
 struct ListenStatus {
@@ -120,6 +129,8 @@ private:
     bool wanted(const std::string& name) const;
     void connect(std::int64_t steadyNs);
     void stepKeys(std::vector<config::Binding>& pressed);
+    void learnKey();
+    std::uint32_t modifiersDown();
     void stepLights(std::int64_t steadyNs);
 
     ButtonInputs& inputs_;
@@ -130,6 +141,7 @@ private:
     wheel::PressedButtons lit_{};
     std::optional<std::int64_t> lastTryNs_;
     std::optional<LearnedButton> learned_;
+    std::optional<std::bitset<256>> learnKeysDown_;  // by virtual key
     ListenStatus status_;
 };
 

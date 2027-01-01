@@ -89,7 +89,16 @@ MoveResult RigMaskStore::moveOne(const std::string& key, int axis, double metres
     if (!readyToMove(error)) {
         return MoveResult::Failed;
     }
-    const MoveResult result = editor_.moveOne(key, axis, metres, error);
+    return moved(editor_.moveOne(key, axis, metres, error));
+}
+
+MoveResult RigMaskStore::turnOne(const std::string& key, int angle, double degrees, std::string& error)
+{
+    return readyToMove(error) ? moved(editor_.turnOne(key, angle, degrees, error)) : MoveResult::Failed;
+}
+
+MoveResult RigMaskStore::moved(MoveResult result)
+{
     if (result == MoveResult::Moved) {
         movePending_ = true;
         throttle_.changed();
