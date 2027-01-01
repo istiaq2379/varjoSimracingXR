@@ -1,0 +1,4 @@
+# For training only, on the PC with the graphics card. Nothing here is in the installer.
+# train.ps1 installs PyTorch first, from PyTorch's own list, because the usual one has no
+# build for NVIDIA cards on Windows.
+rfdetr[train,onnx]==1.14.3
