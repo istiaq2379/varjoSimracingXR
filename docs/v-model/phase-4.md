@@ -24,6 +24,21 @@ Your arms, body and legs cut out along their real outline, instead of through fi
 - [ ] Tests: UT-47
 - [ ] Run IT-22, then AT-18
 
+**Milestone M21: masks in the game's light (doesn't block G4)**
+
+What shows through the masks gets darker and a little tinted with the light in the game's picture (UR-19, SR-23). Off until `light` is added to the rig in rig.json.
+
+- [x] Measure: the mean colour of a few hundred pixels of the game's picture, a few frames later, without ever waiting for the graphics card (UT-49)
+- [x] Shade: one see-through layer over the camera's share of each pixel, the same in both eyes, in D3D11 and D3D12 (UT-49). The image is then submitted as premultiplied
+- [x] Settings in rig.json, taken over while the game runs (UT-01, IF-06)
+- [ ] Run IT-24, then AT-19. The built-in brightness limits are guesses until then
+
+What it can't do: a layer over the camera picture only takes light away. Nothing gets brighter than the cameras show it, and the tint is exact only for a middle grey, since bright and dark parts get the same colour added.
+
+Optional later part, not built: Varjo's own [video post-process shader](https://developer.varjo.com/docs/native/video-post-processing) runs on the camera picture itself, so it could really multiply each colour. It is experimental, needs Varjo's native SDK (OpenXR doesn't offer it) and a second session beside the game's. Newer headsets need Varjo Base Pro for it ([pro features](https://developer.varjo.com/docs/get-started/pro-features)).
+
+- [ ] With the person's OK, after IT-24: a small trial on the rig. Does a second native session run beside iRacing, does this headset's licence cover it, and what does it cost?
+
 **Step 11: Release and acceptance**
 
 - [ ] Run the remaining system tests, then the acceptance tests after full races
@@ -49,6 +64,7 @@ Your arms, body and legs cut out along their real outline, instead of through fi
 | UT-22 | ConfigEditor | Build forms from every schema | Every schema field gets a control; a wrong value is named and not saved | Pass on the Mac (M18) |
 | UT-46 | DeviceFile | Export a wheel or button box and read it back; restore it | The same device and measurement; nothing else changes; another file is refused with the reason | Pass on the Mac (M18) |
 | UT-47 | Body outline (M17b) | Outline a person in test pictures, then run a picture without one, a late picture and a model that fails | Outline within the limit set after the recording; no person: no outline; late or failed: the boxes are used and nothing waits | Not written (on hold) |
+| UT-49 | GameLight, MaskRenderer, FrameHook | Dark, bright, coloured and impossible pictures; a change of light over time; every picture format; the layer with the light on, off, switched and not available; the drawing on WARP with D3D11 and D3D12 | Shade within the limits set and smooth; the same in both eyes; off or nothing measured: no shade; the game's picture outside the masks is unchanged; no memory allocated per frame | Portable part: pass on the Mac (M21). Drawing on WARP: see the Windows check |
 | UT-33 | CrashReporter | Real faults in our work, below it and unhandled; the record, the names, how many are kept; the layer after a fault | One record and dump; our fault becomes an exception and every later call passes through; a fault below us is left alone; the oldest crashes go | Portable part: pass on the Mac (M19). Windows part: see the Windows check |
 
 ### Integration tests
@@ -58,6 +74,7 @@ Your arms, body and legs cut out along their real outline, instead of through fi
 | IT-12 | IF-05 | Press each button on the button box | Its mask lights up | Not run |
 | IT-14 | IF-08 | Change a mask size in the desktop editor, then in the headset menu | JSON saved; change visible in the game | Not run |
 | IT-22 | SR-22 | In iRacing with body detection on: hold and turn the wheel, reach for the button box, look at your legs; then cover the cameras (M17b, on hold) | Outline follows you; GPU cost within the budget set for M17b; with the cameras covered the boxes come back and the game runs on | Not run |
+| IT-24 | SR-23 | In iRacing with the light on: drive in daylight, at dusk and at night, and through a tunnel or under a bridge; then switch it off (M21, test guide) | The rig gets darker and lighter with the game, smoothly and alike in both eyes; the game's picture looks as without it; GPU time within SR-07's budget | Not run |
 
 ### System tests
 
@@ -90,3 +107,4 @@ Your arms, body and legs cut out along their real outline, instead of through fi
 | AT-13 | A change in a JSON file took effect without a rebuild | Not run |
 | AT-15 | Pressing the menu key while driving opened SimRacingXR's menu in the headset, a change made there took effect, and the key closed it again | Not run |
 | AT-18 | My arms, body and legs showed along their real outline in a race, without stutter (M17b, on hold) | Not run |
+| AT-19 | The wheel and my hands looked as if they were in the game's light, by day and at night (M21) | Not run |

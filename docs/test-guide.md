@@ -1,6 +1,6 @@
 # SimRacingXR test guide
 
-What to test at home and how, one section for every milestone from M0 to M20. Written on 1 January 2027 and extended as milestones are added. No headset or iRacing result is recorded yet for any milestone, so start at M1 and go down in order.
+What to test at home and how, one section for every milestone from M0 to M21. Written on 1 January 2027 and extended as milestones are added. No headset or iRacing result is recorded yet for any milestone, so start at M1 and go down in order.
 
 | Milestone | What it adds | State | Time |
 | --- | --- | --- | --- |
@@ -31,6 +31,7 @@ What to test at home and how, one section for every milestone from M0 to M20. Wr
 | M18 | Every setting on the desktop and in the headset | Ready to test | 40 min |
 | M19 | Crash reports, and the tests that close the project | Ready to test | Several evenings |
 | M20 | Counters, and where the time goes | Ready to test | 10 min, and 20 min if something feels slow |
+| M21 | The masks follow the game's light | Ready to test | 30 min |
 
 ## Before every session
 
@@ -41,9 +42,9 @@ What to test at home and how, one section for every milestone from M0 to M20. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M19, so one install covers all the tests below.
+The newest build contains every milestone up to M21, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `diagnostics-dev/m20-profiler`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `varjo-xr4-integration-dev/m21-lit-masks`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -602,6 +603,24 @@ The files are in `%LOCALAPPDATA%\SimRacingXR\logs`. They stay on your PC.
 **Pass when:** the counts and the file are there in development mode only, and Tracy shows the frames.
 
 **Send:** `SimRacingXR_Health.txt`, and a screenshot of Tracy.
+
+## M21: masks in the game's light
+
+**What:** what you see through the masks gets darker in a tunnel or at night, and takes a little of the game's colour at dusk. It can only take light away, so it never gets brighter than the headset's cameras show. It is off until you switch it on.
+
+Do this in a test session where you can set the time of day.
+
+1. Start iRacing in `mask` in bright daylight. Your wheel and hands look as before.
+2. In **All settings**, choose **Rig and masks (rig.json)** and open `rigs` and your rig. Click **Add** beside `light`: it is filled in, with `enabled` ticked. Click **Save**. In daylight, little or nothing changes.
+3. Drive under a bridge or through a tunnel. What shows through the masks gets darker within about half a second, and lighter again outside. Both eyes look the same, and nothing flickers.
+4. Start a session at dusk, and one at night. The rig looks darker, with a little of the game's colour. You can still see your hands and the wheel.
+5. Look at the game's own picture, mostly along the edges of the masks. Away from the masks it looks the same as with the light off.
+6. If the shade is too strong or too weak, change `strength` or `darkest` and save. If it starts at the wrong moment, change `dark_level` and `bright_level`. At the end of each `mask` line, `SimRacingXR_Layer.log` has the brightness it measured.
+7. Drive 10 minutes and watch for stutter. Then switch `enabled` off: the rig looks as in step 1.
+
+**Pass when:** the shade follows the game smoothly and alike in both eyes, your hands and wheel stay visible, and the game's own picture doesn't change.
+
+**Send:** `SimRacingXR_Layer.log`, the values you ended with, and a photo through the headset by day and at night.
 
 ## What to send after each test
 

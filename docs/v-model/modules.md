@@ -17,6 +17,7 @@ Twenty-five modules, grouped by subsystem; the integration layer's modules are s
 | Detection | RigKinematics | Wheel pose from calibration and steering angle | Hub follows the rim, so the \~20° tilt carries over; angle × rotation range | UT-04, UT-05, UT-06 |
 | Detection | Anchoring | Rig pose and the centre key | Stored against stage space or a spatial anchor, never local space; saved across restarts | UT-11, UT-12 |
 | Detection | HandMask | Capsules from hand joints | Fallback volume when joints are invalid | UT-13 |
+| Detection | GameLight | The shade over the masks from the measured colour of the game's picture | Shares of light per colour, smoothed over time, turned into one see-through layer | UT-49 |
 | Detection | PoseFilter | Smooths hand poses | One Euro filter; on or off in pipeline.json, its numbers in rig.json (`hands`) | UT-21 |
 | Detection | MaskGeometry | Meshes for mask volumes | Grow masks by inflating sizes and radii, never by pushing faces out | UT-08 |
 | Detection | OutlineFinder | The outline and size of one part in a picture (M7b) | Plain background, largest part, outer edge; its place in the camera pictures by search | UT-40 |

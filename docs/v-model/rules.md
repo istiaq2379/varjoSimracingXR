@@ -42,7 +42,7 @@ The system requirements already set most of the rules: nothing tunable in the so
 ```
 src/frontend/            ConfigEditor, HeadsetMenu, Calibration  [frontend-dev]
 src/config/              ConfigLoader, ConfigStore, RigConfig, Pipeline  [frontend-dev]
-src/detection/           WheelInput, WheelCalibration, RigKinematics, Anchoring, HandMask, PoseFilter, MaskGeometry, OutlineFinder, PartDetector  [model-algorithm-dev]
+src/detection/           WheelInput, WheelCalibration, RigKinematics, Anchoring, HandMask, GameLight, PoseFilter, MaskGeometry, OutlineFinder, PartDetector  [model-algorithm-dev]
 src/diagnostics/         Logger, Profiler, FrameSampler, Counters, CrashReporter  [diagnostics-dev]
 src/diagnostics/memory/  MemorySampler, AllocationTracker, GpuResourcePool  [memory-management-dev]
 src/varjo/               LayerDispatch, FrameHook, MaskRenderer, BenchHost  [varjo-xr4-integration-dev]

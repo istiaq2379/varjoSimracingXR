@@ -9,7 +9,7 @@ Each test's row (check, pass criterion, status) is in the file of the phase that
 | UT-14, UT-15, UT-23, UT-24, UT-29 to UT-31, UT-36; IT-01, IT-03, IT-10 | [phase-1.md](phase-1.md) |
 | UT-01 to UT-13, UT-18 to UT-21, UT-38, UT-39, UT-42; IT-04 to IT-07, IT-18 | [phase-2.md](phase-2.md) |
 | UT-16, UT-17, UT-32; IT-02, IT-08, IT-09, IT-11, IT-13, IT-15, IT-16; ST-05, ST-06, ST-09 | [phase-3.md](phase-3.md) |
-| UT-22, UT-33, UT-46, UT-47; IT-12, IT-14, IT-22; ST-01 to ST-04, ST-07, ST-08, ST-10; AT-01 to AT-13, AT-15, AT-18 | [phase-4.md](phase-4.md) |
+| UT-22, UT-33, UT-46, UT-47, UT-49; IT-12, IT-14, IT-22, IT-24; ST-01 to ST-04, ST-07, ST-08, ST-10; AT-01 to AT-13, AT-15, AT-18, AT-19 | [phase-4.md](phase-4.md) |
 
 ## Unit tests
 
