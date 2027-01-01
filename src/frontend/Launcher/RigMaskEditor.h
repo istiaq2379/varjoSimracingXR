@@ -210,6 +210,12 @@ public:
     bool setSoftOverrideCm(std::optional<double> cm);
     bool setBlendOverridePercent(std::optional<double> percent);  // real_world x 100
 
+    // The sizes of a part from a loaded picture (M7b), into the fitted wheel's ring or the
+    // fitted button box's box (applyWheelWidth, applyBoxSize). Metres. False with error set
+    // when nothing changed.
+    bool setWheelWidth(double widthM, std::string& error);
+    bool setButtonBoxSize(double widthM, double heightM, std::string& error);
+
     // Every mask of the active rig (moveActiveRigMasks); the selection and its size model
     // stay. False, with error set, when nothing moved.
     bool moveAll(int axis, double metres, std::string& error);
@@ -228,6 +234,7 @@ private:
     void resetSizeModel();
     void applySizes(config::MaskConfig& mask) const;
     bool finish(const config::RigConfig& before);
+    bool takeSizes(config::RigConfig next, std::string& error);
 
     RigLimits limits_;
     config::RigConfig config_;

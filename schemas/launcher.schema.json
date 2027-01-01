@@ -41,6 +41,10 @@
     "headsetMenu": {
       "$ref": "#/$defs/headsetMenu",
       "description": "SimRacingXR's menu, shown as a panel in the headset (SR-19): the key that opens it, the panel and the mask position step. Ignored by srxr. When the person's copy of launcher.json lacks it, it is taken from the bundled config\\launcher.json; when that lacks it too, the defaults hold."
+    },
+    "pictureFinder": {
+      "$ref": "#/$defs/pictureFinder",
+      "description": "How the launcher finds the steering wheel and the button box in a picture the person opens (M7b, SR-20). Ignored by srxr. When the person's copy of launcher.json lacks it, it is taken from the bundled config\\launcher.json; when that lacks it too, the defaults hold."
     }
   },
   "$defs": {
@@ -228,6 +232,55 @@
           "maximum": 0.1,
           "default": 0.01,
           "description": "How far one press on a mask position line moves the masks, in metres."
+        }
+      }
+    },
+    "pictureFinder": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A missing field gets its default. A refused number gets its default too, and the field is reported.",
+      "properties": {
+        "minScore": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 0.99,
+          "default": 0.5,
+          "description": "How sure the trained model must be of a part, from 0 to 1."
+        },
+        "marginShare": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.5,
+          "default": 0.1,
+          "description": "How far around the model's box the part's own edge is looked for, as a share of the box."
+        },
+        "backgroundTolerance": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128,
+          "default": 40,
+          "description": "How far a colour may be from the plain background's and still be background, from 0 to 255."
+        },
+        "minAreaShare": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 0.9,
+          "default": 0.02,
+          "description": "The least share of the picture a part must fill for the outline search."
+        },
+        "outlinePoints": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 2000,
+          "default": 200,
+          "description": "How many points the outline gets."
+        },
+        "maxPicturePixels": {
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 4096,
+          "default": 1600,
+          "description": "A larger picture is made this long on its longer side before the search."
         }
       }
     },
