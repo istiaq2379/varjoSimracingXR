@@ -20,8 +20,8 @@
 
 - [ ] Anchoring against stage space or a spatial anchor, with one-key recentring saved
 - [ ] First HeadsetMenu, opened with Shift+Down in iRacing ([plan](../plan/m5-locked-to-the-rig-and-menu.md))
-- [ ] HandMask capsules from the hand joints, with the fallback wheel and hand volume
-- [ ] PoseFilter on hand poses
+- [x] HandMask capsules from the hand joints, with the fallback wheel and hand volume
+- [x] PoseFilter on hand poses
 - [ ] Tests: UT-11 to UT-13, UT-21, UT-38, UT-39
 
 **Step 7: Bench vertical slice**

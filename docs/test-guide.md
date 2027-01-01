@@ -17,7 +17,8 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M8b | One-time setup, and rigs, wheels and masks of your own | Ready to test | 25 min |
 | M8c | Wheel buttons, button box buttons and keys | Ready to test | 15 min |
 | M8d | Start iRacing with a chosen rig and wheel | Partly built: the command, not the usual start | 10 min |
-| M9 to M19 | See the end of this guide | Not built yet | |
+| M9 | Your hands show wherever they are | Ready to test | 20 min |
+| M10 to M19 | See the end of this guide | Not built yet | |
 
 ## Before every session
 
@@ -28,9 +29,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M8d, so one install covers all the tests below.
+The newest build contains every milestone up to M9, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `frontend-dev/m8d-launch-profiles`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `model-algorithm-dev/m9-hands`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -279,13 +280,31 @@ You need a second wheel in the launcher (M8b, step 4). Call it `GT`.
 
 **Send:** what `list` printed, and a photo of each start.
 
-## M9 to M19: not built yet
+## M9: hands off the wheel
+
+**What:** your real hands show in the game wherever they are, not only inside a mask.
+
+Hand tracking must be on in Varjo Base. The layer is new to the game's start here: if iRacing doesn't start, switch **Layer mode** to off in the launcher, start it again and send the log.
+
+1. In the launcher, under **Masks in games**, tick **Show my hands**.
+2. Start iRacing and sit in the car. Lift both hands in front of you, away from the wheel. Both show, with the game around them.
+3. Hold them still: the edges don't shake. Then reach fast for the shifter: the real hand stays inside its hole.
+4. Hold the wheel for a minute of driving. Hands and rim show all the time.
+5. Put one hand behind your back for 2 seconds. A wider ring shows around the wheel. Bring the hand back: the ring goes and the hand shows.
+6. Untick **Show my hands** while you drive. Within a second only the masks are left. Tick it again.
+
+**Pass when:** your hands show on and off the wheel, nothing flickers, and the game runs as smoothly as with the box unticked.
+
+**If it isn't right:** hands cut off at the edge, or too much game hidden around them: tell me which, and by how much. The size, the soft edge and the smoothing are numbers in `rig.json` (`hands`), so that needs no new build.
+
+**Send:** a photo through the lens of steps 2 and 5, and the layer's log. Its lines with `hands left` show how often each hand was seen and what it costs.
+
+## M10 to M19: not built yet
 
 There is nothing to test here yet. Each gets its steps when it is built. This is what each test will show.
 
 | Milestone | What you will test |
 | --- | --- |
-| M9 Hands off the wheel | Take a hand off the wheel: it stays visible. Hide it from the cameras for a moment: nothing flickers |
 | M10 Wiring without rebuilds | Change the source of the steering angle in a file, restart, and it is used |
 | M11 Real numbers | Drive 30 minutes. The run log shows graphics time, memory and missed frames within the limits |
 | M12 A full race | Race with SimHub and Crew Chief running. The picture never goes black |
