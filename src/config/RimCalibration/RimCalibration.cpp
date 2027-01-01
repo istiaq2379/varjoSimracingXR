@@ -411,7 +411,7 @@ MaskConfig* firstOrMade(DeviceConfig& device, MaskShape shape, std::string& erro
 // Changes the active wheel's or button box's mask of this shape and takes the result if
 // rig.json's checks do.
 template <class Change>
-bool placeFound(RigConfig& rig, MaskOwner owner, MaskShape shape, const det::Pose& pose, Change&& change, std::string& error)
+bool placeFound(RigConfig& rig, MaskOwner owner, MaskShape shape, const det::Pose* pose, Change&& change, std::string& error)
 {
     error.clear();
     RigConfig next = rig;
@@ -431,8 +431,10 @@ bool placeFound(RigConfig& rig, MaskOwner owner, MaskShape shape, const det::Pos
         return false;
     }
     mask->enabled = true;
-    mask->positionM = metres(pose.position);
-    mask->rotationDeg = yawPitchRollDeg(pose.orientation);
+    if (pose != nullptr) {  // else it stays where it is
+        mask->positionM = metres(pose->position);
+        mask->rotationDeg = yawPitchRollDeg(pose->orientation);
+    }
     change(*mask);
     ConfigLoader checker{std::filesystem::path()};
     if (!registerRigFile(checker, error)) {
@@ -510,7 +512,7 @@ bool applyRimFit(RigConfig& rig, CalibrationConfig& calibration, const det::RimF
 
 bool applyFoundRing(RigConfig& rig, const det::Torus& ring, std::string& error)
 {
-    return placeFound(rig, MaskOwner::Wheel, MaskShape::Torus, ring.pose, [&ring](MaskConfig& mask) {
+    return placeFound(rig, MaskOwner::Wheel, MaskShape::Torus, &ring.pose, [&ring](MaskConfig& mask) {
         mask.majorRadiusM = metres(ring.majorRadius);
         mask.minorRadiusM = metres(ring.minorRadius);
     }, error);
@@ -518,8 +520,35 @@ bool applyFoundRing(RigConfig& rig, const det::Torus& ring, std::string& error)
 
 bool applyFoundBox(RigConfig& rig, MaskOwner owner, const det::Box& box, std::string& error)
 {
-    return placeFound(rig, owner, MaskShape::Box, box.pose, [&box](MaskConfig& mask) {
+    return placeFound(rig, owner, MaskShape::Box, &box.pose, [&box](MaskConfig& mask) {
         mask.sizeM = metres(box.halfExtents * 2.0f);
+    }, error);
+}
+
+bool applyWheelWidth(RigConfig& rig, double widthM, std::string& error)
+{
+    bool fits = true;
+    RigConfig next = rig;
+    const bool taken = placeFound(next, MaskOwner::Wheel, MaskShape::Torus, nullptr, [widthM, &fits](MaskConfig& mask) {
+        const double radius = metres(widthM * 0.5 - mask.minorRadiusM);
+        fits = radius > mask.minorRadiusM;
+        mask.majorRadiusM = fits ? radius : mask.majorRadiusM;
+    }, error);
+    if (taken && !fits) {
+        error = "That width is too small for the thickness of the wheel's ring mask.";
+    }
+    if (!taken || !fits) {
+        return false;
+    }
+    rig = std::move(next);
+    return true;
+}
+
+bool applyBoxSize(RigConfig& rig, MaskOwner owner, double widthM, double heightM, std::string& error)
+{
+    return placeFound(rig, owner, MaskShape::Box, nullptr, [widthM, heightM](MaskConfig& mask) {
+        mask.sizeM[0] = metres(widthM);
+        mask.sizeM[1] = metres(heightM);
     }, error);
 }
 
