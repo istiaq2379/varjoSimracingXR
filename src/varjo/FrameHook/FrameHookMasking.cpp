@@ -62,6 +62,7 @@
 
 #include "FrameHookMasking.h"
 #include "CallNext.h"
+#include "Counters.h"
 
 #include "ConfigStore.h"
 #include "MaskSettingsWatcher.h"
@@ -173,6 +174,7 @@ void noteCaught(FrameHookLayer::EntryPoint where) noexcept
 XrResult XRAPI_CALL hookCreateSession(XrInstance instance, const XrSessionCreateInfo* createInfo, XrSession* session)
 {
     diagnostics::armCrashGuard();
+    diagnostics::count(diagnostics::Count::CreateSession);
     try {
         return activeLayer().createSession(instance, createInfo, session);
     } catch (const std::exception&) {
@@ -184,6 +186,7 @@ XrResult XRAPI_CALL hookCreateSession(XrInstance instance, const XrSessionCreate
 XrResult XRAPI_CALL hookDestroySession(XrSession session)
 {
     diagnostics::armCrashGuard();
+    diagnostics::count(diagnostics::Count::DestroySession);
     try {
         return activeLayer().destroySession(session);
     } catch (const std::exception&) {
@@ -195,6 +198,7 @@ XrResult XRAPI_CALL hookDestroySession(XrSession session)
 XrResult XRAPI_CALL hookCreateSwapchain(XrSession session, const XrSwapchainCreateInfo* createInfo, XrSwapchain* swapchain)
 {
     diagnostics::armCrashGuard();
+    diagnostics::count(diagnostics::Count::CreateSwapchain);
     try {
         return activeLayer().createSwapchain(session, createInfo, swapchain);
     } catch (const std::exception&) {
@@ -206,6 +210,7 @@ XrResult XRAPI_CALL hookCreateSwapchain(XrSession session, const XrSwapchainCrea
 XrResult XRAPI_CALL hookDestroySwapchain(XrSwapchain swapchain)
 {
     diagnostics::armCrashGuard();
+    diagnostics::count(diagnostics::Count::DestroySwapchain);
     try {
         return activeLayer().destroySwapchain(swapchain);
     } catch (const std::exception&) {
@@ -217,6 +222,7 @@ XrResult XRAPI_CALL hookDestroySwapchain(XrSwapchain swapchain)
 XrResult XRAPI_CALL hookAcquireSwapchainImage(XrSwapchain swapchain, const XrSwapchainImageAcquireInfo* acquireInfo, uint32_t* index)
 {
     diagnostics::armCrashGuard();
+    diagnostics::count(diagnostics::Count::AcquireSwapchainImage);
     try {
         return activeLayer().acquireSwapchainImage(swapchain, acquireInfo, index);
     } catch (const std::exception&) {
@@ -228,6 +234,7 @@ XrResult XRAPI_CALL hookAcquireSwapchainImage(XrSwapchain swapchain, const XrSwa
 XrResult XRAPI_CALL hookWaitSwapchainImage(XrSwapchain swapchain, const XrSwapchainImageWaitInfo* waitInfo)
 {
     diagnostics::armCrashGuard();
+    diagnostics::count(diagnostics::Count::WaitSwapchainImage);
     try {
         return activeLayer().waitSwapchainImage(swapchain, waitInfo);
     } catch (const std::exception&) {
@@ -239,6 +246,7 @@ XrResult XRAPI_CALL hookWaitSwapchainImage(XrSwapchain swapchain, const XrSwapch
 XrResult XRAPI_CALL hookReleaseSwapchainImage(XrSwapchain swapchain, const XrSwapchainImageReleaseInfo* releaseInfo)
 {
     diagnostics::armCrashGuard();
+    diagnostics::count(diagnostics::Count::ReleaseSwapchainImage);
     try {
         return activeLayer().releaseSwapchainImage(swapchain, releaseInfo);
     } catch (const std::exception&) {
@@ -251,6 +259,7 @@ XrResult XRAPI_CALL hookLocateViews(XrSession session, const XrViewLocateInfo* v
     uint32_t* viewCountOutput, XrView* views)
 {
     diagnostics::armCrashGuard();
+    diagnostics::count(diagnostics::Count::LocateViews);
     try {
         return activeLayer().locateViews(session, viewLocateInfo, viewState, viewCapacityInput, viewCountOutput, views);
     } catch (const std::exception&) {
@@ -945,6 +954,8 @@ void FrameHookLayer::maskFallback(const char* cause, bool onFramePath)
         return;  // logged once already
     }
     m.state = MaskState::FellBack;
+    diagnostics::count(diagnostics::Count::Fallbacks);
+    diagnostics::stamp(diagnostics::Moment::MaskFallback, m_clock());
     std::snprintf(m.cause, sizeof(m.cause), "%s", cause);
     std::snprintf(m.offReason, sizeof(m.offReason), "Masking is off in this game: %s.", m.cause);
     const char* format = "Masking off for this session: %s; frames pass through unchanged";
@@ -1425,6 +1436,8 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
         maskFallback(cause, true);
         return true;
     }
+    diagnostics::count(diagnostics::Count::MasksDrawn);
+    diagnostics::stamp(diagnostics::Moment::MaskDrawn, start + took);
     for (uint32_t k = 0; k < eyeCount; ++k) {
         const int e = eyeIndex[k];
         MaskSession::Drawn& d = m.drawn[e];

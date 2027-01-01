@@ -5,11 +5,12 @@
 //
 // On its own thread it takes the process's memory (MemoryProbe) and what the frame path left
 // since the last sample (window), writes one line to the layer's log and, in development mode,
-// one row to a CSV. It writes the run health summary to a file once a minute, for a game that
+// one row to a CSV and the time of each frame (Counters.h) to a second file. It writes the run health summary to a file once a minute, for a game that
 // never ends its OpenXR instance, and at the end. The frame path only
 // calls window, once a second: no allocation, no waiting. Totals are kept in fixed memory, so a
 // long run costs no more than a short one.
 
+#include "Counters.h"
 #include "MemoryProbe.h"
 #include "RunHealth.h"
 
@@ -39,9 +40,10 @@ struct FrameWindow {
 
 // diagnostics.json as the Recorder uses it.
 struct RecorderSettings {
-    bool csv = false;
+    bool csv = false;  // development mode: the counters, the CSV and the times too
     int sampleMs = 1000;
-    int keepCsv = 10;  // files, the one being written included
+    int keepCsv = 10;  // files, the one being written included; as many files of times
+    int timesMb = 50;  // the largest file of times; 0: none
     RunHealthInput health;  // the budgets and the warm-up
 };
 
@@ -61,6 +63,7 @@ struct RecorderSetup {
 
 inline constexpr const char* kCsvHeader =
     "time_s,commit,game,layer_on,cpu_private_mb,cpu_working_set_mb,gpu_dedicated_mb,gpu_layer_alloc_mb,hook_cpu_ms,mask_gpu_ms,missed_frames";
+inline constexpr const char* kTimesHeader = "time_s,frame,moment";  // time_s as in the CSV
 inline constexpr const char* kHealthFileName = "SimRacingXR_Health.txt";
 
 class Recorder
@@ -84,6 +87,12 @@ private:
     void stop() noexcept;
     void applySettings();
     void openCsv();
+    void makeRoom(const char* prefix);
+    std::string fileName(const char* prefix, int& files) const;
+    void writeTimes();
+    void closeTimes();
+    CountTable counts() const;  // of this run
+    void logCounts();
     RunHealth writeHealth(bool cleanShutdown);
     double seconds() const;
 
@@ -106,6 +115,13 @@ private:
     std::ofstream m_csv;
     bool m_csvFailed = false;
     int m_csvFiles = 0;
+    std::ofstream m_times;
+    int m_timesFiles = 0;
+    uint64_t m_timesBytes = 0;
+    bool m_timesDone = false;  // full, or it can't be written
+    uint64_t m_timesLost = 0;
+    std::unique_ptr<std::array<Stamped, kStampsKept>> m_stamps;
+    CountTable m_countsBefore{};  // the process's, when this run started
     std::optional<double> m_lastRowS;
 
     std::mutex m_threadMutex;

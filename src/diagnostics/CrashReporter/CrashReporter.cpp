@@ -1,5 +1,6 @@
 // CrashReporter, the portable part: the record, the files to keep, the state (SR-16; UT-33).
 #include "CrashReporter.h"
+#include "Counters.h"
 
 #include <algorithm>
 #include <atomic>
@@ -93,6 +94,11 @@ std::size_t formatCrashRecord(const CrashWhat& what, char* out, std::size_t size
     add("exception=0x%08X\naddress=0x%016llX\nmodule=%s+0x%llX\nthread=%u\n", static_cast<unsigned>(what.code),
         static_cast<unsigned long long>(what.address), what.module, static_cast<unsigned long long>(what.offset), static_cast<unsigned>(what.thread));
     add("openxr_runtime=%s\nstate=%s\ndump=%s\n", g_facts[0], g_facts[1], what.dump);
+    if (used + 1 < size) {
+        add("%s", "counters: ");
+        used += formatCounts(countsNow(), out + used, size - used);
+        add("%s", "\n");
+    }
     const std::uint32_t next = g_nextLine.load(std::memory_order_acquire);
     add("%s", "last log lines:\n");
     for (std::uint32_t i = next > kLines ? next - static_cast<std::uint32_t>(kLines) : 0; i < next; ++i) {

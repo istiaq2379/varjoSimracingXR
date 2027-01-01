@@ -19,7 +19,7 @@
     "mode": {
       "type": "string",
       "enum": ["production", "development"],
-      "description": "production: the log and the run health summary. development: also a CSV with a row a sample, in %LOCALAPPDATA%\\SimRacingXR\\logs."
+      "description": "production: the log and the run health summary. development: also counters of every call, a CSV with a row a sample and a file with a time for each frame, in %LOCALAPPDATA%\\SimRacingXR\\logs."
     },
     "sample_ms": {
       "type": "integer",
@@ -32,6 +32,13 @@
       "minimum": 1,
       "maximum": 1000,
       "description": "How many CSV files to keep. The oldest go when a new one starts."
+    },
+    "times_mb": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "default": 50,
+      "description": "Development mode only: how large, in MB, the file with a time for each frame may grow (SimRacingXR_Times_<time>.csv). An hour takes about 50 MB. It ends there; 0 writes none. keep_csv counts for these files too."
     },
     "warmup_s": {
       "type": "number",

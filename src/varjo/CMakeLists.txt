@@ -179,7 +179,7 @@ if(SRXR_BUILD_LAYER_DLL)
         # The headset menu goes into the DLL too, so it needs the same runtime.
         set_property(TARGET srxr_headsetpanel srxr_panelshare PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
         # srxr_config goes into the DLL too (rig.json, M4), so it needs the same runtime.
-        set_property(TARGET srxr_config srxr_recorder srxr_crash srxr_gameprofiles PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        set_property(TARGET srxr_config srxr_recorder srxr_crash srxr_counters srxr_gameprofiles PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
         # srxr_detection goes into the DLL too, so it needs the same runtime.
         if(TARGET srxr_detection)
             set_property(TARGET srxr_detection PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

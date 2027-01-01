@@ -80,6 +80,10 @@ struct LayerSession {
     std::vector<LayerExceptionLine> exceptionLines;
     uint32_t otherInstances = 0;  // "Another OpenXR instance was created; ..." lines
 
+    std::string mode;  // from the last "counters ..." line, as the next two
+    std::optional<uint64_t> framesSeen;
+    std::optional<uint64_t> passthroughFallbacks;
+
     bool instanceDestroyedSeen = false;  // "OpenXR instance destroyed (...); layer idle"
     bool instanceDestroyedOk = false;    // ... with "(ok)"
     double instanceDestroyedTimeS = 0.0;
@@ -166,9 +170,11 @@ struct RunHealth {
     std::optional<double> durationS;  // the session's last time stamp
     bool layerLoaded = false;
     std::string state = "off";  // off, loaded, passthrough (masking comes with the mask)
+    std::string mode = "n/a";   // production or development; n/a: a log from before the counters
+    std::optional<uint64_t> framesSeen;
 
     std::optional<uint64_t> errors;
-    std::optional<uint64_t> passthroughFallbacks;  // n/a until the layer logs fallbacks
+    std::optional<uint64_t> passthroughFallbacks;  // sessions that went on without masks
     std::optional<bool> crash;                     // n/a without CrashReporter
     std::optional<bool> cleanShutdown;
 

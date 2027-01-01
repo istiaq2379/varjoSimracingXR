@@ -1,5 +1,6 @@
 #include "FrameHookLayer.h"
 #include "CallNext.h"
+#include "Counters.h"
 #include "CrashReporter.h"
 #include "FrameHookMasking.h"
 #include "MaskSettingsWatcher.h"
@@ -121,6 +122,7 @@ XrResult XRAPI_CALL hookCreateApiLayerInstance(const XrInstanceCreateInfo* info,
 XrResult XRAPI_CALL hookGetInstanceProcAddr(XrInstance instance, const char* name, PFN_xrVoidFunction* function)
 {
     diagnostics::armCrashGuard();
+    diagnostics::count(diagnostics::Count::GetInstanceProcAddr);
     try {
         return activeLayer().getInstanceProcAddr(instance, name, function);
     } catch (const std::exception&) {
@@ -132,6 +134,7 @@ XrResult XRAPI_CALL hookGetInstanceProcAddr(XrInstance instance, const char* nam
 XrResult XRAPI_CALL hookWaitFrame(XrSession session, const XrFrameWaitInfo* frameWaitInfo, XrFrameState* frameState)
 {
     diagnostics::armCrashGuard();
+    diagnostics::count(diagnostics::Count::WaitFrame);
     try {
         return activeLayer().waitFrame(session, frameWaitInfo, frameState);
     } catch (const std::exception&) {
@@ -143,6 +146,7 @@ XrResult XRAPI_CALL hookWaitFrame(XrSession session, const XrFrameWaitInfo* fram
 XrResult XRAPI_CALL hookEndFrame(XrSession session, const XrFrameEndInfo* frameEndInfo)
 {
     diagnostics::armCrashGuard();
+    diagnostics::count(diagnostics::Count::EndFrame);
     try {
         return activeLayer().endFrame(session, frameEndInfo);
     } catch (const std::exception&) {
@@ -154,6 +158,7 @@ XrResult XRAPI_CALL hookEndFrame(XrSession session, const XrFrameEndInfo* frameE
 XrResult XRAPI_CALL hookDestroyInstance(XrInstance instance)
 {
     diagnostics::armCrashGuard();
+    diagnostics::count(diagnostics::Count::DestroyInstance);
     try {
         return activeLayer().destroyInstance(instance);
     } catch (const std::exception&) {
@@ -622,6 +627,8 @@ void FrameHookLayer::stepAside(const char* cause) noexcept
 void FrameHookLayer::noteCaughtException(EntryPoint where) noexcept
 {
     m_caughtExceptions.fetch_add(1, std::memory_order_relaxed);
+    diagnostics::count(diagnostics::Count::Errors);
+    diagnostics::stamp(diagnostics::Moment::Error, m_clock());
     const uint32_t bit = 1u << static_cast<uint32_t>(where);
     if ((m_reportedEntryPoints.fetch_or(bit, std::memory_order_relaxed) & bit) != 0) {
         return;  // reported already; the summary line keeps the count
@@ -751,6 +758,7 @@ XrResult FrameHookLayer::waitFrame(XrSession session, const XrFrameWaitInfo* fra
     const int64_t before = m_clock();
     const XrResult result = callNext(next, session, frameWaitInfo, frameState);
     const int64_t after = m_clock();
+    diagnostics::stamp(diagnostics::Moment::WaitFrameReturned, after);
 
     if (XR_SUCCEEDED(result) && frameState != nullptr) {
         try {
@@ -781,6 +789,7 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
         tellFault();
         return callNext(next, session, frameEndInfo);
     }
+    diagnostics::stamp(diagnostics::Moment::EndFrameEntered, entered);
 #if defined(SRXR_CRASH_TEST)
     try {
         crashIfAsked();
@@ -865,6 +874,7 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
         }
     }
     const int64_t after = m_clock();
+    diagnostics::stamp(diagnostics::Moment::EndFrameSubmitted, after);
 
     // The menu went off in this session: the launcher must stop taking keys for it. Off is
     // for good, so this runs once, or again next frame when a lock was busy.

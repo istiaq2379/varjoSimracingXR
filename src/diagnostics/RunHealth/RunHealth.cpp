@@ -70,6 +70,11 @@ RunHealth evaluateRunHealth(const LayerSession& session, const RunHealthInput& i
     } else {
         h.state = "loaded";
     }
+    if (!session.mode.empty()) {
+        h.mode = session.mode;
+    }
+    h.framesSeen = session.framesSeen;
+    h.passthroughFallbacks = session.passthroughFallbacks;
 
     // Each exception has its own line only the first time per entry point, and every
     // exception is in the summary line's running total. The larger of the two is the
@@ -258,6 +263,7 @@ std::string formatRunHealth(const RunHealth& h)
     out += "target=" + orNa(in.target) + " varjo_base=" + orNa(in.varjoBase) + " duration_s=" + orNa(duration, 0) +
            " warmup_s=" + fixed(in.warmupS, 0) + "\n";
     out += std::string("layer_loaded=") + (h.layerLoaded ? "yes" : "no") + " state=" + orNa(h.state) + "\n";
+    out += "mode=" + orNa(h.mode) + " frames_seen=" + orNa(h.framesSeen) + "\n";
     out += "errors=" + orNa(h.errors) + " passthrough_fallbacks=" + orNa(h.passthroughFallbacks) + " crash=" + orNa(h.crash) +
            " clean_shutdown=" + orNa(h.cleanShutdown) + "\n";
     out += "hook_cpu_ms_p99=" + orNa(h.hookCpuMsP99, 4) + " budget=" + fixed(in.hookBudgetMs, 2) + " " + verdictText(h.hookCpuVerdict) + "\n";

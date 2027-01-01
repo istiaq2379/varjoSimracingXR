@@ -34,6 +34,7 @@ const std::regex kMask("^mask .* \\| masked " SRXR_NUM " of .* \\| gpu ms mean "
 #undef SRXR_NUM
 
 // Recorder::sample(), once a second; "-" for what the system didn't say.
+const std::regex kCounters(R"re(^counters mode=(production|development) frames_seen=(\d+) passthrough_fallbacks=(\d+) errors=\d+.*$)re");
 const std::regex kMemory(R"re(^memory cpu private (\S+) MB, working set \S+ MB \| gpu dedicated (\S+) MB, layer \S+ MB$)re");
 
 // noteCaughtException(): "Caught an exception in %s; the downstream result stands, ..."
@@ -174,6 +175,15 @@ void parseLine(std::string line, LayerLogReport& report)
             memory.gpuDedicatedMb = value;
         }
         session.memory.push_back(memory);
+    } else if (std::regex_match(text, m, kCounters)) {
+        uint64_t value = 0;
+        session.mode = m[1].str();
+        if (parseUnsigned64(m[2].str(), value)) {
+            session.framesSeen = value;
+        }
+        if (parseUnsigned64(m[3].str(), value)) {
+            session.passthroughFallbacks = value;
+        }
     } else if (text.compare(0, 5, "mask ") == 0 && std::regex_match(text, m, kMask)) {
         double p99 = 0.0;
         uint32_t masked = 0, samples = 0;

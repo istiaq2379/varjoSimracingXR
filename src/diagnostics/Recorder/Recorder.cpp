@@ -20,6 +20,7 @@ namespace
 {
 constexpr uint64_t kSamplesPerHealthFile = 60;
 constexpr const char* kCsvPrefix = "SimRacingXR_Run_";
+constexpr const char* kTimesPrefix = "SimRacingXR_Times_";
 
 // A game may have set a locale with a decimal comma.
 std::string number(double value, int decimals)
@@ -65,10 +66,15 @@ Recorder::Recorder(RecorderSetup setup)
 {
     m_setup.game = plainName(m_setup.game);
     m_startNs = m_setup.clockNs();
+    m_countsBefore = countsNow();
     applySettings();
 }
 
-Recorder::~Recorder() { stop(); }
+Recorder::~Recorder()
+{
+    stop();
+    setDevelopmentMode(false);
+}
 
 double Recorder::seconds() const { return static_cast<double>(m_setup.clockNs() - m_startNs) / 1.0e9; }
 
@@ -106,24 +112,32 @@ void Recorder::applySettings()
     if (!next) {
         return;
     }
+    if (next->sampleMs != m_settings.sampleMs) {
+        m_lastRowS.reset();  // the gap to the next row is no longer one period
+    }
     m_settings = *next;
+    setDevelopmentMode(m_settings.csv);
     if (!m_settings.csv && m_csv.is_open()) {
         m_csv.close();
         m_setup.log("Diagnostics: production mode, the CSV is closed");
     }
+    if (!m_settings.csv) {
+        closeTimes();
+    }
     m_csvFailed = false;
+    m_timesDone = false;
 }
 
-void Recorder::openCsv()
+// Only files of this name are ever deleted, the oldest first.
+void Recorder::makeRoom(const char* prefix)
 {
     namespace fs = std::filesystem;
     std::error_code error;
     fs::create_directories(m_setup.folder, error);
-    // Only files of this name are ever deleted, the oldest first.
     std::vector<fs::path> old;
     for (fs::directory_iterator it(m_setup.folder, error), end; !error && it != end; it.increment(error)) {
         const std::string name = it->path().filename().u8string();
-        if (name.rfind(kCsvPrefix, 0) == 0 && it->path().extension() == ".csv") {
+        if (name.rfind(prefix, 0) == 0 && it->path().extension() == ".csv") {
             old.push_back(it->path());
         }
     }
@@ -132,8 +146,81 @@ void Recorder::openCsv()
     for (std::size_t i = 0; i + keep < old.size(); ++i) {
         fs::remove(old[i], error);
     }
-    const std::string name = kCsvPrefix + m_setup.fileStamp + (m_csvFiles == 0 ? std::string() : "-" + std::to_string(m_csvFiles + 1)) + ".csv";
-    ++m_csvFiles;
+}
+
+std::string Recorder::fileName(const char* prefix, int& files) const
+{
+    ++files;
+    return prefix + m_setup.fileStamp + (files == 1 ? std::string() : "-" + std::to_string(files)) + ".csv";
+}
+
+CountTable Recorder::counts() const
+{
+    CountTable now = countsNow();
+    for (std::size_t i = 0; i < now.size(); ++i) {
+        now[i] -= m_countsBefore[i];
+    }
+    return now;
+}
+
+void Recorder::logCounts()
+{
+    char text[640];
+    formatCounts(counts(), text, sizeof(text));
+    m_setup.log(std::string("counters mode=") + (m_settings.csv ? "development " : "production ") + text);
+}
+
+void Recorder::closeTimes()
+{
+    if (!m_times.is_open()) {
+        return;
+    }
+    m_times.close();
+    if (m_timesLost > 0) {
+        m_setup.log("Diagnostics: " + std::to_string(m_timesLost) + " times were lost between two samples; a smaller sample_ms keeps them all");
+        m_timesLost = 0;
+    }
+}
+
+// Taken from the ring even when no file is written, so that a later file starts with its own.
+void Recorder::writeTimes()
+{
+    if (!m_stamps) {
+        m_stamps = std::make_unique<std::array<Stamped, kStampsKept>>();
+    }
+    const std::size_t taken = takeStamps(m_stamps->data(), m_stamps->size(), m_timesLost);
+    if (m_timesDone || m_settings.timesMb <= 0 || taken == 0) {
+        return;
+    }
+    if (!m_times.is_open()) {
+        makeRoom(kTimesPrefix);
+        const std::string name = fileName(kTimesPrefix, m_timesFiles);
+        m_times.clear();
+        m_times.open(m_setup.folder / name, std::ios::out | std::ios::trunc | std::ios::binary);
+        m_times << kTimesHeader << '\n';
+        m_timesBytes = 0;
+        m_setup.log(m_times ? "Diagnostics: a time for each frame in " + name : "Diagnostics: " + name + " can't be written; no times");
+    }
+    std::string rows;
+    for (std::size_t i = 0; i < taken; ++i) {
+        const Stamped& at = (*m_stamps)[i];
+        rows += number(static_cast<double>(at.ns - m_startNs) / 1.0e9, 6) + "," + std::to_string(at.frame) + "," + momentName(at.what) + "\n";
+    }
+    m_times << rows;
+    m_times.flush();
+    m_timesBytes += rows.size();
+    const bool full = m_timesBytes >= static_cast<uint64_t>(m_settings.timesMb) * 1024 * 1024;
+    if (!m_times || full) {
+        m_timesDone = true;
+        closeTimes();
+        m_setup.log(full ? "Diagnostics: the file of times is full (times_mb); it ends here" : "Diagnostics: the file of times can't be written any more; it ends here");
+    }
+}
+
+void Recorder::openCsv()
+{
+    makeRoom(kCsvPrefix);
+    const std::string name = fileName(kCsvPrefix, m_csvFiles);
     m_csv.clear();
     m_csv.open(m_setup.folder / name, std::ios::out | std::ios::trunc | std::ios::binary);
     m_csv << kCsvHeader << '\n';
@@ -173,7 +260,12 @@ void Recorder::sample()
     if (m_samples++ % kSamplesPerHealthFile == 0) {
         writeHealth(false);
     }
-    if (!m_settings.csv || m_csvFailed) {
+    if (!m_settings.csv) {
+        return;
+    }
+    logCounts();
+    writeTimes();
+    if (m_csvFailed) {
         return;
     }
     if (!m_csv.is_open()) {
@@ -246,9 +338,14 @@ void Recorder::stop() noexcept
 RunHealth Recorder::finish(bool cleanShutdown)
 {
     stop();
+    if (m_settings.csv) {
+        writeTimes();
+        closeTimes();
+    }
     if (m_csv.is_open()) {
         m_csv.close();
     }
+    logCounts();
     return writeHealth(cleanShutdown);
 }
 
@@ -262,6 +359,10 @@ RunHealth Recorder::writeHealth(bool cleanShutdown)
     health.layerLoaded = true;
     health.state = m_masked ? "masking" : "passthrough";
     health.durationS = seconds();
+    const CountTable counted = counts();
+    health.mode = m_settings.csv ? "development" : "production";
+    health.framesSeen = counted[static_cast<std::size_t>(Count::EndFrame)];
+    health.passthroughFallbacks = counted[static_cast<std::size_t>(Count::Fallbacks)];
     health.errors = m_exceptions;
     health.cleanShutdown = cleanShutdown;
     health.crash = m_setup.crash ? m_setup.crash() : std::nullopt;

@@ -64,6 +64,7 @@ decltype(diagnostics::RecorderSetup::settings) recorderSettingsFrom(std::filesys
         settings.csv = load.config.development;
         settings.sampleMs = load.config.sampleMs;
         settings.keepCsv = load.config.keepCsv;
+        settings.timesMb = load.config.timesMb;
         settings.health.warmupS = load.config.warmupS;
         settings.health.hookBudgetMs = load.config.hookCpuBudgetMs;
         settings.health.maskGpuBudgetMs = load.config.maskGpuBudgetMs;

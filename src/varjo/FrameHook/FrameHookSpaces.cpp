@@ -32,6 +32,7 @@
 
 #include "FrameHookMasking.h"
 #include "CallNext.h"
+#include "Counters.h"
 
 #include <algorithm>
 #include <cmath>
@@ -122,6 +123,7 @@ void noteCaught(FrameHookLayer::EntryPoint where) noexcept
 XrResult XRAPI_CALL hookPollEvent(XrInstance instance, XrEventDataBuffer* eventData)
 {
     diagnostics::armCrashGuard();
+    diagnostics::count(diagnostics::Count::PollEvent);
     try {
         return activeLayer().pollEvent(instance, eventData);
     } catch (const std::exception&) {
@@ -133,6 +135,7 @@ XrResult XRAPI_CALL hookPollEvent(XrInstance instance, XrEventDataBuffer* eventD
 XrResult XRAPI_CALL hookCreateReferenceSpace(XrSession session, const XrReferenceSpaceCreateInfo* createInfo, XrSpace* space)
 {
     diagnostics::armCrashGuard();
+    diagnostics::count(diagnostics::Count::CreateReferenceSpace);
     try {
         return activeLayer().createReferenceSpace(session, createInfo, space);
     } catch (const std::exception&) {
@@ -676,6 +679,7 @@ void FrameHookLayer::latchRigCentre()
     const uint32_t dueCount = m.gameSpaceKnown ? m_spaces.takeDue(m.changesHandled, m.session, m.viewsTime, due) : 0;
     for (uint32_t i = 0; i < dueCount; ++i) {
         ++m.spaceChanges;
+        diagnostics::stamp(diagnostics::Moment::SpaceChanged, m_clock());
         if (inStage) {
             m.rig.forgetHeldPose();
             m.addStageNote({StageNote::Kind::Change, due[i], m.stageInGame, std::nullopt});

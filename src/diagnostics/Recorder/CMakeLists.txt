@@ -10,6 +10,10 @@ target_include_directories(srxr_recorder PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/../RunHealth"
     "${CMAKE_CURRENT_SOURCE_DIR}/../memory")
+if(NOT TARGET srxr_counters)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../Counters" "${CMAKE_CURRENT_BINARY_DIR}/counters" EXCLUDE_FROM_ALL)
+endif()
+target_link_libraries(srxr_recorder PUBLIC srxr_counters)
 target_compile_features(srxr_recorder PUBLIC cxx_std_17)
 set_target_properties(srxr_recorder PROPERTIES POSITION_INDEPENDENT_CODE ON)
 find_package(Threads REQUIRED)
