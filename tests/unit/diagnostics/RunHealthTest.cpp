@@ -107,7 +107,7 @@ std::string lastWord(const std::string& line)
 }
 
 // The plan's block: 15 lines, the first key of each in this order.
-const std::vector<std::string> kBlockFirstKeys = {"", "commit", "target", "layer_loaded", "errors", "hook_cpu_ms_p99", "mask_gpu_ms_p99",
+const std::vector<std::string> kBlockFirstKeys = {"", "commit", "target", "layer_loaded", "mode", "errors", "hook_cpu_ms_p99", "mask_gpu_ms_p99",
     "missed_frames", "cpu_private_growth_mb_per_h", "gpu_dedicated_growth_mb", "cpu_private_added_mb", "gpu_dedicated_added_mb", "csv_rows", "openxr_validation_errors", "result"};
 
 std::string firstKey(const std::string& line)
@@ -656,7 +656,7 @@ TEST(RunHealthFormat, UT16_BlockValuesForAHealthyBenchRun)
     in.baselineMissedFrames = 6;
     const std::string block = srxr::diagnostics::formatRunHealth(evaluate(healthyRun(10, w), in));
     const std::vector<std::string> lines = splitLines(block);
-    ASSERT_EQ(lines.size(), 15u) << block;
+    ASSERT_EQ(lines.size(), 16u) << block;
 
     EXPECT_EQ(lines[1], "commit=3698513 branch=varjo-xr4-integration-dev/example date=2026-12-17T08:30:00Z");
 
@@ -670,53 +670,53 @@ TEST(RunHealthFormat, UT16_BlockValuesForAHealthyBenchRun)
     EXPECT_EQ(kv["layer_loaded"], "yes");
     EXPECT_EQ(kv["state"], "passthrough");
 
-    kv = keyValues(lines[4]);
+    kv = keyValues(lines[5]);
     EXPECT_EQ(kv["errors"], "0");
     EXPECT_EQ(kv["passthrough_fallbacks"], "n/a");
     EXPECT_EQ(kv["crash"], "n/a");
     EXPECT_EQ(kv["clean_shutdown"], "yes");
 
-    kv = keyValues(lines[5]);
+    kv = keyValues(lines[6]);
     EXPECT_NEAR(number(kv["hook_cpu_ms_p99"]), 0.0456, 0.005);
     EXPECT_NEAR(number(kv["budget"]), 0.30, 1e-9);
-    EXPECT_EQ(lastWord(lines[5]), "PASS");
-
-    kv = keyValues(lines[6]);
-    EXPECT_EQ(kv["mask_gpu_ms_p99"], "n/a");
-    EXPECT_NEAR(number(kv["budget"]), 0.50, 1e-9);
-    EXPECT_EQ(lastWord(lines[6]), "n/a");
+    EXPECT_EQ(lastWord(lines[6]), "PASS");
 
     kv = keyValues(lines[7]);
-    EXPECT_EQ(kv["missed_frames"], "6");
-    EXPECT_EQ(kv["baseline"], "6");
-    EXPECT_EQ(lastWord(lines[7]), "PASS");
+    EXPECT_EQ(kv["mask_gpu_ms_p99"], "n/a");
+    EXPECT_NEAR(number(kv["budget"]), 0.50, 1e-9);
+    EXPECT_EQ(lastWord(lines[7]), "n/a");
 
     kv = keyValues(lines[8]);
-    EXPECT_EQ(kv["cpu_private_growth_mb_per_h"], "n/a");
-    EXPECT_NEAR(number(kv["budget"]), 2.0, 1e-9);
-    EXPECT_EQ(lastWord(lines[8]), "n/a");
+    EXPECT_EQ(kv["missed_frames"], "6");
+    EXPECT_EQ(kv["baseline"], "6");
+    EXPECT_EQ(lastWord(lines[8]), "PASS");
 
     kv = keyValues(lines[9]);
-    EXPECT_EQ(kv["gpu_dedicated_growth_mb"], "n/a");
-    EXPECT_NEAR(number(kv["budget"]), 0.0, 1e-9);
+    EXPECT_EQ(kv["cpu_private_growth_mb_per_h"], "n/a");
+    EXPECT_NEAR(number(kv["budget"]), 2.0, 1e-9);
     EXPECT_EQ(lastWord(lines[9]), "n/a");
 
-    kv = keyValues(lines[12]);
-    EXPECT_EQ(kv["csv_rows"], "n/a");
-    EXPECT_EQ(lastWord(lines[12]), "n/a");
+    kv = keyValues(lines[10]);
+    EXPECT_EQ(kv["gpu_dedicated_growth_mb"], "n/a");
+    EXPECT_NEAR(number(kv["budget"]), 0.0, 1e-9);
+    EXPECT_EQ(lastWord(lines[10]), "n/a");
 
-    EXPECT_EQ(lines[13], "openxr_validation_errors=n/a");
-    EXPECT_EQ(lines[14], "result=PASS");
+    kv = keyValues(lines[13]);
+    EXPECT_EQ(kv["csv_rows"], "n/a");
+    EXPECT_EQ(lastWord(lines[13]), "n/a");
+
+    EXPECT_EQ(lines[14], "openxr_validation_errors=n/a");
+    EXPECT_EQ(lines[15], "result=PASS");
 }
 
 TEST(RunHealthFormat, UT16_MissedFramesWithoutBaselinePrintsNotApplicable)
 {
     const std::vector<std::string> lines = splitLines(srxr::diagnostics::formatRunHealth(evaluate(healthyRun(10))));
-    ASSERT_EQ(lines.size(), 15u);
-    auto kv = keyValues(lines[7]);
+    ASSERT_EQ(lines.size(), 16u);
+    auto kv = keyValues(lines[8]);
     EXPECT_EQ(kv["missed_frames"], "0");
     EXPECT_EQ(kv["baseline"], "n/a");
-    EXPECT_EQ(lastWord(lines[7]), "n/a");
+    EXPECT_EQ(lastWord(lines[8]), "n/a");
 }
 
 TEST(RunHealthFormat, UT16_FailingRunPrintsFailVerdicts)
@@ -724,8 +724,8 @@ TEST(RunHealthFormat, UT16_FailingRunPrintsFailVerdicts)
     Window w;
     w.layerP99 = 0.45;
     const std::vector<std::string> lines = splitLines(srxr::diagnostics::formatRunHealth(evaluate(healthyRun(10, w))));
-    ASSERT_EQ(lines.size(), 15u);
-    EXPECT_EQ(lastWord(lines[5]), "FAIL");
+    ASSERT_EQ(lines.size(), 16u);
+    EXPECT_EQ(lastWord(lines[6]), "FAIL");
     EXPECT_EQ(lines.back(), "result=FAIL");
 }
 
@@ -734,7 +734,7 @@ TEST(RunHealthFormat, UT16_LayerNotLoadedPrintsNoAndNotApplicable)
     RunHealthInput in;  // every default: commit, branch, date unknown, target bench, varjo_base n/a
     const std::string block = srxr::diagnostics::formatRunHealth(srxr::diagnostics::evaluateRunHealth(LayerSession{}, in));
     const std::vector<std::string> lines = splitLines(block);
-    ASSERT_EQ(lines.size(), 15u) << block;
+    ASSERT_EQ(lines.size(), 16u) << block;
     EXPECT_EQ(lines[1], "commit=unknown branch=unknown date=unknown");
     auto kv = keyValues(lines[2]);
     EXPECT_EQ(kv["target"], "bench");
@@ -743,7 +743,7 @@ TEST(RunHealthFormat, UT16_LayerNotLoadedPrintsNoAndNotApplicable)
     kv = keyValues(lines[3]);
     EXPECT_EQ(kv["layer_loaded"], "no");
     EXPECT_EQ(kv["state"], "off");
-    kv = keyValues(lines[5]);
+    kv = keyValues(lines[6]);
     EXPECT_EQ(kv["hook_cpu_ms_p99"], "n/a");
     EXPECT_EQ(lines.back(), "result=FAIL");
 }
@@ -858,9 +858,9 @@ TEST(RunHealthEndToEnd, UT16_SummaryValuesMatchTheLayerLogWindows)
     EXPECT_EQ(h.result, Verdict::Pass);
 
     const std::vector<std::string> lines = splitLines(srxr::diagnostics::formatRunHealth(h));
-    ASSERT_EQ(lines.size(), 15u);
-    EXPECT_NEAR(number(keyValues(lines[5])["hook_cpu_ms_p99"]), 0.047, 0.005);
-    EXPECT_EQ(keyValues(lines[7])["missed_frames"], "4");
+    ASSERT_EQ(lines.size(), 16u);
+    EXPECT_NEAR(number(keyValues(lines[6])["hook_cpu_ms_p99"]), 0.047, 0.005);
+    EXPECT_EQ(keyValues(lines[8])["missed_frames"], "4");
     EXPECT_EQ(lines.back(), "result=PASS");
 }
 

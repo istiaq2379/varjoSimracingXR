@@ -10,6 +10,7 @@ set(SRXR_DIAGNOSTICS_BUILD_TOOLS OFF)
 add_subdirectory("${SRXR_REPO_ROOT}/src/diagnostics" "${CMAKE_CURRENT_BINARY_DIR}/src-diagnostics" EXCLUDE_FROM_ALL)
 
 add_executable(ut_diagnostics
+    "${CMAKE_CURRENT_LIST_DIR}/CountersTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/RecorderTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/RunHealthTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/SystemStatusTest.cpp")

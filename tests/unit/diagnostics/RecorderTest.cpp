@@ -196,6 +196,21 @@ TEST_F(RecorderRun, UT16_MissingRowsAreCountedAndTheWarmUpIsLeftOut)
     EXPECT_EQ(1u, health.missedFrames.value_or(0));
 }
 
+TEST_F(RecorderRun, UT16_ANewSamplePeriodIsNotAGap)
+{
+    dg::Recorder recorder(setup());
+    step(recorder);
+    step(recorder);
+    settings.sampleMs = 250;
+    changed = true;
+    step(recorder);  // the old period was still running
+    step(recorder, 0.25);
+    step(recorder, 0.25);
+    const dg::RunHealth health = recorder.finish(true);
+    EXPECT_EQ(5u, health.csvRows.value_or(0));
+    EXPECT_EQ(0u, health.csvGaps.value_or(99));
+}
+
 TEST_F(RecorderRun, UT16_OldCsvFilesGoAndNothingElse)
 {
     settings.keepCsv = 2;

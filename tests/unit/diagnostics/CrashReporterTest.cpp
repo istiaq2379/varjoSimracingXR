@@ -51,7 +51,7 @@ TEST(CrashReporterTest, UT33_TheRecordSaysWhereAndWhat)
     const std::string text = record(what);
     for (const char* part : {"commit=", "program=iRacing", "started=2027-01-01T11:00:00Z", "fault_in=SimRacingXR", "exception=0xC0000005",
              "address=0x00007FF612345678", "module=SimRacingXR_Layer.dll+0x1A2B", "thread=77", "openxr_runtime=Varjo 4.10.0", "state=mode mask",
-             "dump=the.dmp", "first line\n  second line\n"}) {
+             "dump=the.dmp", "counters: frames_seen=", "first line\n  second line\n"}) {
         EXPECT_TRUE(has(text, part)) << part << " in\n" << text;
     }
     what.ours = false;
