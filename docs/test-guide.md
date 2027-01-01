@@ -1,6 +1,6 @@
 # SimRacingXR test guide
 
-What to test at home and how, one section for every milestone from M0 to M21. Written on 1 January 2027 and extended as milestones are added. No headset or iRacing result is recorded yet for any milestone, so start at M1 and go down in order.
+What to test at home and how, one section for every milestone from M0 to M24. Written on 1 January 2027 and extended as milestones are added. No headset or iRacing result is recorded yet for any milestone, so start at M1 and go down in order.
 
 | Milestone | What it adds | State | Time |
 | --- | --- | --- | --- |
@@ -32,6 +32,9 @@ What to test at home and how, one section for every milestone from M0 to M21. Wr
 | M19 | Crash reports, and the tests that close the project | Ready to test | Several evenings |
 | M20 | Counters, and where the time goes | Ready to test | 10 min, and 20 min if something feels slow |
 | M21 | The masks follow the game's light | Ready to test | 30 min |
+| M22 | Our own body model | The tools are there; waits for the recordings, with your OK | 2 hours |
+| M23 | A key for every mask, and comfortable moving | Ready to test | 20 min |
+| M24 | How far the masks look | Planned; one look at Varjo's own setting first | 10 min |
 
 ## Before every session
 
@@ -42,9 +45,9 @@ What to test at home and how, one section for every milestone from M0 to M21. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M21, so one install covers all the tests below.
+The newest build contains every milestone up to M23, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `varjo-xr4-integration-dev/m21-lit-masks`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `frontend-dev/m23-keys-and-axes`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -621,6 +624,61 @@ Do this in a test session where you can set the time of day.
 **Pass when:** the shade follows the game smoothly and alike in both eyes, your hands and wheel stay visible, and the game's own picture doesn't change.
 
 **Send:** `SimRacingXR_Layer.log`, the values you ended with, and a photo through the headset by day and at night.
+
+## M22: our own body model
+
+**What:** a model that finds your arms, body and legs in the headset's camera picture, trained on recordings of you in your rig.
+
+The tools are written, but nothing has been recorded or trained, and the program that records still has to be fitted to them. Nothing switches the cameras on by itself. Do Part 1 of M24 first: if Varjo's own setting is good enough, you don't need this.
+
+We record together when you are at the PC and have said OK: twelve recordings of 30 seconds, about 6 GB. `tools/body-model/README.md` in the repository lists them. Have ready:
+
+- your usual light, and the dim light you race in
+- your gloves, and one top with long and one with short sleeves
+- an empty room: nobody else in view
+
+After that you click on yourself in one picture of each clip, and the PC does the rest. The recordings stay on your PC.
+
+**Pass when:** the check at the end of the training says that the outlines overlap by at least 90 %, and that at most 1 % of a picture without you is taken for you.
+
+**Send:** the last lines of the training. No pictures are needed.
+
+## M23: a key for every mask, and comfortable moving
+
+**What:** each mask can have a key or a button of its own, and you can move and turn a mask on all six axes, on the desktop and in the headset.
+
+1. In the launcher, open **Masks (rig.json)** and click a mask. Under its name, click **Add** beside **Key or button**, then press a wheel button you don't use in iRacing. The button shows beside the mask in the list.
+2. Use the six rows below it: Left / right, Down / up, Forward / back, Turn, Tilt, Lean. Try the slider, a click on **+**, and holding **+**.
+3. Start iRacing in `mask`. Press the button: that mask goes, and no other. Press it again: it is back.
+4. Open the headset menu and go to **Mask to move**. Choose another mask, then go down to **Turn (yaw)**, **Tilt (pitch)** and **Lean (roll)**. Each press turns it half a degree, and holding the key goes on.
+5. Go to **Key for this mask** and press Enter. Press another wheel button within 15 seconds. Close the menu and try it.
+6. Open the menu again. On **Key for the desktop**, press Enter and then a third button. Close the menu. That button shows your Windows desktop, and the next press hides it.
+7. On **Key for this mask** choose another mask and try to give it the button from step 5. The menu refuses it and says what the button already does.
+8. In the launcher, change **Wheel fitted** in the list and back. The other wheel's masks are used at once.
+
+**Pass when:** each button does only its own job, a turned mask stays turned after you restart the launcher, and the refused button keeps its old job.
+
+**Send:** a photo of the headset menu, and how the half-degree step feels: too small, right or too big.
+
+## M24: how far the masks look
+
+**What:** real things show through a mask only when they are nearer than a distance you set, so you see your hands and wheel but not the room behind them. This isn't built yet.
+
+**Part 1: Varjo's own setting (10 min, in the headset)**
+
+1. Set **Layer mode** to `off`, so that only Varjo's setting works.
+2. In Varjo Base, open Settings > Mixed reality > Mixed reality effects > Occlusion. Write down what it was set to.
+3. Choose the one for all objects in range, set the range to about 1 m, and start iRacing. Look at your hands, the wheel and the room.
+4. Do the same with **People**.
+5. Set it back to what you wrote down.
+
+Varjo says that this needs Varjo Base Pro. If it asks for a licence, stop there and write that down. Don't buy anything for this test.
+
+**Part 2** comes later: a trial of a limit for each mask, in iRacing (D3D11), Assetto Corsa EVO (D3D12), and RaceRoom with DXVK.
+
+**Pass when:** there is no pass yet. This decides whether M22 and M24 are worth building.
+
+**Send:** whether a licence message appeared, whether your hands were cut out cleanly, and a photo of each of the two settings.
 
 ## What to send after each test
 

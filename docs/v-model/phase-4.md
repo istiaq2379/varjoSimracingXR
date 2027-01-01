@@ -52,6 +52,15 @@ A model trained on the person's own view from the rig, in place of the ready-mad
 - [ ] Run IT-25: the check's result, and the GPU time beside iRacing
 - [ ] Then M17b: run the model, and the outline in MaskRenderer
 
+**Milestone M23: keys for every mask, and moving masks comfortably (doesn't block G4)**
+
+Builds on the key mapping of M8c and the desktop panel of M12b (UR-15, SR-14, SR-19).
+
+- [x] A key or button for each mask and for the desktop view, set beside the mask in the launcher (**Add**, then press it) and from the headset menu (**Key for this mask**, **Key for the desktop**). One that has another job already is refused by name (UT-37, UT-39)
+- [x] Moving and turning on all six axes: three turn lines in the headset menu, 0.5 degrees a press (`headsetMenu.turnStepDegrees`), and six rows with - and + in the launcher's Masks panel (UT-39)
+- [x] Changing the wheel profile from a list: **Wheel fitted** in the launcher's Masks panel, there since M8b. No key needed
+- [ ] On the rig: M23 in the test guide
+
 **Milestone M24: how far the masks look (doesn't block G4)**
 
 Real things show through a mask only when they are nearer than a set distance, such as 1 m: hands and wheel, and not the room behind (UR-20, SR-25). Checked in the documentation on 1 January 2027; not built.
@@ -101,6 +110,7 @@ What is known:
 | UT-46 | DeviceFile | Export a wheel or button box and read it back; restore it | The same device and measurement; nothing else changes; another file is refused with the reason | Pass on the Mac (M18) |
 | UT-47 | Body outline (M17b) | Outline a person in test pictures, then run a picture without one, a late picture and a model that fails | Outline within the limit set after the recording; no person: no outline; late or failed: the boxes are used and nothing waits | Not written (on hold) |
 | UT-49 | GameLight, MaskRenderer, FrameHook | Dark, bright, coloured and impossible pictures; a change of light over time; every picture format; the layer with the light on, off, switched and not available; the drawing on WARP with D3D11 and D3D12 | Shade within the limits set and smooth; the same in both eyes; off or nothing measured: no shade; the game's picture outside the masks is unchanged; no memory allocated per frame | Pass on the Mac; the Windows check passed on 651d821, with the drawing tests in it (M21) |
+| UT-37, UT-39 | ButtonMapping, HeadsetMenu (M23) | Learn a key and a button; set, refuse and remove them for a mask, all masks and the desktop; turn a mask, past a whole turn and after a restart; the chosen mask goes away meanwhile | The right action gets the input and no other changes; a turned mask is the same after a restart; nothing is set for a mask that took the other's place | Pass on the Mac |
 | UT-50 | BodyOutline and its training tools (M22) | Made-up pictures and answers: none, impossible and far too much; a late, stopped and restarted model; unpack a made-up recording; wrong marks; the split; the same numbers in the tools and the app | Outline with a soft edge; refused answers never replace a good one; late or stopped: the boxes; no recording in both halves; only a good model is used | Pass on the Mac |
 | UT-33 | CrashReporter | Real faults in our work, below it and unhandled; the record, the names, how many are kept; the layer after a fault | One record and dump; our fault becomes an exception and every later call passes through; a fault below us is left alone; the oldest crashes go | Portable part: pass on the Mac (M19). Windows part: see the Windows check |
 
