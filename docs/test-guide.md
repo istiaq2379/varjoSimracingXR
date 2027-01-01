@@ -14,7 +14,8 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M7 | Masks turn with the wheel | Ready to test | 30 min |
 | M7b | Wheel found from a picture | Partly built: one licence check | 5 min |
 | M8 | Move, turn and resize masks by hand | Ready to test | 30 min |
-| M8b to M19 | See the end of this guide | Not built yet | |
+| M8b | One-time setup, and rigs, wheels and masks of your own | Ready to test | 25 min |
+| M8c to M19 | See the end of this guide | Not built yet | |
 
 ## Before every session
 
@@ -25,9 +26,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M8, so one install covers all the tests below.
+The newest build contains every milestone up to M8b, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `frontend-dev/m8-adjust-masks`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `frontend-dev/m8b-setup-and-profiles`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -217,13 +218,35 @@ Start the bench with `--use-hands` and the headset on. Click its black window be
 
 **Send:** photos of one mask before and after, on the bench and in iRacing, and anything that felt awkward.
 
-## M8b to M19: not built yet
+## M8b: one-time setup, and rigs, wheels and masks of your own
+
+**What:** you set everything up once, and the launcher says what is still missing. You can keep several wheels and add your own masks.
+
+**The setup list**
+
+1. Start the launcher and open **Setup** at the top. It lists the rig, wheel, button box, centre, wheel rim, mask switches and masking. The line **Next** says what to do.
+2. Do what it says, one line after the other, until it reads "Everything is set up". M5, M6 and M8 show how each part is done.
+3. Restart the PC and the headset. Start the launcher, then iRacing. Press nothing.
+
+**Your own profiles** (in **Masks (rig.json)**)
+
+4. Next to **Wheel fitted**, click **New...**, type a name, and start from a copy of your first wheel. The new wheel is fitted.
+5. Change its rim size. Then pick the first wheel again: its size hasn't changed.
+6. Under the list of masks, click **New...**. Add a mask that belongs to the rig, for a drink holder or your phone, and place it on the bench as in M8.
+7. Rename it. Then delete the wheel you added in step 4.
+
+**Pass when:** after the restart the masks are on the real parts with no key pressed, each wheel keeps its own size, and your own mask shows in iRacing.
+
+**Good to know:** if the masks are off after the PC restart, press `Ctrl+Alt+Home` once and tell me. It means the headset forgets its place in the room.
+
+**Send:** a screenshot of **Setup** when it is finished, a photo after the restart, and a photo of your own mask.
+
+## M8c to M19: not built yet
 
 There is nothing to test here yet. Each gets its steps when it is built. This is what each test will show.
 
 | Milestone | What you will test |
 | --- | --- |
-| M8b One-time setup and profiles | Go through the setup once, restart the PC, and nothing has to be set up again. Swap to a second wheel and back. Add a mask of your own, such as a drink holder |
 | M8c Buttons | Bind a wheel button to a mask or the recenter, and press it while driving |
 | M8d Start from one command | Start iRacing with a chosen rig and wheel from a shortcut, then start iRacing as usual and still get the masks |
 | M9 Hands off the wheel | Take a hand off the wheel: it stays visible. Hide it from the cameras for a moment: nothing flickers |

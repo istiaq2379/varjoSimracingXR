@@ -51,6 +51,7 @@
 | UT-08 | MaskGeometry | Inflate a box and a cylinder by 10 mm | Closed mesh, sizes grow 20 mm, no gaps at edges | Not run |
 | UT-09 | Calibration | Pinch a rim point with the wheel turned 90°; move, turn and resize by keys, handles and both hands | Rim is grabbed; a turning mask is grabbed where it is drawn; a handle changes one direction only; rig.json is saved by itself and a change made elsewhere is kept | Not run |
 | UT-10 | Calibration | Check the key map in input.json | No key bound to two actions; a file that does is refused with both actions named | Not run |
+| UT-43 | RigProfiles | Add, copy, rename, swap and remove rigs, wheels, button boxes and own masks | Every result is a rig.json the layer accepts; a change that can't be made leaves it as it was; a copied wheel keeps its rim measurement | Not run |
 | UT-11 | Anchoring | Shift local space the way a recentre does | Rig world pose unchanged | Pass |
 | UT-12 | Anchoring | Press the centre key, save, reload | Same rig pose within 0.1 mm; a damaged file is refused | Pass |
 | UT-13 | HandMask | 26 valid joints, then all joints invalid | Capsules, then the fallback volume | Not run |
