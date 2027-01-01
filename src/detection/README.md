@@ -2,13 +2,14 @@
 
 Rig models for SimRacingXR: where the wheel, the hands, the button box and the footwell are, and the mask volumes the integration layer draws (IF-02 to IF-05). Everything here is plain C++17 with no OpenXR, Varjo, D3D or third-party headers, so CI unit-tests it without a headset. Poses come in through IF-02.
 
-Today this folder holds MaskGeometry, Anchoring and the shared math types. WheelInput, WheelCalibration, RigKinematics, HandMask and PoseFilter follow as their milestones come.
+Today this folder holds MaskGeometry, Anchoring, WheelCalibration and the shared math types. WheelInput, RigKinematics, HandMask and PoseFilter follow as their milestones come.
 
 | Module | What it does | Plan IDs |
 | --- | --- | --- |
 | `Math/RigMath.h` | `Vec3`, `Quat`, `Pose` and the few operations on them (rotate, compose, inverse, axis-angle). Header only. Later modules reuse it | IF-02 |
 | `MaskGeometry/` | Box, cylinder and torus primitives; `inflate`; closed meshes for them in a caller-owned `Mesh`; checks (`isClosed`, `signedVolume`, `bounds`) | SR-01, SR-02, IF-02, UT-08; milestones M3, M4, M6 |
 | `Anchoring/` | `RigAnchor`: the rig pose held in a room-fixed space, set by the centre key; its text form for rig-anchor.json | SR-04, IF-04, UT-11, UT-12; milestone M5 |
+| `WheelCalibration/` | `fitRim`: the rim's centre, axis and radius from points on it, by least squares; `rimPose` for the torus mask; `RimSampler`: points from a tracked hand that holds still on the rim | SR-02, IF-02, UT-20; milestone M6 |
 
 ## Build
 
@@ -17,7 +18,7 @@ cmake -S src/detection -B build/detection
 cmake --build build/detection --config Release
 ```
 
-It also builds through `add_subdirectory(src/detection)`. Target: `srxr_detection`, a static library. Its public include folders are `Anchoring/`, `Math/` and `MaskGeometry/`, so callers write `#include "MaskGeometry.h"`.
+It also builds through `add_subdirectory(src/detection)`. Target: `srxr_detection`, a static library. Its public include folders are `Anchoring/`, `Math/`, `MaskGeometry/` and `WheelCalibration/`, so callers write `#include "MaskGeometry.h"`.
 
 ## Conventions
 

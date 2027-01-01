@@ -16,7 +16,7 @@
 //
 // Floats on purpose: mesh positions go straight into a vertex buffer, and float keeps
 // sub-micrometre resolution over a rig-sized volume. The fitting modules that need
-// double (WheelCalibration, with Eigen) convert at their boundary.
+// double (WheelCalibration) convert at their boundary.
 
 #include <cmath>
 
