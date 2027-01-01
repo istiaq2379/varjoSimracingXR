@@ -168,6 +168,12 @@ target_include_directories(srxr_button_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(srxr_button_logic PUBLIC srxr_recenter_logic srxr_config Threads::Threads)
 target_compile_features(srxr_button_logic PUBLIC cxx_std_17)
 srxr_frontend_warnings(srxr_button_logic)
+# "Find in a picture" (M7b): its settings. The search itself is srxr_detection's PartDetector.
+add_library(srxr_picture_logic STATIC Launcher/PictureFinderConfig.cpp)
+target_include_directories(srxr_picture_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Launcher")
+target_link_libraries(srxr_picture_logic PUBLIC srxr_recenter_logic srxr_config srxr_detection)
+target_compile_features(srxr_picture_logic PUBLIC cxx_std_17)
+srxr_frontend_warnings(srxr_picture_logic)
 
 if(NOT SRXR_FRONTEND_BUILD_APP)
     message(STATUS "SimRacingXR front end: SRXR_FRONTEND_BUILD_APP is OFF; only srxr_launcher_logic, srxr_cli_logic, srxr_recenter_logic, srxr_test_mask_logic, srxr_menu_logic, srxr_calibration_logic, srxr_setup_logic, srxr_button_logic and srxr_wheel_logic are built.")
@@ -238,10 +244,15 @@ if(MSVC)
     target_compile_options(srxr_imgui PRIVATE /W0 /utf-8)
 endif()
 
+# The trained model's runner (M7b): fetches ONNX Runtime and sets SRXR_ONNXRUNTIME_DIR.
+add_subdirectory("${SRXR_SRC_DIR}/detection/PartDetector" "${CMAKE_CURRENT_BINARY_DIR}/partmodel")
+
 add_executable(SimRacingXR_Launcher WIN32
     Launcher/main.cpp
     Launcher/LauncherApp.cpp
     Launcher/BenchProcess.cpp
+    Launcher/PictureFileWin.cpp
+    Launcher/PicturePanel.cpp
     Launcher/StatusWorker.cpp
     Launcher/WheelDeviceWin.cpp
     Launcher/WinUtil.cpp
@@ -251,6 +262,7 @@ add_executable(SimRacingXR_Launcher WIN32
     HeadsetMenu/MenuPictureWin.cpp)
 target_link_libraries(SimRacingXR_Launcher PRIVATE
     srxr_button_logic srxr_setup_logic srxr_menu_logic srxr_wheel_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_openxr srxr_diagnostics srxr_diagnostics_win srxr_imgui
+    srxr_picture_logic srxr_partmodel comdlg32 ole32 windowscodecs
     shell32 user32 advapi32 dinput8 dxguid)
 target_compile_definitions(SimRacingXR_Launcher PRIVATE
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
@@ -262,4 +274,10 @@ srxr_frontend_warnings(SimRacingXR_Launcher)
 # step puts in the same folder (build folder\config). Building the launcher builds srxr
 # first, so that copy is there, and the two exes never copy the same file at the same
 # time in a parallel build.
+# The launcher loads it from its own folder when a model is opened; its licences go with it.
+add_custom_command(TARGET SimRacingXR_Launcher POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_ONNXRUNTIME_DIR}/lib/onnxruntime.dll" "$<TARGET_FILE_DIR:SimRacingXR_Launcher>/onnxruntime.dll"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_ONNXRUNTIME_DIR}/LICENSE" "$<TARGET_FILE_DIR:SimRacingXR_Launcher>/onnxruntime-LICENSE.txt"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_ONNXRUNTIME_DIR}/ThirdPartyNotices.txt" "$<TARGET_FILE_DIR:SimRacingXR_Launcher>/onnxruntime-ThirdPartyNotices.txt"
+    VERBATIM)
 add_dependencies(SimRacingXR_Launcher srxr)

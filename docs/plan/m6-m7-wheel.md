@@ -2,7 +2,7 @@
 
 Base: the M5 branch. M6 is on `varjo-xr4-integration-dev/m6-wheel-rim`, M7 on top of it. Nothing here has run on the rig: every step ends in unit tests, and the headset steps are collected in `tests/integration/`.
 
-Serves SR-01, SR-02, SR-03, SR-07, SR-10, SR-11, SR-14, SR-20; IF-02, IF-03, IF-06, IF-08, IF-13; UT-01, UT-04 to UT-08, UT-14, UT-15, UT-18, UT-20, UT-40; IT-04, IT-07, IT-19.
+Serves SR-01, SR-02, SR-03, SR-07, SR-10, SR-11, SR-14, SR-20; IF-02, IF-03, IF-06, IF-08, IF-13; UT-01, UT-04 to UT-08, UT-14, UT-15, UT-18, UT-20, UT-40, UT-48; IT-04, IT-07, IT-19, IT-23.
 
 ## Decisions
 
@@ -114,6 +114,25 @@ Of the ways listed in phase 2 this is the one without a trained model, so there 
 
 Into the fitted wheel's or button box's mask in rig.json, switched on.
 
-### F3. After the rig check
+### F3. Parts in a loaded picture (model-algorithm-dev, `src/detection/PartDetector/`, UT-48)
 
-The camera stream (IF-13), loading a picture, the search settings in a schema, and the button that starts it on the bench. Compare the finder on recorded pictures first. If it isn't good enough there, try the models listed in phase 2.
+Asked for on 2027-01-01: open any picture, and the wheel and the button box in it are found at once.
+
+- A trained detector finds both on any background: RF-DETR Nano, trained on the person's own pictures. Its code and start file are Apache 2.0. Ultralytics YOLO is AGPL 3.0, so it isn't used.
+- `partModelInput` and `partsFromOutput` are our own plain C++ around the model. `OnnxPartModelWin` runs it on the processor with ONNX Runtime 1.32.0 (MIT), whose DLL sits beside the launcher and is loaded only when there is a model.
+- In and around each box of the model, `outlineFromPicture` looks for the part's own edge, which is more exact. Without a model, or when it finds nothing, the outline search takes the whole picture as one part, as before.
+- The model is `parts.onnx` in `%LOCALAPPDATA%\SimRacingXR\models`, or in `models` beside the launcher. There is none yet: it needs the person's pictures.
+
+### F4. "Find in a picture" (frontend-dev, launcher, UT-01, UT-48)
+
+Opens a picture with Windows' own file window and reader, marks the parts, and asks each part's real width. "Use this size" puts the size into the fitted wheel's ring or button box's box and switches that mask on. Its place stays, because one picture doesn't say where the part is in the rig. The settings are launcher.json's `pictureFinder`.
+
+### F5. Pictures and training (model-algorithm-dev, `tools/part-detector/`, UT-48)
+
+Which pictures to take, a page to mark the parts, and the training, all on the person's PC. The launcher gets the model only if it finds 80 % of the parts in pictures it wasn't trained on. Pictures never go into the repository or the installer.
+
+IT-23, on the PC: train on the person's pictures, then open ten new ones in the launcher. Pass: both parts marked in at least nine, nothing else marked, and the height worked out from the width within 10 mm for a picture from straight ahead.
+
+### F6. After the rig check
+
+The camera stream (IF-13), the camera search's settings in a schema, and the button that starts it on the bench. Compare the outline finder and the trained detector on recorded camera pictures first.
