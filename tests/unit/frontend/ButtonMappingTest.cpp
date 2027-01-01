@@ -232,6 +232,24 @@ TEST_F(ButtonMappingTest, UT37_TwoControllersOfOneName)
     EXPECT_EQ("wheel", look());
 }
 
+TEST_F(ButtonMappingTest, UT37_TheOneLeftOfTwoWithOneNameActsOnce)
+{
+    inputs.connected = {"Box", "Box"};
+    listener.use(settings({button(InputAction::Cabin, "Box", 1), button(InputAction::Wheel, "Box #2", 1)}));
+    look();
+    // The first is unplugged: Windows now lists the second as "Box".
+    inputs.states["Box"].answers = false;
+    look();
+    inputs.connected = {"Box"};
+    inputs.states["Box"].answers = true;
+    now += ButtonListener::kRetryNs;
+    look();
+    inputs.states["Box #2"].buttons.set(0);  // as it was opened before
+    EXPECT_EQ("", look());
+    inputs.states["Box"].buttons.set(0);
+    EXPECT_EQ("cabin", look());
+}
+
 TEST_F(ButtonMappingTest, UT37_LearningReportsTheButtonAndDoesNothingElse)
 {
     const std::vector<Binding> actions{button(InputAction::Cabin, "Wheel", 1)};

@@ -290,6 +290,17 @@ TEST_F(SettingsEditorTest, UT22_AWrongValueIsNamedAndNotSaved)
     EXPECT_NE("", store->check("launcher.json", document));
 }
 
+TEST_F(SettingsEditorTest, UT22_OneKeyForTwoJobsIsRefused)
+{
+    const Value shipped = store->open("launcher.json").document;
+    EXPECT_EQ("", store->check("launcher.json", shipped));
+    for (const char* field : {"/maskHotkeys/wheel", "/headsetMenu/hotkey"}) {
+        Value document = shipped;
+        ASSERT_TRUE(setField(schema("launcher.json"), document, field, Value::makeString("Ctrl+Alt+Home")));  // the recenter key
+        EXPECT_NE("", store->check("launcher.json", document)) << field;
+    }
+}
+
 TEST_F(SettingsEditorTest, UT22_AFileChangedMeanwhileIsNotReplaced)
 {
     SettingsStore::Opened opened = store->open("pipeline.json");

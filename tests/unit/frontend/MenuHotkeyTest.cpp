@@ -633,6 +633,13 @@ TEST_F(GameProcesses, UT39_ThePersonsListWinsAndTheExesStandInForAMissingLayerPr
     EXPECT_EQ((std::vector<std::string>{"start.exe", "other.exe"}), load().processes);
 }
 
+TEST(AddProcesses, UT39_GamesOfGamesJsonJoinTheListOnce)
+{
+    std::vector<std::string> processes{"Sim.exe"};
+    addProcesses(processes, {"SIM.EXE", "RRRE64.exe", "RRRE.exe", "rrre.exe"});
+    EXPECT_EQ((std::vector<std::string>{"Sim.exe", "RRRE64.exe", "RRRE.exe"}), processes);
+}
+
 TEST_F(GameProcesses, UT39_ABrokenOrUnreadableListIsRefusedNotSkipped)
 {
     m_files[m_bundled] = shippedConfig();
