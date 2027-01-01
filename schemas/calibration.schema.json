@@ -16,6 +16,12 @@
       "const": 1,
       "description": "File format version. 1 is the only format so far; any other value is refused."
     },
+    "default_rotation_range_deg": {
+      "type": "number",
+      "minimum": 90,
+      "maximum": 2160,
+      "description": "How far a wheel turns from lock to lock, in degrees, where its entry has no rotation_range_deg. Must match the range set for the wheel in its own software. Missing: 900."
+    },
     "capture": {
       "type": "object",
       "additionalProperties": false,
@@ -118,7 +124,8 @@
         "rim_radius_m": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "The rim's radius to the middle of the grip, in metres." },
         "rms_m": { "type": "number", "minimum": 0, "maximum": 1, "description": "Root mean square distance of the points to the fitted circle, in metres." },
         "max_error_m": { "type": "number", "minimum": 0, "maximum": 1, "description": "The largest distance of a point to the fitted circle, in metres." },
-        "points": { "type": "integer", "minimum": 3, "maximum": 256, "description": "How many points the fit used." }
+        "points": { "type": "integer", "minimum": 3, "maximum": 256, "description": "How many points the fit used." },
+        "rotation_range_deg": { "type": "number", "minimum": 90, "maximum": 2160, "description": "How far this wheel turns from lock to lock, in degrees. Missing: default_rotation_range_deg." }
       }
     }
   }

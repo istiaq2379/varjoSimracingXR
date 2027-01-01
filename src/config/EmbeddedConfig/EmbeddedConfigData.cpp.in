@@ -22,6 +22,12 @@ const unsigned char kCalibrationSchema[] = {
 const unsigned char kCalibrationDefault[] = {
 @SRXR_CALIBRATION_DEFAULT_BYTES@0x00};
 
+const unsigned char kInputSchema[] = {
+@SRXR_INPUT_SCHEMA_BYTES@0x00};
+
+const unsigned char kInputDefault[] = {
+@SRXR_INPUT_DEFAULT_BYTES@0x00};
+
 std::string_view text(const unsigned char* bytes, std::size_t sizeWithZero)
 {
     return std::string_view(reinterpret_cast<const char*>(bytes), sizeWithZero - 1);
@@ -37,6 +43,9 @@ std::string_view embeddedSchema(std::string_view fileName)
     if (fileName == "calibration.json") {
         return text(kCalibrationSchema, sizeof kCalibrationSchema);
     }
+    if (fileName == "input.json") {
+        return text(kInputSchema, sizeof kInputSchema);
+    }
     return {};
 }
 
@@ -47,6 +56,9 @@ std::string_view embeddedDefault(std::string_view fileName)
     }
     if (fileName == "calibration.json") {
         return text(kCalibrationDefault, sizeof kCalibrationDefault);
+    }
+    if (fileName == "input.json") {
+        return text(kInputDefault, sizeof kInputDefault);
     }
     return {};
 }

@@ -23,6 +23,12 @@ const WheelRecord* CalibrationConfig::find(const std::string& rig, const std::st
     return nullptr;
 }
 
+double CalibrationConfig::rotationRangeDeg(const std::string& rig, const std::string& wheel) const
+{
+    const WheelRecord* record = find(rig, wheel);
+    return record != nullptr && record->rotationRangeDeg ? *record->rotationRangeDeg : defaultRotationRangeDeg;
+}
+
 bool operator==(const CaptureConfig& a, const CaptureConfig& b)
 {
     return a.holdS == b.holdS && a.holdRadiusM == b.holdRadiusM && a.minSpacingM == b.minSpacingM &&
@@ -34,12 +40,13 @@ bool operator==(const WheelRecord& a, const WheelRecord& b)
 {
     return a.rig == b.rig && a.wheel == b.wheel && a.mask == b.mask && a.hubCenterM == b.hubCenterM &&
            a.hubAxis == b.hubAxis && a.rimRadiusM == b.rimRadiusM && a.rmsM == b.rmsM && a.maxErrorM == b.maxErrorM &&
-           a.points == b.points;
+           a.points == b.points && a.rotationRangeDeg == b.rotationRangeDeg;
 }
 
 bool operator==(const CalibrationConfig& a, const CalibrationConfig& b)
 {
-    return a.schemaRef == b.schemaRef && a.version == b.version && a.capture == b.capture && a.wheels == b.wheels;
+    return a.schemaRef == b.schemaRef && a.version == b.version && a.defaultRotationRangeDeg == b.defaultRotationRangeDeg &&
+           a.capture == b.capture && a.wheels == b.wheels;
 }
 
 det::RimFitLimits rimFitLimits(const CaptureConfig& capture)
@@ -209,6 +216,9 @@ bool calibrationFromJson(const json::Value& document, CalibrationConfig& out, st
     if (const json::Value* schema = member(document, "$schema", json::Type::String)) {
         config.schemaRef = schema->text;
     }
+    if (document.find("default_rotation_range_deg") != nullptr && !top.number("default_rotation_range_deg", config.defaultRotationRangeDeg)) {
+        return false;
+    }
     CaptureConfig& c = config.capture;
     Fields in(*capture, "/capture", error);
     if (!in.number("hold_s", c.holdS) || !in.number("hold_radius_m", c.holdRadiusM) || !in.number("min_spacing_m", c.minSpacingM) ||
@@ -225,6 +235,13 @@ bool calibrationFromJson(const json::Value& document, CalibrationConfig& out, st
             !w.number("max_error_m", record.maxErrorM) || !w.count("points", record.points)) {
             return false;
         }
+        if (wheels->items[k].find("rotation_range_deg") != nullptr) {
+            double range = 0.0;
+            if (!w.number("rotation_range_deg", range)) {
+                return false;
+            }
+            record.rotationRangeDeg = range;
+        }
         config.wheels.push_back(std::move(record));
     }
     out = std::move(config);
@@ -238,6 +255,7 @@ json::Value calibrationToJsonValue(const CalibrationConfig& config)
         root.add("$schema", json::Value::makeString(config.schemaRef));
     }
     root.add("version", json::Value::makeInteger(config.version));
+    root.add("default_rotation_range_deg", json::Value::makeNumber(config.defaultRotationRangeDeg));
     json::Value& c = root.add("capture", json::Value::makeObject());
     c.add("hold_s", json::Value::makeNumber(config.capture.holdS));
     c.add("hold_radius_m", json::Value::makeNumber(config.capture.holdRadiusM));
@@ -260,6 +278,9 @@ json::Value calibrationToJsonValue(const CalibrationConfig& config)
         o.add("rms_m", json::Value::makeNumber(record.rmsM));
         o.add("max_error_m", json::Value::makeNumber(record.maxErrorM));
         o.add("points", json::Value::makeInteger(record.points));
+        if (record.rotationRangeDeg) {
+            o.add("rotation_range_deg", json::Value::makeNumber(*record.rotationRangeDeg));
+        }
         wheels.push(std::move(o));
     }
     return root;
@@ -402,6 +423,7 @@ bool applyRimFit(RigConfig& rig, CalibrationConfig& calibration, const det::RimF
     const auto same = std::find_if(newCalibration.wheels.begin(), newCalibration.wheels.end(),
                                    [&record](const WheelRecord& w) { return w.rig == record.rig && w.wheel == record.wheel; });
     if (same != newCalibration.wheels.end()) {
+        record.rotationRangeDeg = same->rotationRangeDeg;
         *same = std::move(record);
     } else {
         newCalibration.wheels.push_back(std::move(record));

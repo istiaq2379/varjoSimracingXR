@@ -1,6 +1,7 @@
 {
   "$schema": "../schemas/calibration.schema.json",
   "version": 1,
+  "default_rotation_range_deg": 900.0,
   "capture": {
     "hold_s": 0.6,
     "hold_radius_m": 0.006,

@@ -145,7 +145,11 @@
           "description": "Grows the mask on every side by this many metres by inflating its sizes (box: each full size + 2 * margin_m; cylinder: radius and half length + margin_m; torus: minor radius + margin_m), never by pushing faces out. 0 is the size as given."
         },
         "soft_m": { "$ref": "#/$defs/soft_m", "description": "This mask's soft edge width in metres, instead of the rig's edges.soft_m." },
-        "real_world": { "$ref": "#/$defs/real_world", "description": "This mask's real-world share, instead of the rig's real_world." }
+        "real_world": { "$ref": "#/$defs/real_world", "description": "This mask's real-world share, instead of the rig's real_world." },
+        "turns_with_wheel": {
+          "type": "boolean",
+          "description": "Masks of a wheel only: true turns the mask with the steering, about the axis of the wheel's first torus mask (its rim), switched on or off. Its position is the one with the wheel straight. For spokes, a display or a plate; a full round rim looks the same turned. Missing: false. The launcher reads the wheel, so it must be running (srxr_config refuses this on other masks; JSON Schema can't)."
+        }
       },
       "allOf": [
         {

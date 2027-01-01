@@ -17,6 +17,7 @@
 #include "WheelCalibration.h"
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -48,15 +49,19 @@ struct WheelRecord {
     double rmsM = 0.0;
     double maxErrorM = 0.0;
     int points = 0;
+    std::optional<double> rotationRangeDeg;  // lock to lock; empty: the file's default
 };
 
 struct CalibrationConfig {
     std::string schemaRef;  // "$schema" as written; empty: not in the file
     long long version = kCalibrationFileVersion;
+    double defaultRotationRangeDeg = 900.0;  // also for a file without it; the schema says so too
     CaptureConfig capture;
     std::vector<WheelRecord> wheels;
 
     const WheelRecord* find(const std::string& rig, const std::string& wheel) const;
+    // How far this wheel turns from lock to lock, in degrees: its own range, else the default.
+    double rotationRangeDeg(const std::string& rig, const std::string& wheel) const;
 };
 
 bool operator==(const CaptureConfig& a, const CaptureConfig& b);
@@ -93,7 +98,7 @@ CalibrationLoad loadCalibration(ConfigLoader& loader);
 // Puts the fit into the active wheel's first torus mask and switches that mask on. Its
 // pose and rim radius change; grip thickness, margin, segments and blending stay. A wheel
 // without a torus mask gets one, made like the built-in rig.json's. Replaces that wheel's
-// entry in calibration. Lengths are rounded to 0.01 mm and angles to 0.001 degrees, so the
+// entry in calibration, but keeps its rotation range. Lengths are rounded to 0.01 mm and angles to 0.001 degrees, so the
 // files stay readable. False with the cause when there is no active wheel, or the result
 // breaks the checks of either file; both are unchanged then.
 bool applyRimFit(RigConfig& rig, CalibrationConfig& calibration, const detection::RimFit& fit, std::string& error);

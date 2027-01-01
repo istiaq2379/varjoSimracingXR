@@ -51,7 +51,7 @@ bool operator==(const MaskConfig& a, const MaskConfig& b)
 {
     if (a.id != b.id || a.name != b.name || a.enabled != b.enabled || a.shape != b.shape ||
         a.positionM != b.positionM || a.rotationDeg != b.rotationDeg || a.marginM != b.marginM ||
-        a.softM != b.softM || a.realWorld != b.realWorld) {
+        a.softM != b.softM || a.realWorld != b.realWorld || a.turnsWithWheel != b.turnsWithWheel) {
         return false;
     }
     switch (a.shape) {
@@ -167,7 +167,8 @@ double effectiveSoft(const json::Value& mask, double rigSoft)
 // Mask ids unique in owner["masks"]; every torus still a ring after its margin and, when it
 // has a soft edge, after its outermost soft ring (margin_m + soft edge), as the layer
 // builds it (LayerMasks buildMaskMesh, in float: the same sums are checked in float too).
-bool checkMasks(const json::Value& owner, const std::string& ownerPtr, double rigSoft, long long rigSteps, std::string& error)
+// Only a wheel's masks may turn with the wheel.
+bool checkMasks(const json::Value& owner, const std::string& ownerPtr, bool ofWheel, double rigSoft, long long rigSteps, std::string& error)
 {
     if (!uniqueIds(owner, ownerPtr, "masks", error)) {
         return false;
@@ -178,6 +179,13 @@ bool checkMasks(const json::Value& owner, const std::string& ownerPtr, double ri
     }
     for (std::size_t k = 0; k < masks->size(); ++k) {
         const json::Value& mask = (*masks)[k];
+        const json::Value* turns = member(mask, "turns_with_wheel");
+        if (!ofWheel && turns != nullptr && turns->type == json::Type::Bool && turns->boolean) {
+            error = json::describeField(
+                json::appendPointer(json::appendPointer(json::appendPointer(ownerPtr, "masks"), k), "turns_with_wheel"), *turns,
+                "is only for the masks of a wheel");
+            return false;
+        }
         const json::Value* shape = member(mask, "shape");
         if (shape == nullptr || shape->type != json::Type::String || shape->text != "torus") {
             continue;
@@ -310,7 +318,7 @@ bool checkRigDocument(const json::Value& document, std::string& error)
             rigSoft = numberOr(*edges, "soft_m", 0.0);
             rigSteps = static_cast<long long>(numberOr(*edges, "steps", 0.0));
         }
-        if (!checkMasks(rig, rigPtr, rigSoft, rigSteps, error)) {
+        if (!checkMasks(rig, rigPtr, false, rigSoft, rigSteps, error)) {
             return false;
         }
         for (const char* listName : {"wheels", "button_boxes"}) {
@@ -320,7 +328,7 @@ bool checkRigDocument(const json::Value& document, std::string& error)
             }
             for (std::size_t d = 0; d < devices->size(); ++d) {
                 const std::string devicePtr = json::appendPointer(json::appendPointer(rigPtr, listName), d);
-                if (!checkMasks((*devices)[d], devicePtr, rigSoft, rigSteps, error)) {
+                if (!checkMasks((*devices)[d], devicePtr, listName == std::string("wheels"), rigSoft, rigSteps, error)) {
                     return false;
                 }
             }
@@ -474,6 +482,13 @@ public:
             return false;
         }
         out.enabled = enabled->boolean;
+        if (member(v, "turns_with_wheel") != nullptr) {
+            const json::Value* turns = field(v, ptr, "turns_with_wheel", json::Type::Bool, false);
+            if (turns == nullptr) {
+                return false;
+            }
+            out.turnsWithWheel = turns->boolean;
+        }
         if (shape == "box") {
             out.shape = MaskShape::Box;
             return triple(v, ptr, "size_m", out.sizeM);
@@ -652,6 +667,9 @@ json::Value maskValue(const MaskConfig& m)
     if (m.realWorld) {
         o.add("real_world", json::Value::makeNumber(*m.realWorld));
     }
+    if (m.turnsWithWheel) {
+        o.add("turns_with_wheel", json::Value::makeBool(true));
+    }
     return o;
 }
 
@@ -797,6 +815,12 @@ void addMasks(const std::vector<MaskConfig>& masks, MaskOwner owner, const std::
         a.softM = static_cast<float>(m.softM.value_or(rig.edges.softM));
         a.edgeSteps = segmentCount(rig.edges.steps);
         a.realWorld = static_cast<float>(m.realWorld.value_or(rig.realWorld));
+        const bool turns = owner == MaskOwner::Wheel && m.turnsWithWheel;
+        a.turnsWithWheel = turns && out.hub.has_value();
+        if (turns && !out.hub) {
+            out.problems.push_back(std::string(toString(owner)) + " " + ownerId + " mask " + m.id +
+                                   " stays still: the wheel has no torus mask, so there is no axis to turn it about");
+        }
         bool valid = false;
         switch (m.shape) {
         case MaskShape::Box: {
@@ -933,6 +957,14 @@ ActiveMasks activeMasks(const RigConfig& config)
     out.outline = rig->outline.value_or(OutlineConfig{});
     addMasks(rig->masks, MaskOwner::Rig, rig->id, *rig, out);
     if (const DeviceConfig* wheel = findDevice(rig->wheels, rig->activeWheel)) {
+        for (const MaskConfig& m : wheel->masks) {
+            if (m.shape == MaskShape::Torus) {
+                det::Torus rim;
+                rim.pose = poseOf(m);
+                out.hub = det::hubFromRim(rim);
+                break;
+            }
+        }
         addMasks(wheel->masks, MaskOwner::Wheel, wheel->id, *rig, out);
     } else if (rig->activeWheel) {
         out.problems.push_back("active_wheel \"" + *rig->activeWheel + "\" is not one of rig " + rig->id + "'s wheels");

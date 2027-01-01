@@ -169,6 +169,8 @@ add_custom_command(TARGET srxr POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/schemas/rig.schema.json" "$<TARGET_FILE_DIR:srxr>/schemas/rig.schema.json"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/config/calibration.json" "$<TARGET_FILE_DIR:srxr>/config/calibration.json"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/schemas/calibration.schema.json" "$<TARGET_FILE_DIR:srxr>/schemas/calibration.schema.json"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/config/input.json" "$<TARGET_FILE_DIR:srxr>/config/input.json"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/schemas/input.schema.json" "$<TARGET_FILE_DIR:srxr>/schemas/input.schema.json"
     VERBATIM)
 
 

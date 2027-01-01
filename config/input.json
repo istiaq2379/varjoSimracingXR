@@ -1,0 +1,10 @@
+{
+  "$schema": "../schemas/input.schema.json",
+  "version": 1,
+  "wheel": {
+    "device": null,
+    "axis": "x",
+    "invert": false,
+    "poll_ms": 2
+  }
+}

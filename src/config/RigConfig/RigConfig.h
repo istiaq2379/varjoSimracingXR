@@ -21,6 +21,7 @@
 #include "ConfigLoader.h"
 #include "JsonValue.h"
 #include "MaskGeometry.h"
+#include "RigKinematics.h"
 
 #include <array>
 #include <cstdint>
@@ -69,6 +70,7 @@ struct MaskConfig {
     double marginM = 0.0;
     std::optional<double> softM;      // overrides the rig's edges.soft_m
     std::optional<double> realWorld;  // overrides the rig's real_world
+    bool turnsWithWheel = false;      // a wheel's mask only
 };
 
 struct EdgeConfig {
@@ -186,6 +188,7 @@ struct ActiveMask {
     float softM = 0.0f;               // the mask's soft_m, else the rig's edges.soft_m
     std::uint32_t edgeSteps = 0;      // the rig's edges.steps
     float realWorld = 0.0f;           // the mask's real_world, else the rig's
+    bool turnsWithWheel = false;      // about ActiveMasks::hub, which is then set
 };
 
 struct ActiveMasks {
@@ -193,6 +196,7 @@ struct ActiveMasks {
     std::string rigId;
     std::vector<ActiveMask> masks;      // enabled rig masks, then the active wheel's, then the active button box's
     OutlineConfig outline;              // the rig's, else the built-in values
+    std::optional<detection::WheelHub> hub;  // of the active wheel's first torus mask, switched on or off
     std::vector<std::string> problems;  // a mask left out (invalid after its margin), or why !ok
 };
 

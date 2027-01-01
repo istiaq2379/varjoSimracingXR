@@ -5,7 +5,8 @@
 # checks it against its schema and keeps the last good one (UT-02, UT-18), and
 # EmbeddedConfig, the copies of the schemas and default files built into the library,
 # and RigConfig, the mask primitives of rig.json (UT-01), and RimCalibration, the measured
-# wheel rims of calibration.json (UT-01, UT-18). Links srxr_detection
+# wheel rims of calibration.json, and InputConfig, the steering wheel of input.json (UT-01,
+# UT-18). Links srxr_detection
 # (src/detection) for MaskGeometry's primitive types.
 #
 # Plain C++17 with no OpenXR, Varjo, D3D or third-party headers, so CI unit-tests it
@@ -43,6 +44,8 @@ srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/rig.schema.json" SRXR_R
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/rig.json" SRXR_RIG_DEFAULT_BYTES)
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/calibration.schema.json" SRXR_CALIBRATION_SCHEMA_BYTES)
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/calibration.json" SRXR_CALIBRATION_DEFAULT_BYTES)
+srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/input.schema.json" SRXR_INPUT_SCHEMA_BYTES)
+srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/input.json" SRXR_INPUT_DEFAULT_BYTES)
 set(SRXR_CONFIG_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedConfigData.cpp")
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/EmbeddedConfig/EmbeddedConfigData.cpp.in" "${SRXR_CONFIG_GENERATED}" @ONLY)
 
@@ -76,6 +79,7 @@ add_library(srxr_config STATIC
     ConfigLoader/ConfigLoader.cpp
     RigConfig/RigConfig.cpp
     RimCalibration/RimCalibration.cpp
+    InputConfig/InputConfig.cpp
     "${SRXR_CONFIG_GENERATED}")
 target_include_directories(srxr_config PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Json"
@@ -83,7 +87,8 @@ target_include_directories(srxr_config PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/ConfigLoader"
     "${CMAKE_CURRENT_SOURCE_DIR}/EmbeddedConfig"
     "${CMAKE_CURRENT_SOURCE_DIR}/RigConfig"
-    "${CMAKE_CURRENT_SOURCE_DIR}/RimCalibration")
+    "${CMAKE_CURRENT_SOURCE_DIR}/RimCalibration"
+    "${CMAKE_CURRENT_SOURCE_DIR}/InputConfig")
 target_link_libraries(srxr_config PUBLIC srxr_detection)
 target_compile_features(srxr_config PUBLIC cxx_std_17)
 

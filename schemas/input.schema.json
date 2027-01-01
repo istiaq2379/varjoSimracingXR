@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simracingxr.local/schemas/input.schema.json",
+  "title": "SimRacingXR input devices (input.json)",
+  "description": "Which steering wheel the launcher reads for the masks that turn with it (milestone M7; SR-03, SR-14, IF-03). Read from %LOCALAPPDATA%\\SimRacingXR\\config\\input.json by SimRacingXR_Launcher, which rewrites the whole file when a wheel is chosen there, so comments in it are lost. Without that file the copy of config/input.json built into SimRacingXR is used. The launcher only listens: the game keeps the wheel and its force feedback. How far the wheel turns is in calibration.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "wheel"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path or URL of this schema, for editors. Ignored by SimRacingXR."
+    },
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "description": "File format version. 1 is the only format so far; any other value is refused."
+    },
+    "wheel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["device", "axis", "invert", "poll_ms"],
+      "description": "The steering wheel.",
+      "properties": {
+        "device": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 260,
+          "description": "The device's name as Windows shows it. null takes the first steering wheel found."
+        },
+        "axis": {
+          "type": "string",
+          "enum": ["x", "y", "z", "rx", "ry", "rz"],
+          "description": "The axis that steers. x on nearly every wheel."
+        },
+        "invert": {
+          "type": "boolean",
+          "description": "true when the masks turn the wrong way."
+        },
+        "poll_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "How often the wheel is read, in milliseconds. A game frame at 90 Hz is 11 ms."
+        }
+      }
+    }
+  }
+}

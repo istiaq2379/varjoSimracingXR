@@ -83,6 +83,7 @@ An id is lower-case letters, digits, `_` and `-`, starting with a letter or digi
 | `margin_m` | metres, 0 to 0.5 | Grows the mask on every side by inflating its sizes (MaskGeometry's rule): box full sizes + 2 * margin, cylinder radius and half length + margin, torus tube radius + margin. |
 | `soft_m` | metres, optional | This mask's soft edge instead of the rig's `edges.soft_m`. |
 | `real_world` | 0 to 1, optional | This mask's real-world share instead of the rig's. |
+| `turns_with_wheel` | true or false, optional | A wheel's masks only (M7): the mask turns with the steering about the axis of the wheel's first torus mask. Its position is the one with the wheel straight. |
 
 Sizes of another shape are refused (a box with `radius_m` is an error), so a mask never carries values that do nothing. Per rig, the enabled masks of the rig, its active wheel and its active button box must fit the layer's mesh cap, `kMaxMaskMeshVertices` (65536, the value of `kMaxMaskVertices` in src/varjo/FrameHook/LayerMasks.h): each mask is one shell plus `edges.steps` soft rings when its soft edge is above 0, a shell being 8 vertices for a box, 2 x `segments` + 2 for a cylinder, `major_segments` x `minor_segments` for a torus. `checkRigDocument` refuses a file beyond it, naming the mask where the count passes the cap, so the layer never has to draw a file in part; `maskMeshVertices(rig)` gives the count. The facets of a cylinder or torus lie inside the true circle by `radius * (1 - cos(180° / segments))`; more segments or some margin cover that.
 
@@ -90,7 +91,11 @@ The default file reproduces the M3 hole exactly: the M3 test box as the enabled 
 
 ## calibration.json
 
-`%LOCALAPPDATA%\SimRacingXR\config\calibration.json` (M6): `capture`, how rim points are taken on the bench and what a fit must meet, and `wheels`, one entry per rig and wheel with what was measured and how well it fitted. Every field is described in `schemas/calibration.schema.json`; the default has no wheels. The bench writes the file when a calibration is saved. Nothing draws from it: the masks come from rig.json, where the same fit is written.
+`%LOCALAPPDATA%\SimRacingXR\config\calibration.json` (M6): `capture`, how rim points are taken on the bench and what a fit must meet, and `wheels`, one entry per rig and wheel with what was measured and how well it fitted. Every field is described in `schemas/calibration.schema.json`; the default has no wheels. The bench writes the file when a calibration is saved. Nothing draws from it: the masks come from rig.json, where the same fit is written. M7: `default_rotation_range_deg` (900 when missing) and a wheel's own `rotation_range_deg`, lock to lock; the launcher turns the wheel's axis into an angle with it (`CalibrationConfig::rotationRangeDeg`).
+
+## input.json
+
+`%LOCALAPPDATA%\SimRacingXR\config\input.json` (M7): the steering wheel the launcher reads: `device` (its name, or null for the first wheel found), `axis`, `invert` and `poll_ms`. `InputConfig.h` reads and writes it; `schemas/input.schema.json` describes each field.
 
 ## For the layer (IF-06)
 
