@@ -15,7 +15,8 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M7b | Wheel found from a picture | Partly built: one licence check | 5 min |
 | M8 | Move, turn and resize masks by hand | Ready to test | 30 min |
 | M8b | One-time setup, and rigs, wheels and masks of your own | Ready to test | 25 min |
-| M8c to M19 | See the end of this guide | Not built yet | |
+| M8c | Wheel buttons, button box buttons and keys | Ready to test | 15 min |
+| M8d to M19 | See the end of this guide | Not built yet | |
 
 ## Before every session
 
@@ -26,9 +27,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M8b, so one install covers all the tests below.
+The newest build contains every milestone up to M8c, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `frontend-dev/m8b-setup-and-profiles`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `frontend-dev/m8c-button-mapping`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -241,13 +242,31 @@ Start the bench with `--use-hands` and the headset on. Click its black window be
 
 **Send:** a screenshot of **Setup** when it is finished, a photo after the restart, and a photo of your own mask.
 
-## M8c to M19: not built yet
+## M8c: wheel buttons, button box buttons and keys
+
+**What:** a button on your wheel or button box, or a key, does something in SimRacingXR while you drive.
+
+1. Start the launcher and open **Buttons and keys**.
+2. Choose the action `recenter`, click **Add a button: click, then press it**, and press a wheel button you don't use in iRacing.
+3. Add `cabin` on a button box button, and `next_wheel` on another button.
+4. Type `Ctrl+F5` as the key for `all_masks` and click **Add this key**.
+5. Try to add `Ctrl+Alt+Home` for `wheel`. The launcher refuses it in red, because it is the recenter key. Remove that row.
+6. Start iRacing and drive. Press each button and key once, then hold one down.
+7. Map one of them in iRacing as well, for example to the look-left control, and press it.
+8. Unplug the button box, plug it back in, wait five seconds and press its button.
+
+**Pass when:** each press does its action once within about half a second, holding does nothing more, iRacing still gets every press, and the button box works again after step 8.
+
+**Not in yet:** taking a screenshot. How to get a picture out of the headset with the masks in it has to be tried on the rig first.
+
+**Send:** a screenshot of **Buttons and keys**, and which button did nothing, if any.
+
+## M8d to M19: not built yet
 
 There is nothing to test here yet. Each gets its steps when it is built. This is what each test will show.
 
 | Milestone | What you will test |
 | --- | --- |
-| M8c Buttons | Bind a wheel button to a mask or the recenter, and press it while driving |
 | M8d Start from one command | Start iRacing with a chosen rig and wheel from a shortcut, then start iRacing as usual and still get the masks |
 | M9 Hands off the wheel | Take a hand off the wheel: it stays visible. Hide it from the cameras for a moment: nothing flickers |
 | M10 Wiring without rebuilds | Change the source of the steering angle in a file, restart, and it is used |
