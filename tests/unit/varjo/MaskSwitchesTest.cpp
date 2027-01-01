@@ -177,22 +177,37 @@ TEST(MaskSwitches, UT15_ManyBadLines) {
     EXPECT_EQ(result.warnings.size(), kMaskSwitchesMaxWarnings + 1u);
 }
 
+// outline is off unless the file says on
+TEST(MaskSwitches, UT15_OutlineIsOffByDefault) {
+    EXPECT_FALSE(parseMaskSwitches("cabin = off\n").switches->outline);
+    const auto on = parseMaskSwitches("outline = on\n");
+    EXPECT_TRUE(on.switches->outline);
+    EXPECT_TRUE(on.switches->cabin);
+    EXPECT_EQ(on.warnings.size(), 0u);
+    const auto bad = parseMaskSwitches("outline = 1\n");
+    EXPECT_FALSE(bad.switches->outline);
+    EXPECT_EQ(bad.warnings.size(), 1u);
+}
+
 // describeMaskSwitches({false,true,true}) is "cabin off, wheel on, button box on"
 TEST(MaskSwitches, UT15_DescribeSwitches) {
     MaskSwitches s{false, true, true};
     EXPECT_EQ(describeMaskSwitches(s), "cabin off, wheel on, button box on");
+    s.outline = true;
+    EXPECT_EQ(describeMaskSwitches(s), "cabin off, wheel on, button box on, outlines on");
 }
 
-// packMaskSwitches of default is 0, and round-trip for all 8 combinations; unknown bits ignored
+// packMaskSwitches of default is 0, and round-trip for all 16 combinations; unknown bits ignored
 TEST(MaskSwitches, UT15_PackUnpackRoundTrip) {
     MaskSwitches def{true, true, true};
     EXPECT_EQ(packMaskSwitches(def), 0u);
 
-    for (uint32_t bits = 0; bits < 8; ++bits) {
+    for (uint32_t bits = 0; bits < 16; ++bits) {
         MaskSwitches s;
         s.cabin = !(bits & 1u);
         s.wheel = !((bits >> 1) & 1u);
         s.buttonBox = !((bits >> 2) & 1u);
+        s.outline = ((bits >> 3) & 1u) != 0;
         uint32_t packed = packMaskSwitches(s);
         MaskSwitches unpacked = unpackMaskSwitches(packed);
         EXPECT_EQ(unpacked, s);

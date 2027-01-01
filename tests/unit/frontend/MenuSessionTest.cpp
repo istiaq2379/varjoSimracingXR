@@ -71,6 +71,11 @@ struct FakeActions : MenuActions {
         done.push_back(std::string(mask::fileKey(group)) + (on ? " on" : " off"));
         return answer;
     }
+    MenuMessage setOutlines(bool on) override
+    {
+        done.push_back(on ? "outline on" : "outline off");
+        return answer;
+    }
     MenuMessage recenter() override
     {
         done.push_back("recenter");
@@ -618,6 +623,25 @@ TEST_F(MenuSessionTest, UT39_NoStateAnEndedSessionOrAnyOtherCentreOpensNothing)
     }
 }
 
+TEST_F(MenuSessionTest, UT39_ShowOutlinesIsASwitchLikeTheMasks)
+{
+    gameInFront();
+    openMenu();
+    goTo("Show outlines");
+    EXPECT_TRUE(contains(session.view().message.text, "line around each mask")) << session.view().message.text;
+    actions.answer = {"Outlines switched on.", false};
+    session.press(MenuKey::Right);
+    ASSERT_EQ(std::vector<std::string>{"outline on"}, actions.done);
+    EXPECT_EQ("Outlines switched on.", session.view().message.text);
+    actions.known->outline = true;
+    for (const MenuView::Row& row : session.view().rows) {
+        if (row.selected) EXPECT_EQ("On", row.value);
+    }
+    actions.known = std::nullopt;
+    session.press(MenuKey::Left);
+    EXPECT_EQ(1u, actions.done.size()) << "nothing while the file can't be read";
+}
+
 TEST_F(MenuSessionTest, UT39_MaskingOffSaysWhyAndNeverAsksForARecenter)
 {
     gameInFront();
@@ -861,7 +885,7 @@ TEST_F(MenuSessionTest, UT39_AKeyHeldWhileItsMaskGoesAwayMovesNoOtherMask)
         MenuSession s{hotkey("I"), kStep, {kGame}, a};
         s.frontChanged(kGame, kPid);
         s.press(MenuKey::ToggleMenu);
-        for (int i = 0; i < 4; ++i) s.press(MenuKey::Down);
+        for (int i = 0; i < 5; ++i) s.press(MenuKey::Down);
         s.press(MenuKey::Right);  // Wheel rim
         s.press(MenuKey::Down);
         s.press(MenuKey::Down);

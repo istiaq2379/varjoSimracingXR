@@ -56,6 +56,7 @@ struct StoreActions : MenuActions {
         return list;
     }
     MenuMessage setMask(mask::MaskGroup, bool) override { return {}; }
+    MenuMessage setOutlines(bool) override { return {}; }
     MenuMessage recenter() override { return {}; }
     MenuMessage moveMask(const std::string& key, const std::string&, Axis axis, double metres) override
     {

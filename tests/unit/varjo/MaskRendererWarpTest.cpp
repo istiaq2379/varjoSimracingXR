@@ -33,6 +33,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "D3D11MaskRenderer.h"
@@ -671,6 +672,61 @@ TEST_F(MaskRendererWarpMesh, UT14_UpdateMeshToLargerSmallerAndEmpty)
         ASSERT_TRUE(m_renderer->updateMesh(fits.data(), error)) << error.text;
         checkBoxes(drawFresh(5), seven, true);
     }
+}
+
+// The outline view (M6): a line shell around a core leaves a band of its colour, opaque,
+// between the two silhouettes; inside is cut, outside is as it was. Off again, no colour
+// is written.
+TEST_F(MaskRendererWarpMesh, UT14_OutlineIsAnOpaqueBandOfItsColourAroundTheCut)
+{
+    const MeshArrays core = meshOf({{0.25f, 0.0f}});
+    const MeshArrays both = meshOf({{0.25f, 0.0f}, {0.35f, 1.0f}});
+    // The line's faces wound counter-clockwise seen from outside (front faces), as
+    // MaskGeometry winds them; kBoxIndices mixes both.
+    MeshArrays wound = both;
+    for (size_t t = 36; t < wound.indices.size(); t += 3) {
+        const auto at = [&](size_t k) { return &wound.positions[3 * wound.indices[t + k]]; };
+        const float *a = at(0), *b = at(1), *c = at(2);
+        const float u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, v[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+        const float n[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+        if (n[0] * a[0] + n[1] * a[1] + n[2] * (a[2] + 1.0f) < 0.0f) std::swap(wound.indices[t + 1], wound.indices[t + 2]);
+    }
+    srxr::MaskMeshData data = wound.data();
+    data.coreIndexCount = 36;
+    data.lineIndexCount = 36;
+    data.lineColor[0] = 1.0f;
+    data.lineColor[1] = 0.0f;
+    data.lineColor[2] = 0.4f;
+    srxr::MaskRendererError error;
+    ASSERT_TRUE(startWith(core, true, 64, 256, error)) << error.text;
+    ASSERT_TRUE(m_renderer->updateMesh(data, error)) << error.text;
+    const std::vector<Pixel> got = drawFresh(1);
+    ASSERT_EQ(static_cast<size_t>(kSize) * kSize, got.size());
+    int failures = 0, band = 0;
+    const float edge = 2.0f * 2.0f / kSize, inner = ndcHalf(0.25f), outer = ndcHalf(0.35f);
+    for (int y = 0; y < kSize; ++y) {
+        for (int x = 0; x < kSize; ++x) {
+            const Pixel& o = m_original[0][static_cast<size_t>(y) * kSize + x];
+            const Pixel& g = got[static_cast<size_t>(y) * kSize + x];
+            const float nx = (x + 0.5f) / kSize * 2.0f - 1.0f, ny = 1.0f - (y + 0.5f) / kSize * 2.0f;
+            const float a = std::max(nx < 0 ? -nx : nx, ny < 0 ? -ny : ny);
+            bool ok = true;
+            if (a < inner - edge) {
+                ok = g.c[3] == 0;
+            } else if (a > inner + edge && a < outer - edge) {
+                ++band;
+                ok = g.c[0] == 255 && g.c[1] == 0 && g.c[2] >= 101 && g.c[2] <= 103 && g.c[3] == 255;
+            } else if (a > outer + edge) {
+                ok = g.c[0] == o.c[0] && g.c[1] == o.c[1] && g.c[2] == o.c[2] && g.c[3] == 255;
+            }
+            if (!ok && failures++ < 5) ADD_FAILURE() << "pixel " << x << ", " << y << ": " << int(g.c[0]) << " " << int(g.c[1]) << " " << int(g.c[2]) << " " << int(g.c[3]);
+        }
+    }
+    EXPECT_EQ(0, failures);
+    EXPECT_GT(band, 100);
+
+    ASSERT_TRUE(m_renderer->updateMesh(core.data(), error)) << error.text;
+    checkBoxes(drawFresh(2), {{0.25f, 0.0f}}, true);
 }
 
 TEST_F(MaskRendererWarpMesh, UT14_RealWorldHalfWritesAlphaHalfInside)

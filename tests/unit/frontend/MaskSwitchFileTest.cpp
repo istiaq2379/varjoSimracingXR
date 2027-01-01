@@ -175,19 +175,34 @@ TEST(MaskSwitchFile, UT31_ToggleEachGroup) {
     }
 }
 
-// parseSwitches(switchesText(s)) gives s back with no messages for all 8 combinations
-TEST(MaskSwitchFile, UT31_RoundTripAll8Combinations) {
-    for (int bits = 0; bits < 8; ++bits) {
+// parseSwitches(switchesText(s)) gives s back with no messages for all 16 combinations
+TEST(MaskSwitchFile, UT31_RoundTripAll16Combinations) {
+    for (int bits = 0; bits < 16; ++bits) {
         MaskSwitches s;
         s.cabin = (bits & 1) != 0;
         s.wheel = (bits & 2) != 0;
         s.buttonBox = (bits & 4) != 0;
+        s.outline = (bits & 8) != 0;
         std::string text = switchesText(s);
         auto result = parseSwitches(text);
         ASSERT_TRUE(result.switches.has_value());
         EXPECT_EQ(*result.switches, s);
         EXPECT_EQ(result.problems.size(), 0u);
     }
+}
+
+// outline is off unless the file says on, and follows the rules of the other keys
+TEST(MaskSwitchFile, UT31_OutlineIsOffByDefault) {
+    EXPECT_FALSE(parseSwitches("").switches->outline);
+    EXPECT_FALSE(parseSwitches("cabin = on\n").switches->outline);
+    EXPECT_TRUE(parseSwitches("outline = on\n").switches->outline);
+    EXPECT_TRUE(parseSwitches("outline = on\n").switches->cabin);
+    const auto repeated = parseSwitches("outline = on\noutline = off\n");
+    EXPECT_TRUE(repeated.switches->outline);
+    EXPECT_EQ(repeated.problems.size(), 1u);
+    const auto bad = parseSwitches("outline = yes\n");
+    EXPECT_FALSE(bad.switches->outline);
+    EXPECT_EQ(bad.problems.size(), 1u);
 }
 
 // switchesFilePath of an empty path is empty; of "root" equals root/"SimRacingXR"/"config"/"mask-switches.cfg"

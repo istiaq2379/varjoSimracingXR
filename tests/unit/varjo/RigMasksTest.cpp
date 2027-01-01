@@ -98,10 +98,10 @@ struct Built {
     srxr::MaskMeshReport report;
 };
 
-Built build(const std::vector<srxr::LayerMask>& masks, srxr::MaskMeshLimits limits = {})
+Built build(const std::vector<srxr::LayerMask>& masks, srxr::MaskMeshLimits limits = {}, const srxr::MaskOutline* outline = nullptr)
 {
     Built b;
-    b.drawn = srxr::buildMaskMesh(masks, limits, b.mesh, b.alphas, b.report);
+    b.drawn = srxr::buildMaskMesh(masks, limits, b.mesh, b.alphas, b.report, outline);
     return b;
 }
 
@@ -763,6 +763,88 @@ TEST(RigLayerMesh, UT35_BuildLayerMeshEndsWithOneSummaryLine)
     EXPECT_EQ(24u, alphas.size());
     ASSERT_EQ(3u, lines.size()) << joinedLines(lines);
     EXPECT_EQ(0u, lines.back().rfind("UT summary", 0)) << lines.back();
+}
+
+// --- The outline view (M6) -----------------------------------------------------------------
+// From LayerMasks.h: each mask drawn gets one more shell, grown by the outline's width, as
+// the last index section; no rings and alpha 0 cores meanwhile; a mask whose line doesn't
+// fit or can't be inflated is drawn without it.
+
+TEST(LayerMaskOutline, UT35_EachMaskGetsALineShellAsTheLastIndices)
+{
+    const srxr::MaskOutline outline{0.004f, {0.1f, 1.0f, 0.4f}};
+    const Built b = build({boxMask("a", {0, 0, -1}, {0.1f, 0.2f, 0.3f}, 0.01f, 0.02f, 4, 0.5f), torusMask("rim", 0.15f, 0.02f, 16, 8)}, {}, &outline);
+    ASSERT_TRUE(b.drawn);
+    EXPECT_EQ(2u, b.report.drawn);
+    EXPECT_EQ(4u, b.report.shells) << "no soft rings";
+    ASSERT_EQ(2u * (8 + 16 * 8), b.mesh.positions.size());
+    EXPECT_EQ(36u + 6 * 16 * 8, b.report.coreIndices);
+    EXPECT_EQ(36u + 6 * 16 * 8, b.report.lineIndices);
+    ASSERT_EQ(b.report.coreIndices + b.report.lineIndices, b.mesh.indices.size());
+    EXPECT_TRUE(det::isClosed(b.mesh));
+    // Cores use only alpha 0 vertices, lines only alpha 1 ones.
+    for (size_t i = 0; i < b.mesh.indices.size(); ++i) {
+        ASSERT_EQ(i < b.report.coreIndices ? 0.0f : 1.0f, b.alphas[b.mesh.indices[i]]) << i;
+    }
+    // The line lies width_m outside the mask, margin included.
+    EXPECT_NEAR(0.11f, blockBounds(b.mesh, 0, 8).max.x, 1e-6f);
+    EXPECT_NEAR(0.114f, blockBounds(b.mesh, 8, 8).max.x, 1e-6f);
+    EXPECT_NEAR(0.174f, blockBounds(b.mesh, 16 + 128, 128).max.x, 1e-5f);
+}
+
+TEST(LayerMaskOutline, UT35_ALineThatDoesntFitCostsOnlyTheLine)
+{
+    const srxr::MaskOutline outline{0.004f, {1, 1, 1}};
+    srxr::MaskMeshLimits limits;
+    limits.maxVertices = 24;  // both boxes and one line
+    const std::vector<srxr::LayerMask> two = {boxMask("a", {0, 0, -1}, {0.1f, 0.1f, 0.1f}), boxMask("b", {1, 0, -1}, {0.1f, 0.1f, 0.1f})};
+    const Built b = build(two, limits, &outline);
+    EXPECT_EQ(2u, b.report.drawn) << "a mask is never given up for a line";
+    EXPECT_EQ(0u, b.report.refused);
+    EXPECT_EQ(36u, b.report.lineIndices);
+    EXPECT_EQ(1u, linesWith(b.report.lines, "no outline")) << joinedLines(b.report.lines);
+
+    // A ring whose hole the line would close.
+    const srxr::MaskOutline wide{0.05f, {1, 1, 1}};
+    const Built ring = build({torusMask("rim", 0.06f, 0.02f, 16, 8)}, {}, &wide);
+    EXPECT_TRUE(ring.drawn);
+    EXPECT_EQ(0u, ring.report.lineIndices);
+    EXPECT_EQ(1u, linesWith(ring.report.lines, "no outline")) << joinedLines(ring.report.lines);
+}
+
+TEST(LayerMaskOutline, UT35_TheLineAndItsColourReachTheRenderersMesh)
+{
+    const srxr::MaskOutline outline{0.004f, {0.1f, 1.0f, 0.4f}};
+    EXPECT_EQ(nullptr, srxr::wantedOutline(outline, 0u));
+    EXPECT_EQ(&outline, srxr::wantedOutline(outline, srxr::kMaskOutlineOn));
+    det::Mesh mesh;
+    std::vector<float> alphas;
+    std::vector<std::string> lines;
+    const srxr::MaskMeshCounts counts = srxr::buildLayerMesh({boxMask("a", {0, 0, -1}, {0.1f, 0.1f, 0.1f})}, {}, mesh, alphas, lines, "UT", &outline);
+    srxr::MaskMeshStore store;
+    ASSERT_TRUE(store.publish(mesh, alphas, counts));
+    store.read([&](const srxr::MaskMeshView& view) {
+        const srxr::MaskMeshData data = srxr::meshDataOf(view);
+        EXPECT_EQ(72u, data.indexCount);
+        EXPECT_EQ(36u, data.coreIndexCount);
+        EXPECT_EQ(36u, data.lineIndexCount);
+        EXPECT_EQ(1.0f, data.lineColor[1]);
+        EXPECT_EQ(0.4f, data.lineColor[2]);
+        srxr::MaskRendererError error;
+        EXPECT_TRUE(srxr::checkMaskMesh(data, error)) << error.text;
+        srxr::MaskMeshData bad = data;
+        bad.lineIndexCount = 39;  // overlaps the cores
+        EXPECT_FALSE(srxr::checkMaskMesh(bad, error));
+        bad = data;
+        bad.lineIndexCount = 75;  // more than there are
+        EXPECT_FALSE(srxr::checkMaskMesh(bad, error));
+        bad = data;
+        bad.lineColor[0] = 1.5f;
+        EXPECT_FALSE(srxr::checkMaskMesh(bad, error));
+        bad = data;
+        bad.coreIndexCount = 0;
+        EXPECT_EQ(36u, srxr::coreIndicesOf(bad)) << "0: everything but the lines";
+    });
 }
 
 // --- MaskGroup and switchedOnMasks (M4 hook-up of the mask switches) -----------------------

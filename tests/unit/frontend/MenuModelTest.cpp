@@ -45,6 +45,7 @@ std::string actionText(const MenuAction& action)
     if (std::holds_alternative<CloseMenu>(action)) return "close";
     if (std::holds_alternative<RecenterRig>(action)) return "recenter";
     if (const SetMask* set = std::get_if<SetMask>(&action)) return std::string(mask::fileKey(set->group)) + (set->on ? " on" : " off");
+    if (const SetOutlines* set = std::get_if<SetOutlines>(&action)) return set->on ? "outline on" : "outline off";
     if (const MoveMasks* move = std::get_if<MoveMasks>(&action)) {
         const char* axis = move->axis == Axis::X ? "X" : move->axis == Axis::Y ? "Y" : "Z";
         const std::string meters = move->meters == kStep ? "+step" : move->meters == -kStep ? "-step" : std::to_string(move->meters);
@@ -54,15 +55,16 @@ std::string actionText(const MenuAction& action)
     return "?";
 }
 
-// Not known, and every state of the three masks.
+// Not known, and every state of the three masks and the outlines.
 std::vector<KnownSwitches> allSwitches()
 {
     std::vector<KnownSwitches> all = {kUnknown};
-    for (int bits = 0; bits < 8; ++bits) {
+    for (int bits = 0; bits < 16; ++bits) {
         mask::MaskSwitches s;
         s.cabin = (bits & 1) != 0;
         s.wheel = (bits & 2) != 0;
         s.buttonBox = (bits & 4) != 0;
+        s.outline = (bits & 8) != 0;
         all.push_back(s);
     }
     return all;
@@ -71,7 +73,7 @@ std::vector<KnownSwitches> allSwitches()
 std::string switchesText(const KnownSwitches& s)
 {
     if (!s) return "masks not known";
-    return std::string("masks ") + (s->cabin ? "1" : "0") + (s->wheel ? "1" : "0") + (s->buttonBox ? "1" : "0");
+    return std::string("masks ") + (s->cabin ? "1" : "0") + (s->wheel ? "1" : "0") + (s->buttonBox ? "1" : "0") + (s->outline ? " outlines" : "");
 }
 
 // A menu just opened, with the selection moved to this line.
@@ -89,7 +91,7 @@ struct LineCase {
     MenuLine line;
     const char* label;
     LineKind kind;
-    std::optional<mask::MaskGroup> group;  // a mask line's mask; its keys are in expected()
+    std::optional<mask::MaskGroup> group;  // a mask line's mask; a switch's keys are in expected()
     const char* left;
     const char* right;
     const char* enter;
@@ -98,6 +100,7 @@ const std::vector<LineCase> kLines = {
     {MenuLine::CabinMask, "Cabin mask", LineKind::Switch, mask::MaskGroup::Cabin, "", "", ""},
     {MenuLine::WheelMask, "Wheel mask", LineKind::Switch, mask::MaskGroup::Wheel, "", "", ""},
     {MenuLine::ButtonBoxMask, "Button box mask", LineKind::Switch, mask::MaskGroup::ButtonBox, "", "", ""},
+    {MenuLine::Outlines, "Show outlines", LineKind::Switch, std::nullopt, "", "", ""},
     {MenuLine::Recenter, "Recenter", LineKind::Button, std::nullopt, "nothing", "nothing", "recenter"},
     {MenuLine::MaskToMove, "Mask to move", LineKind::Choice, std::nullopt, "choose -1", "choose 1", "choose 1"},
     {MenuLine::PositionX, "Left / right", LineKind::Step, std::nullopt, "X -step", "X +step", "nothing"},
@@ -108,10 +111,10 @@ const std::vector<LineCase> kLines = {
 
 std::string expected(const LineCase& line, MenuKey key, const KnownSwitches& switches)
 {
-    if (!line.group) return key == MenuKey::Left ? line.left : key == MenuKey::Right ? line.right : line.enter;
+    if (line.kind != LineKind::Switch) return key == MenuKey::Left ? line.left : key == MenuKey::Right ? line.right : line.enter;
     if (!switches) return "nothing";
-    const std::string group = mask::fileKey(*line.group);
-    const bool on = mask::isOn(*switches, *line.group);
+    const std::string group = line.group ? mask::fileKey(*line.group) : "outline";
+    const bool on = line.group ? mask::isOn(*switches, *line.group) : switches->outline;
     if (key == MenuKey::Left) return on ? group + " off" : "nothing";
     if (key == MenuKey::Right) return on ? "nothing" : group + " on";
     return group + (on ? " off" : " on");
@@ -149,9 +152,9 @@ TEST(MenuModel, UT39_EveryKeyOnEveryLineWithEveryMaskState)
 TEST(MenuModel, UT39_AClosedMenuOnlyAnswersItsToggleKey)
 {
     MenuModel fresh(kStep);
-    MenuModel closedByKey = openAt(3);
+    MenuModel closedByKey = openAt(4);
     EXPECT_EQ("close", actionText(closedByKey.press(MenuKey::ToggleMenu, kUnknown)));
-    MenuModel closedByLine = openAt(8);
+    MenuModel closedByLine = openAt(kMenuLines.size() - 1);
     EXPECT_EQ("close", actionText(closedByLine.press(MenuKey::Enter, kUnknown)));
 
     for (MenuModel* menu : {&fresh, &closedByKey, &closedByLine}) {
@@ -210,6 +213,7 @@ TEST(MenuModel, UT39_RowsShowTheSelectionAndOnlyKnownSwitchStates)
                 EXPECT_EQ(i == selected, rows[i].selected) << kLines[i].label;
                 std::optional<bool> on;
                 if (switches && kLines[i].group) on = mask::isOn(*switches, *kLines[i].group);
+                if (switches && kLines[i].line == MenuLine::Outlines) on = switches->outline;
                 EXPECT_EQ(on, rows[i].on) << kLines[i].label;
             }
         }
@@ -231,6 +235,10 @@ TEST(MenuModel, UT39_EachPressIsOneActionAndLeavesNothingForTheNext)
         {MenuKey::Left, "wheel off"},
         {MenuKey::Down, "nothing"},
         {MenuKey::Down, "nothing"},
+        {MenuKey::Left, "nothing"},
+        {MenuKey::Right, "outline on"},
+        {MenuKey::Right, "nothing"},
+        {MenuKey::Down, "nothing"},
         {MenuKey::Enter, "recenter"},
         {MenuKey::Down, "nothing"},
         {MenuKey::Right, "choose 1"},
@@ -250,10 +258,12 @@ TEST(MenuModel, UT39_EachPressIsOneActionAndLeavesNothingForTheNext)
         const MenuAction action = menu.press(presses[i].first, switches);
         EXPECT_EQ(presses[i].second, actionText(action)) << "press " << i << ", " << name(presses[i].first);
         if (const SetMask* set = std::get_if<SetMask>(&action)) mask::setOn(switches, set->group, set->on);
+        if (const SetOutlines* set = std::get_if<SetOutlines>(&action)) switches.outline = set->on;
     }
     EXPECT_FALSE(switches.cabin);
     EXPECT_FALSE(switches.wheel);
     EXPECT_TRUE(switches.buttonBox);
+    EXPECT_TRUE(switches.outline);
 }
 
 TEST(MenuModel, UT39_TheMaskStateComesFromTheCallerEachTime)

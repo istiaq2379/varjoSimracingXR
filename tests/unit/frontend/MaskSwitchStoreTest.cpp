@@ -367,6 +367,27 @@ TEST_F(MaskSwitchStoreFile, UT39_SetWritesOnlyWhenTheFileHoldsTheOtherState)
     expectOnlyTheFile();
 }
 
+TEST_F(MaskSwitchStoreFile, UT39_OutlinesAndMasksKeepEachOther)
+{
+    write(m_file, switchesText(kWheelOff));
+    MaskSwitchStore store = makeStore();
+    std::string error;
+    bool changed = true;
+    ASSERT_TRUE(store.setOutline(false, changed, error)) << error;
+    EXPECT_FALSE(changed);
+    EXPECT_EQ(0, m_replaces);
+    ASSERT_TRUE(store.setOutline(true, changed, error)) << error;
+    EXPECT_TRUE(changed);
+    EXPECT_EQ(1, m_replaces);
+    MaskSwitches expected = kWheelOff;
+    expected.outline = true;
+    EXPECT_EQ(switchesText(expected), contents(m_file));
+    ASSERT_TRUE(store.toggle(MaskGroup::Wheel, error)) << error;
+    EXPECT_TRUE(store.switches().outline) << "a mask key leaves the outlines alone";
+    ASSERT_TRUE(store.set(MaskGroup::Cabin, false, changed, error)) << error;
+    EXPECT_TRUE(store.switches().outline);
+}
+
 TEST_F(MaskSwitchStoreFile, UT39_SetStartsFromWhatTheFileHoldsNow)
 {
     write(m_file, switchesText(kEveryMaskOn));

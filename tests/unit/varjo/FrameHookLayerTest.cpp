@@ -3531,6 +3531,32 @@ TEST_F(FrameHookMaskRigSwitches, UT15_SwitchChangeIsOneNewMeshWithRigJsonUnchang
     EXPECT_EQ(1u, srxr_test::linesContaining(lines, "Mask switches now cabin on, wheel off, button box on: 1 of 2 rig.json masks hidden").size());
 }
 
+TEST_F(FrameHookMaskRigSwitches, UT15_OutlineSwitchAddsALineShellPerMaskAndTakesItAwayAgain)
+{
+    m_rig->write(hardRig(), ++m_stamp);
+    writeSwitches("outline = on\n");
+    MaskGame g;
+    auto layer = rigGame(g, switchSettings());
+    ASSERT_FALSE(HasFatalFailure());
+    const srxr_test::FakeRenderer& r = srxr_test::fakeRenderer();
+    EXPECT_EQ(2 * (kBoxVertices + kRimVertices), r.startDesc.vertexCount);
+    EXPECT_EQ(kBoxIndices + kRimIndices, r.startDesc.lineIndexCount);
+    EXPECT_EQ(kBoxIndices + kRimIndices, r.startDesc.coreIndexCount);
+    EXPECT_EQ(static_cast<float>(srxr::config::OutlineConfig{}.color[1]), r.startDesc.lineColor[1]);
+
+    flip(*layer, "wheel = off\noutline = on\n");
+    EXPECT_EQ(0, g.frames(2));
+    expectMaskedFrameWentDown(g);
+    EXPECT_EQ(2 * kBoxVertices, r.lastUpdate.vertexCount);
+    EXPECT_EQ(kBoxIndices, r.lastUpdate.lineIndexCount) << "a hidden mask has no line";
+
+    flip(*layer, "");
+    EXPECT_EQ(0, g.frames(2));
+    EXPECT_EQ(kBoxVertices + kRimVertices, r.lastUpdate.vertexCount);
+    EXPECT_EQ(0u, r.lastUpdate.lineIndexCount);
+    endGame(g);
+}
+
 TEST_F(FrameHookMaskRigSwitches, UT15_RigJsonChangeIsBuiltWithTheSwitchesOfThatMoment)
 {
     m_rig->write(hardRig(), ++m_stamp);
