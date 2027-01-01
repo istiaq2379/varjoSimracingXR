@@ -82,7 +82,7 @@ TEST_F(Counters, UT32_ThreadsLoseNoCountAndNoStamp)
 {
     dg::setDevelopmentMode(true);
     constexpr int kThreads = 4;
-    constexpr int kEach = 2000;  // together less than the ring holds
+    static constexpr int kEach = 2000;  // together less than the ring holds
     std::vector<std::thread> threads;
     for (int t = 0; t < kThreads; ++t) {
         threads.emplace_back([t] {
