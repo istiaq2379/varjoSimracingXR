@@ -260,6 +260,58 @@ TEST(ApplyRimFit, UT01_OnlyTheActiveWheelsRimChanges)
     EXPECT_TRUE(rig.rigs[0].wheels[1].masks[0] == expected) << cfg::rigToJson(rig);
 }
 
+TEST(ApplyFoundPart, UT01_ThePartGoesIntoTheFittedDevicesMask)
+{
+    cfg::RigConfig rig = shippedRig();
+    const cfg::RigConfig before = rig;
+    std::string error;
+    det::Torus ring;
+    ring.pose = {det::fromAxisAngle({1, 0, 0}, 1.2f), {0.01f, -0.31f, -0.52f}};
+    ring.majorRadius = 0.14f;
+    ring.minorRadius = 0.017f;
+    ASSERT_TRUE(cfg::applyFoundRing(rig, ring, error)) << error;
+    cfg::MaskConfig rim = before.rigs[0].wheels[0].masks[0];
+    const cfg::MaskConfig& saved = rig.rigs[0].wheels[0].masks[0];
+    EXPECT_TRUE(saved.enabled);
+    EXPECT_EQ(0.14, saved.majorRadiusM);
+    EXPECT_EQ(0.017, saved.minorRadiusM);
+    EXPECT_EQ(rim.marginM, saved.marginM) << "the rest of the mask stays";
+    EXPECT_TRUE(rig.rigs[0].masks == before.rigs[0].masks);
+
+    // A box for each kind of device; the layer gets it where it was found.
+    for (const cfg::MaskOwner owner : {cfg::MaskOwner::Wheel, cfg::MaskOwner::ButtonBox}) {
+        rig = before;
+        if (owner == cfg::MaskOwner::ButtonBox) {
+            ASSERT_FALSE(rig.rigs[0].buttonBoxes.empty());
+            rig.rigs[0].activeButtonBox = rig.rigs[0].buttonBoxes[0].id;
+        }
+        det::Box box;
+        box.pose = {det::fromAxisAngle({0, 1, 0}, 0.4f), {0.3f, -0.2f, -0.4f}};
+        box.halfExtents = {0.11f, 0.07f, 0.03f};
+        ASSERT_TRUE(cfg::applyFoundBox(rig, owner, box, error)) << error;
+        int found = 0;
+        for (const cfg::ActiveMask& mask : cfg::activeMasks(rig).masks) {
+            if (mask.owner != owner || mask.shape != cfg::MaskShape::Box) continue;
+            ++found;
+            EXPECT_LE(det::length(mask.box.pose.position - box.pose.position), 2e-5f);
+            EXPECT_LE(angleDeg(det::rotate(mask.box.pose.orientation, {0, 0, 1}), det::rotate(box.pose.orientation, {0, 0, 1})), 0.02);
+            EXPECT_GE(mask.box.halfExtents.x, 0.11f - 1e-5f);
+        }
+        EXPECT_EQ(1, found);
+    }
+
+    // Nothing fitted, or sizes rig.json refuses: unchanged.
+    rig = before;
+    rig.rigs[0].activeButtonBox.reset();
+    const cfg::RigConfig none = rig;
+    EXPECT_FALSE(cfg::applyFoundBox(rig, cfg::MaskOwner::ButtonBox, det::Box{}, error));
+    EXPECT_NE(std::string::npos, error.find("button box"));
+    ring.majorRadius = 90.0f;
+    EXPECT_FALSE(cfg::applyFoundRing(rig, ring, error));
+    EXPECT_FALSE(error.empty());
+    EXPECT_TRUE(rig == none);
+}
+
 TEST(ApplyRimFit, UT01_AWheelWithoutARimGetsOne)
 {
     cfg::RigConfig rig = shippedRig();
