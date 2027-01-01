@@ -349,10 +349,14 @@ ParseResult parseArguments(const std::vector<std::string>& args)
         q.command = Command::List;
     } else if (first == "launch") {
         q.command = Command::Launch;
+    } else if (first == "register") {
+        q.command = Command::Register;
+    } else if (first == "unregister") {
+        q.command = Command::Unregister;
     } else if (!first.empty() && first[0] == '-') {
-        return usageError("unknown option '" + first + "' (a command comes first: launch, list, help)");
+        return usageError("unknown option '" + first + "' (a command comes first: launch, list, register, unregister, help)");
     } else {
-        return usageError("unknown command '" + first + "' (commands: launch, list, help)");
+        return usageError("unknown command '" + first + "' (commands: launch, list, register, unregister, help)");
     }
     const std::string commandName = "srxr " + first;
 
@@ -375,7 +379,8 @@ ParseResult parseArguments(const std::vector<std::string>& args)
                 inlineValue = a.substr(eq + 1);
             }
             const OptionSpec* spec = findOption(name);
-            if (spec == nullptr || (spec->launchOnly && q.command != Command::Launch)) {
+            const bool registering = q.command == Command::Register || q.command == Command::Unregister;
+            if (spec == nullptr || (registering ? spec->id != OptionId::Manifest : spec->launchOnly && q.command != Command::Launch)) {
                 return usageError("unknown option '" + name + "' for " + commandName + " (see srxr help)");
             }
             if (spec->id != OptionId::Mask && std::find(seen.begin(), seen.end(), spec->id) != seen.end()) {
@@ -448,6 +453,8 @@ std::string helpText()
         "Usage:\n"
         "  srxr list                     the games srxr knows, and your rigs, wheels, button boxes and masks\n"
         "  srxr launch <game> [options] [-- <game arguments>]\n"
+        "  srxr register                 registers the layer beside srxr with OpenXR, for your Windows account\n"
+        "  srxr unregister               removes that registration (both take --manifest)\n"
         "  srxr help                     this text\n"
         "  srxr --version\n"
         "\n"
@@ -958,6 +965,18 @@ int runCli(const std::vector<std::string>& args, CliPlatform& platform, const Bu
     const FileExists isFile = [&platform](const std::filesystem::path& p) { return platform.isFile(p); };
     const std::filesystem::path exeDir = platform.exeDir();
     const std::filesystem::path dataRoot = platform.dataRoot();
+
+    if (q.command == Command::Register || q.command == Command::Unregister) {
+        const bool on = q.command == Command::Register;
+        const std::filesystem::path manifest = q.launch.manifest.empty() ? defaultManifestPath(exeDir) : platform.absolute(q.launch.manifest);
+        std::string error;
+        if (!platform.setRegistered(manifest, on, error)) {
+            platform.err(std::string("srxr: the layer was not ") + (on ? "registered: " : "unregistered: ") + error + "\n");
+            return kExitRefused;
+        }
+        platform.out(std::string(on ? "Registered " : "Not registered any more: ") + pathToUtf8(manifest) + "\n");
+        return kExitOk;
+    }
 
     // launcher.json: --config, or the first of the search paths that exists.
     std::vector<std::filesystem::path> searched =

@@ -19,6 +19,7 @@ public:
     std::vector<std::string> runningProcesses(bool& ok) override;
     // HKCU implicit layers key (where the launcher and Register-Layer.ps1 register).
     std::optional<openxr::RegistrationStatus> registration(const std::filesystem::path& manifest) override;
+    bool setRegistered(const std::filesystem::path& manifest, bool on, std::string& error) override;
     std::vector<std::string> globalEnvironmentWarnings(const LayerVariables& variables) override;
     std::string utcNow() override;
     // CreateProcessW with the plan's UTF-16 environment block (CREATE_UNICODE_ENVIRONMENT),

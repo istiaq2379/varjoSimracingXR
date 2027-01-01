@@ -13,6 +13,7 @@
 //                      [--rig <rig>] [--wheel <wheel>] [--button-box <box>] [--mask <mask>=on|off]...
 //                      [--manifest <path>] [--config <path>] [--force] [--dry-run]
 //                      [-- <game arguments>]
+//   srxr register | unregister [--manifest <path>]   (M16: the installer and its uninstaller)
 //   srxr help | --help | -h
 //   srxr --version
 //
@@ -42,14 +43,14 @@ inline constexpr int kExitUsage = 2;    // bad arguments or an unknown game id
 
 // ---- Arguments ----------------------------------------------------------------------
 
-enum class Command { Help, Version, List, Launch };
+enum class Command { Help, Version, List, Launch, Register, Unregister };
 
 struct LaunchRequest {
     std::string gameId;  // lower-case ASCII
     LayerMode mode = LayerMode::WithLayer;  // --no-layer: WithoutLayer
     std::string loaderDebug;                // --loader-debug, lower-case; empty: XR_LOADER_DEBUG left as it is
     std::filesystem::path exe;              // --exe: replaces the game's exe candidates
-    std::filesystem::path manifest;         // --manifest: replaces <exe dir>\layer\SimRacingXR_Layer.json
+    std::filesystem::path manifest;         // --manifest (also for register and unregister): replaces <exe dir>\layer\SimRacingXR_Layer.json
     bool force = false;                     // --force: a conflicting process or a layer the loader won't load warns instead of refusing
     bool dryRun = false;                    // --dry-run: print the plan, start nothing
     ProfileChoice profile;                  // --rig, --wheel, --button-box, --mask
@@ -220,6 +221,9 @@ public:
     virtual std::optional<std::string> readFile(const std::filesystem::path& file) = 0;
     virtual std::vector<std::string> runningProcesses(bool& ok) = 0;  // exe file names
     virtual std::optional<openxr::RegistrationStatus> registration(const std::filesystem::path& manifest) = 0;
+    // Registers this manifest for the current user and removes every other copy's entry, or
+    // removes this manifest's own entry (openxr::registerLayer, unregisterLayer).
+    virtual bool setRegistered(const std::filesystem::path& manifest, bool on, std::string& error) = 0;
     // Warnings when the layer's variables are set user-wide or machine-wide.
     virtual std::vector<std::string> globalEnvironmentWarnings(const LayerVariables& variables) = 0;
     virtual std::string utcNow() = 0;  // "2026-12-19T13:00:00Z"

@@ -123,6 +123,12 @@ std::optional<openxr::RegistrationStatus> WindowsCliPlatform::registration(const
     return openxr::queryRegistration(store, manifest);
 }
 
+bool WindowsCliPlatform::setRegistered(const std::filesystem::path& manifest, bool on, std::string& error)
+{
+    openxr::WindowsRegistryStore store;
+    return on ? openxr::registerLayer(store, manifest, error) : openxr::unregisterLayer(store, manifest, error);
+}
+
 std::vector<std::string> WindowsCliPlatform::globalEnvironmentWarnings(const LayerVariables& variables)
 {
     return win::globalEnvironmentWarnings(variables);
