@@ -60,5 +60,13 @@
     "pictureWidthPixels": 1024,
     "pictureHeightPixels": 768,
     "positionStepMeters": 0.01
+  },
+  "pictureFinder": {
+    "minScore": 0.5,
+    "marginShare": 0.1,
+    "backgroundTolerance": 40,
+    "minAreaShare": 0.02,
+    "outlinePoints": 200,
+    "maxPicturePixels": 1600
   }
 }
