@@ -27,7 +27,8 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M15 | RaceRoom, with and without DXVK | Ready to test | 45 min |
 | M16 | The installer, and Assetto Corsa | Ready to test | 90 min |
 | M17 | Button box lights up, legs and pedals show | Ready to test | 45 min |
-| M18 and M19 | Steps are written at the end of this guide | Planned, not built yet | |
+| M18 | Every setting on the desktop and in the headset | Ready to test | 40 min |
+| M19 | Steps are written at the end of this guide | Planned, not built yet | |
 
 ## Before every session
 
@@ -38,9 +39,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M17, so one install covers all the tests below.
+The newest build contains every milestone up to M18, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `model-algorithm-dev/m17-button-box`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `frontend-dev/m18-editor`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -487,29 +488,33 @@ Back up your settings first, as in "Install the build".
 
 **Send:** a photo of a lit button and one of the footwell, the diagnostics files, and a list of buttons that did nothing.
 
-## M18 and M19: planned tests
+## M18: the full editor and headset menu
 
-**These are not ready to run.** The milestones aren't built yet. The steps come from the plan, so you can see what is coming and what you need for it. Names of buttons and files can still change. Each section moves up and loses the word "planned" when its build is ready.
+**What:** you can change every setting on the desktop and in the headset, and see it in the game.
+
+Copy the folder `%LOCALAPPDATA%\SimRacingXR\config` first, so that you can go back.
+
+1. With iRacing running in `mask`, open **All settings** in the launcher and choose **Rig and masks (rig.json)**. Open `rigs`, your rig, `masks` and one mask, make a value of its `size_m` bigger and click **Save**. The mask changes in the game within a second.
+2. Open the headset menu and go down to **Settings of**. Left and Right choose the file, then **Part** the mask, **Setting** the same size, and **Value** changes it. The mask changes, and the launcher's window shows the new value.
+3. In the menu, choose another wheel on **Wheel fitted**, and go back. Then switch a mask off and on, once in the menu and once in the launcher. Both places always show the same.
+4. In **All settings**, type a negative size. The launcher names the field, and **Save** stays grey. Click **Undo changes**.
+5. In **Masks (rig.json)**, click **Export...** beside your wheel and save the file. Delete the wheel with **Delete...**, then click **Import...** and choose the file. The mask is the same as before.
+6. Measure the rim badly on purpose on the bench, as in M6. Then click **Undo the last rim measurement** beside the wheel. The old mask is back.
+7. Drive 10 minutes and open the menu a few times.
+
+Not every file counts at once. The launcher and the menu say for each file when a change counts. In the headset you can't change names and other texts.
+
+**Pass when:** each change to a mask shows in the game without a restart, both places agree, and nothing is lost in steps 5 and 6.
+
+**Send:** a screenshot of **All settings**, a photo of the menu with the settings lines, and `rig.json`.
+
+## M19: planned tests
+
+**These are not ready to run.** The milestone isn't built yet. The steps come from the plan, so you can see what is coming and what you need for it. Names of buttons and files can still change.
 
 | Milestone | What it adds | You need | Time |
 | --- | --- | --- | --- |
-| M18 | Every setting on the desktop and in the headset | iRacing | 40 min |
 | M19 | Release | Every game | Several evenings |
-
-## M18 (planned): the full editor and headset menu
-
-**What:** you can change every setting on the desktop and in the headset, and see it in the game at once.
-
-1. With iRacing running, make a mask bigger in the desktop editor and save. It changes in the game.
-2. Do the same in the headset menu. The desktop editor shows the new value.
-3. Load another wheel profile, and switch a mask off and on, both ways.
-4. Type a wrong value, such as a negative size. The editor names the field and doesn't save.
-5. Export your wheel to a file, delete the wheel, and import the file. The mask is the same as before.
-6. Calibrate the rim badly on purpose, then undo it. The old calibration is back.
-
-**Pass when:** each change shows in the game without a restart, and nothing is lost in steps 5 and 6.
-
-**Send:** a screenshot of the editor, a photo of the menu, and `rig.json`.
 
 ## M19 (planned): release
 

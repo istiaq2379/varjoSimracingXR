@@ -6,9 +6,10 @@
 
 - [x] Button box detection over HID, with its mask lit on a press: a mask's `button` in rig.json; the launcher looks at the button through DirectInput and the layer shows that mask as the real world only while it is held (M17, IF-05, UT-15, UT-35, UT-37). Not run on the rig
 - [x] Legs and pedals mask geometry: two boxes in the built-in rig, off until **Show legs and pedals** in the launcher (M17, UT-43). They don't follow the legs, since the XR-4 doesn't track them. Not run on the rig
-- [ ] ConfigEditor forms from the schemas, and the M5 HeadsetMenu grown to the same forms
-- [ ] Desktop and headset save paths; changes take effect as the Configuration table in [architecture.md](architecture.md) says
-- [ ] Tests: UT-22
+- [x] ConfigEditor forms from the schemas, and the M5 HeadsetMenu grown to the same forms: **All settings** in the launcher and four lines in the headset menu, for all seven files (M18, UT-22). In the headset, texts and settings that aren't in the file yet can't be changed. Not run on the rig
+- [x] Export and import of a wheel or button box, and undo of the last rim measurement (M18, UT-20, UT-43, UT-46). Not run on the rig
+- [x] Desktop and headset save paths (M18); changes take effect as the Configuration table in [architecture.md](architecture.md) says
+- [x] Tests: UT-22 and UT-46, on the Mac with a stand-in for GoogleTest
 - [ ] Run IT-12 and IT-14
 
 **Step 11: Release and acceptance**
@@ -31,7 +32,8 @@
 
 | ID | Module | Check | Pass when | Status |
 | --- | --- | --- | --- | --- |
-| UT-22 | ConfigEditor | Build forms from every schema | Every schema field gets a control | Not run |
+| UT-22 | ConfigEditor | Build forms from every schema | Every schema field gets a control; a wrong value is named and not saved | Pass on the Mac (M18) |
+| UT-46 | DeviceFile | Export a wheel or button box and read it back; restore it | The same device and measurement; nothing else changes; another file is refused with the reason | Pass on the Mac (M18) |
 
 ### Integration tests
 
