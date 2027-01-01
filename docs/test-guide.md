@@ -12,7 +12,7 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M5 | Masks locked to the rig, menu in the headset | Ready to test | 60 min |
 | M6 | Wheel rim measured and masked | Ready to test | 25 min |
 | M7 | Masks turn with the wheel | Ready to test | 30 min |
-| M7b | Wheel found from a picture | Partly built: one licence check | 5 min |
+| M7b | Wheel and button box found in your pictures | Ready to test; the trained search needs your photos | 20 min, then 2 hours for the training |
 | M8 | Move, turn and resize masks by hand | Ready to test | 30 min |
 | M8b | One-time setup, and rigs, wheels and masks of your own | Ready to test | 25 min |
 | M8c | Wheel buttons, button box buttons and keys | Ready to test | 15 min |
@@ -193,13 +193,28 @@ You need a ruler. Do M5 steps 1 to 4 first, because the rim is saved relative to
 
 **Send:** how far it was off at full lock, a slow-motion clip if you can, and the log.
 
-## M7b: the wheel found from a picture
+## M7b: the wheel and button box found in your pictures
 
-**What:** the part that finds a wheel or button box in a picture is built and passes its tests on made-up pictures. Loading your own picture and using the headset's cameras are not built, because they depend on your licence.
+**What:** the launcher opens a picture, marks the steering wheel and the button box in it, and gives their masks the right size. On any background this needs a model trained on your own photos. Without one, it finds a single part on a plain background.
+
+**Part 1: without a model (10 min)**
+
+1. Put the button box, or a wheel, alone on a plain sheet or table and photograph it from straight ahead. Copy the JPEG to the PC.
+2. In the launcher, open **Find in a picture** and click **Open a picture...**. A box is drawn around the part, and its edge is followed.
+3. Measure the part's width with a ruler, type it in, and click **Use this size**. In **Masks** the size has changed and the place hasn't. The height is at most 10 mm off the ruler's.
+4. Open a picture with nothing in it. The launcher says that it found nothing, and no mask changes.
+
+**Part 2: train it on your rig (2 hours, mostly waiting)**
+
+1. Take about 200 photos: 120 with the wheel and the button box both in view, 30 of each wheel alone, 30 of the button box alone, and 20 with neither. Most of them from the driver's seat, in different light and at different distances, and a third with your hands on the wheel. Put them in one folder on the PC.
+2. Mark the parts and train as `tools/part-detector/README.md` in the repository says. The photos stay on your PC.
+3. Restart the launcher and open ten new photos that weren't used. Both parts are marked in at least nine of them, and nothing else is.
+
+**Part 3: your licence, for the later search with the headset's cameras**
 
 1. In Varjo Base, look for anything that says the camera stream (also called raw camera data) is allowed or not allowed with your licence.
 
-**Send:** a screenshot of what Varjo Base says about your licence and the cameras.
+**Send:** what the training printed at the end, a screenshot of one marked photo, and a screenshot of what Varjo Base says about the cameras.
 
 ## M8: move, turn and resize masks by hand
 

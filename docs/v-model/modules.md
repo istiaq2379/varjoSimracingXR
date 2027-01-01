@@ -19,6 +19,8 @@ Twenty-five modules, grouped by subsystem; the integration layer's modules are s
 | Detection | HandMask | Capsules from hand joints | Fallback volume when joints are invalid | UT-13 |
 | Detection | PoseFilter | Smooths hand poses | One Euro filter; on or off in pipeline.json, its numbers in rig.json (`hands`) | UT-21 |
 | Detection | MaskGeometry | Meshes for mask volumes | Grow masks by inflating sizes and radii, never by pushing faces out | UT-08 |
+| Detection | OutlineFinder | The outline and size of one part in a picture (M7b) | Plain background, largest part, outer edge; its place in the camera pictures by search | UT-40 |
+| Detection | PartDetector | The wheel and the button box in any loaded picture (M7b) | RF-DETR Nano trained on the person's own pictures, run with ONNX Runtime on the processor in the launcher only; the part's own edge inside each box; OutlineFinder alone without a model | UT-48 |
 | Varjo integration | LayerDispatch | Loader negotiation and the dispatch chain; hands the hooked calls to FrameHook; enables the extensions the layer needs | Written from the OpenXR loader spec, with OpenXR-Layer-Template as a reference; calls the layer doesn't hook go straight to the next layer; if its own setup fails, it steps aside | UT-24 |
 | Varjo integration | FrameHook | What the layer does in the hooked calls: off, pass-through, masking | Any error falls back to pass-through | UT-15 |
 | Varjo integration | MaskRenderer | Draws the masks for the chosen route | Alpha in the game frame or a passthrough mesh, picked in pipeline.json | UT-14 |

@@ -8,6 +8,9 @@ What the installer contains that others wrote, and under which licence. Checked 
 | OpenXR headers and loader 1.1, by The Khronos Group Inc. | The layer, the launcher and the bench | Apache 2.0 (the project also offers MIT) | `varjo-openxr/vendor/OpenXR/licenses`, `varjo-openxr/vendor/OpenXRLoader/licenses` |
 | GLM, by G-Truc Creation | The bench | MIT (or the Happy Bunny License) | `varjo-openxr/vendor/GLM/licenses` |
 | Dear ImGui 1.91.8, by Omar Cornut and contributors | The launcher's window and the headset menu | MIT | `LICENSE.txt` in the Dear ImGui repository |
+| ONNX Runtime 1.32.0, by Microsoft | The launcher, to find the wheel and the button box in a picture (`onnxruntime.dll`) | MIT, and the licences of what it contains | `onnxruntime-LICENSE.txt` and `onnxruntime-ThirdPartyNotices.txt` beside the launcher |
+
+No trained model is in the installer. One trained with `tools/part-detector` starts from RF-DETR Nano by Roboflow (Apache 2.0); add RF-DETR to this list when a model is shipped.
 
 Used only to test, and not in the installer: GoogleTest 1.15.2 (BSD 3-Clause). Part of Windows, and not in the installer: Direct3D, DirectInput and DbgHelp.
 

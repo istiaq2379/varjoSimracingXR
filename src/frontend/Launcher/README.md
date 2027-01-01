@@ -191,15 +191,19 @@ Reads the steering wheel and shares its angle with the layer, which turns the ma
 
 The angle is read every `poll_ms` (input.json, 2 ms) on a thread of its own. When the launcher stops or the wheel goes, the masks keep the last angle.
 
-### 9. Headset menu (M5, SR-14, SR-19)
+### 9. Find in a picture (M7b, SR-20, UT-48)
+
+**Open a picture...** loads a JPEG or PNG and draws a box around each part found. With a trained model (`parts.onnx`, see [tools/part-detector](../../../tools/part-detector/README.md)) that is the wheel and the button box on any background; without one, the one part that stands alone on a plain background, and you say which it is. Type the part's real width, and **Use this size for the ...'s mask** sets its size in `rig.json`. The mask's place doesn't change. The picture is only read, never copied or sent. The limits are launcher.json's `pictureFinder`.
+
+### 10. Headset menu (M5, SR-14, SR-19)
 
 Shows the menu's key, whether the menu is open, the graphics adapter it is drawn on, and in red why there is no menu or which key can't be used. The menu, its keys, moving one mask or all of them, and its settings: [HeadsetMenu](../HeadsetMenu/README.md). A refused `headsetMenu.hotkey` or a broken game list turns only the menu off.
 
-### 10. All settings (M18, SR-14, IF-08, UT-22)
+### 11. All settings (M18, SR-14, IF-08, UT-22)
 
 Every setting of the seven config files, as their schemas describe them ([Editor](../Editor/README.md)). Choose a file, open its parts, and point at a setting to read what it does. Nothing is written until you click **Save**. A wrong value is named at once and keeps **Save** grey; **Undo changes** goes back to the file. If the file changed meanwhile, nothing is saved and the window says so.
 
-### 11. Run log (IF-09, "Proof of a working change")
+### 12. Run log (IF-09, "Proof of a working change")
 
 
 | Control | What it does |
