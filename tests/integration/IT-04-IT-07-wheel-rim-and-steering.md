@@ -36,7 +36,7 @@
 
 ## Part B: the rim (IT-07, SR-02)
 
-5. Start the bench from the launcher, headset on, sitting as you drive, wheel straight.
+5. In the launcher's **Bench** section, make sure the arguments include `--use-hands`, then start the bench. Headset on, sitting as you drive, wheel straight.
 6. Press `o`. Passthrough comes on. Hold the rim with the hand the bench names, still, until a cube appears. Repeat around the rim, at least 8 places spread over the whole circle. `u` takes the last one back, `l` changes the hand, `p` takes a point at once.
 7. Read the fit the bench prints: radius and error. Measure the real rim with a ruler, middle of the grip to middle of the grip, and halve it. Write down both. Press Enter to save.
 8. Look at the rim with the outline view on (**Masks in games**). Is the line within 10 mm of the real rim all the way round? Photograph the top, both sides and the bottom: `01` to `04`.

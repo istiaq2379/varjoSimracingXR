@@ -44,10 +44,10 @@
 | UT-01 | RigConfig | Save, then load every primitive type in rig.json | Config identical | Not run |
 | UT-02 | ConfigLoader | Load a file that isn’t valid JSON | Error logged, last good config kept | Pass (7f543f9) |
 | UT-03 | ConfigStore | Resolve the config folder from two working directories | Same absolute path | Not run |
-| UT-04 | RigKinematics | Derive the hub axis from a rim tilted −0.35 rad | Axis within 0.1° of the rim normal | Not run |
-| UT-05 | RigKinematics | Move the rim 50 mm | Hub centre moves 50 mm with it | Not run |
-| UT-06 | RigKinematics | Steering −1, 0, 1 with a 900° range | −450°, 0°, 450° about the hub axis | Not run |
-| UT-07 | WheelInput | Raw axis at min, centre, max and out of range | −1, 0, 1, clamped | Not run |
+| UT-04 | RigKinematics | Derive the hub axis from a rim tilted −0.35 rad | Axis within 0.1° of the rim normal | Pass (044a7bd) |
+| UT-05 | RigKinematics | Move the rim 50 mm | Hub centre moves 50 mm with it | Pass (044a7bd) |
+| UT-06 | RigKinematics | Steering −1, 0, 1 with a 900° range | −450°, 0°, 450° about the hub axis | Pass (044a7bd) |
+| UT-07 | WheelInput | Raw axis at min, centre, max and out of range | −1, 0, 1, clamped | Pass (044a7bd) |
 | UT-08 | MaskGeometry | Inflate a box and a cylinder by 10 mm | Closed mesh, sizes grow 20 mm, no gaps at edges | Not run |
 | UT-09 | Calibration | Pinch a rim point with the wheel turned 90° | Rim is grabbed | Not run |
 | UT-10 | Calibration | Check the key map in input.json | No key bound to two actions | Not run |
@@ -56,11 +56,11 @@
 | UT-13 | HandMask | 26 valid joints, then all joints invalid | Capsules, then the fallback volume | Not run |
 | UT-18 | ConfigLoader | Load a file that breaks its schema | Refused; the error names the field | Not run |
 | UT-19 | Pipeline | pipeline.json with one known and one unknown component | Known one built; load fails naming the unknown one | Not run |
-| UT-20 | WheelCalibration | Fit 12 rim points with 1 mm noise | Centre within 1 mm, axis within 0.2° | Not run |
+| UT-20 | WheelCalibration | Fit 12 rim points with 1 mm noise | Centre within 1 mm, axis within 0.2° | Pass (044a7bd) |
 | UT-21 | PoseFilter | Still pose with jitter, then a fast move | Jitter cut at rest; lag under 1 frame at speed | Not run |
 | UT-38 | HeadsetPanel | Open, update and close the menu, then stop the launcher, keep the texture busy, and have the runtime refuse the frame | Quad added only while open; the game's frame always goes down; masks unaffected | Pass |
 | UT-39 | HeadsetMenu | Read good and refused `headsetMenu` sections; press each key with the menu open and closed | A key without Ctrl, Alt or Win accepted here only; the Down of Shift+Down doesn't move the selection; keys other than the menu key do nothing while it is closed; each press does one thing | Pass |
-| UT-42 | WheelReader | Choose a wheel, turn it lock to lock, unplug it and plug it in again; save the settings, also over a broken file | The layer gets the angle, and the last one while the wheel is gone; a broken file is never written over | Not run |
+| UT-42 | WheelReader | Choose a wheel, turn it lock to lock, unplug it and plug it in again; save the settings, also over a broken file | The layer gets the angle, and the last one while the wheel is gone; a broken file is never written over | Pass (044a7bd) |
 
 ### Integration tests
 
