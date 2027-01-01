@@ -50,6 +50,7 @@ void GestureRecognizer::update(size_t handIndex, const XrHandJointLocationEXT* j
     if (!hand.tracked) {
         hand.pinchReleased = m_wasPinching[handIndex];
         hand.pinching = false;
+        hand.tipsMeasured = false;
         m_wasPinching[handIndex] = false;
         return;
     }
@@ -64,6 +65,7 @@ void GestureRecognizer::update(size_t handIndex, const XrHandJointLocationEXT* j
     hand.pinchPose.position = {(thumb.pose.position.x + index.pose.position.x) * 0.5f, (thumb.pose.position.y + index.pose.position.y) * 0.5f,
         (thumb.pose.position.z + index.pose.position.z) * 0.5f};
     hand.pinchPose.orientation = palm.pose.orientation;
+    hand.tipsMeasured = (thumb.locationFlags & index.locationFlags & XR_SPACE_LOCATION_POSITION_TRACKED_BIT) != 0;
 
     hand.pinchStarted = hand.pinching && !m_wasPinching[handIndex];
     hand.pinchReleased = !hand.pinching && m_wasPinching[handIndex];

@@ -15,6 +15,9 @@
 #include "HandGestures.hpp"
 #include "SeatedAnchor.hpp"
 #include "KeyQueue.hpp"
+#include "RimCapture.hpp"
+#include "ConfigStore.h"
+#include "FileAccess.h"
 
 #pragma comment(lib, "d3dcompiler.lib")
 #pragma comment(lib, "d3d11.lib")
@@ -102,6 +105,16 @@ Key gotKey(char* rawChar = nullptr)
         case 'c': return Recentre;
         default: return NOOP;
     }
+}
+
+srxr::detection::Pose toRigPose(const XrPosef& pose)
+{
+    return {{pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w}, {pose.position.x, pose.position.y, pose.position.z}};
+}
+
+Cube cubeAt(const srxr::detection::Vec3& position, float scale)
+{
+    return Cube{XrPosef{{0.0f, 0.0f, 0.0f, 1.0f}, {position.x, position.y, position.z}}, scale, 1.0f, false};
 }
 
 bool shouldLogControllersNow()
@@ -715,6 +728,14 @@ int main(int argc, char** argv)
     XrSpace headSpace;
     XRCHECK(xrCreateReferenceSpace(session, &headSpaceCreateInfo, &headSpace));
 
+    // The room, where the layer keeps the rig's centre; for the rim calibration only.
+    XrReferenceSpaceCreateInfo stageSpaceCreateInfo{XR_TYPE_REFERENCE_SPACE_CREATE_INFO, nullptr, XR_REFERENCE_SPACE_TYPE_STAGE, identity};
+    XrSpace stageSpace = XR_NULL_HANDLE;
+    if (XR_FAILED(xrCreateReferenceSpace(session, &stageSpaceCreateInfo, &stageSpace))) {
+        stageSpace = XR_NULL_HANDLE;
+        printf("No STAGE space: the rim calibration can't take points\n");
+    }
+
 #pragma endregion Boilerplate
 
 #pragma region Hand Tracking
@@ -903,6 +924,12 @@ int main(int argc, char** argv)
 
     RigCalibration rigCalibration(rigCalibrationPath);
     GestureRecognizer gestureRecognizer;
+    RimCapture rimCapture({srxr::config::resolveConfigFolderFromSystem().path, srxr::config::readFileFromDisk,
+                              [](const std::filesystem::path& file, const std::string& text, std::string& error) {
+                                  return srxr::frontend::writeFileAtomic(file, text, {}, error);
+                              },
+                              [](const std::string& line) { printf("%s\n", line.c_str()); }},
+        handTrackingProperties.supportsHandTracking == XR_TRUE);
     rigCalibration.printHelp();
     renderer->setRigConfig(rigCalibration.config());
     rigCalibration.clearConfigDirty();
@@ -921,7 +948,11 @@ int main(int argc, char** argv)
         if (!renderer->showWindow()) break;
 
         if (rawKey != 0) {
-            rigCalibration.handleKey(rawKey);
+            if (rimCapture.handleKey(rawKey)) {
+                key = NOOP;  // p is its own key meanwhile, not the passthrough one
+            } else {
+                rigCalibration.handleKey(rawKey);
+            }
         }
 
         if (viewOffsetAvailable && (key == ViewOffset)) {
@@ -1183,6 +1214,28 @@ int main(int argc, char** argv)
         for (HandGesture& hand : gesturesInRig.hands) {
             hand.pinchPose = composePose(appToRig, hand.pinchPose);
         }
+        if (rimCapture.active()) {
+            std::optional<srxr::detection::Pose> stageInApp;
+            XrSpaceLocation stageLocation{XR_TYPE_SPACE_LOCATION};
+            const XrSpaceLocationFlags needed = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
+            if (stageSpace != XR_NULL_HANDLE &&
+                XR_SUCCEEDED(xrLocateSpace(stageSpace, appSpace, frameState.predictedDisplayTime, &stageLocation)) &&
+                (stageLocation.locationFlags & needed) == needed) {
+                stageInApp = toRigPose(stageLocation.pose);
+            }
+            RimCapture::Hands hands;
+            for (size_t i = 0; i < hands.size(); i++) {
+                const HandGesture& hand = gestureRecognizer.state().hands[i];
+                if (hand.tracked && hand.tipsMeasured) hands[i] = toRigPose(hand.pinchPose).position;
+            }
+            rimCapture.update(stageInApp, hands, static_cast<double>(frameState.predictedDisplayTime) * 1e-9);
+
+            const RimCapture::Drawing drawing = rimCapture.drawing();  // a cube of scale 1 is 0.2 m wide
+            for (const srxr::detection::Vec3& point : drawing.points) cubes.emplace_back(cubeAt(point, 0.06f));
+            for (const srxr::detection::Vec3& piece : drawing.ring) cubes.emplace_back(cubeAt(piece, 0.02f));
+            if (drawing.hand) cubes.emplace_back(cubeAt(*drawing.hand, 0.03f));
+            gesturesInRig = GestureState{};  // the hand on the rim must not grab a shape
+        }
         rigCalibration.updateGestures(gesturesInRig);
         if (rigCalibration.configDirty()) {
             renderer->setRigConfig(rigCalibration.config());
@@ -1191,6 +1244,10 @@ int main(int argc, char** argv)
         // The renderer applies the calibrated rig pose, then this one: the seated anchor.
         RigState rigState = rigCalibration.makeState(0.0f);
         rigState.rigPose = composePose(seatedAnchor, rigState.rigPose);
+        if (rimCapture.active()) {  // only passthrough, the points and the ring
+            rigState.visible = false;
+            rigState.virtualEnvironment = false;
+        }
         renderer->updateRigState(rigState);
 
         bool foveationActive = false;
@@ -1287,7 +1344,7 @@ int main(int argc, char** argv)
         layer.viewCount = static_cast<uint32_t>(projectionLayerViews.size());
         layer.views = projectionLayerViews.data();
         layer.layerFlags =
-            (enablePassthrough && environmentBlendMode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND) ? XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT : 0;
+            ((enablePassthrough || rimCapture.active()) && environmentBlendMode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND) ? XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT : 0;
         XrCompositionLayerBaseHeader* layers[] = {reinterpret_cast<XrCompositionLayerBaseHeader*>(&layer)};
 
         XrFrameEndInfo frameEndInfo{XR_TYPE_FRAME_END_INFO};

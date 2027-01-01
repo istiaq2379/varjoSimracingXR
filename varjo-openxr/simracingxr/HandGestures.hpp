@@ -10,6 +10,7 @@
 
 struct HandGesture {
     bool tracked = false;
+    bool tipsMeasured = false;  // thumb and index tip are tracked now, not a guess; pinchPose can be measured with
     bool pinching = false;
     bool pinchStarted = false;   // rising edge this frame
     bool pinchReleased = false;  // falling edge this frame

@@ -314,6 +314,7 @@ void RigCalibration::printHelp() const
         "  v      toggle virtual environment (opaque void) on/off\n"
         "  j      toggle hand gesture editing\n"
         "  w      write calibration to disk\n"
+        "  o      measure the real wheel rim with your hand (needs --use-hands) and save it to rig.json\n"
         "  h      this help\n"
         "  ESC    quit\n"
         "\nHand gestures (needs --use-hands):\n"

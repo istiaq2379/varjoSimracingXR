@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.12.4)
+cmake_minimum_required(VERSION 3.20)
 
 project(SimRacingXR)
 set(CMAKE_CXX_STANDARD 17)
@@ -56,5 +56,14 @@ target_compile_definitions(${_target} PRIVATE
     SRXR_LAYER_ENABLE_ENV="${SRXR_LAYER_ENABLE_ENV}"
     SRXR_LAYER_DISABLE_ENV="${SRXR_LAYER_DISABLE_ENV}")
 
+# The rim calibration (RimCapture, M6) writes rig.json and calibration.json as the rest of
+# SimRacingXR reads them: srxr_config and srxr_detection, and the launcher's file helper.
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../src/detection" "${CMAKE_CURRENT_BINARY_DIR}/detection" EXCLUDE_FROM_ALL)
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../src/config" "${CMAKE_CURRENT_BINARY_DIR}/config" EXCLUDE_FROM_ALL)
+set(_launcher_dir "${CMAKE_CURRENT_SOURCE_DIR}/../src/frontend/Launcher")
+target_sources(${_target} PRIVATE "${_launcher_dir}/FileAccess.cpp")
+set_source_files_properties("${_launcher_dir}/FileAccess.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+target_include_directories(${_target} PRIVATE "${_launcher_dir}")
+
 # d3d11, dxgi and d3dcompiler are linked with #pragma comment(lib, ...) in main.cpp.
-target_link_libraries(${_target} OpenXR OpenXRLoader GLM "pathcch.lib" "shlwapi.lib" windowscodecs)
+target_link_libraries(${_target} srxr_config srxr_detection OpenXR OpenXRLoader GLM "pathcch.lib" "shlwapi.lib" windowscodecs)
