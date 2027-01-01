@@ -17,6 +17,8 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -267,6 +269,37 @@ TEST(MaskFormatsRtv, UT35_TypelessTexturesGetTheGamesTypedFormat)
     // TYPELESS itself is not a typed format to draw through.
     EXPECT_FALSE(srxr::mask::isSupportedTypedFormat(R8G8B8A8_TYPELESS));
     EXPECT_FALSE(srxr::mask::isSupportedTypedFormat(B8G8R8A8_TYPELESS));
+}
+
+TEST(MaskFormatsColour, UT49_EveryFormatGivesItsLinearColour)
+{
+    const auto colour = [](int64_t format, auto... parts) {
+        const auto texel = std::array{parts...};
+        EXPECT_EQ(sizeof(texel), srxr::mask::texelBytes(format)) << format;
+        std::array<float, 3> rgb{{-1.0f, -1.0f, -1.0f}};
+        EXPECT_TRUE(srxr::mask::linearColour(format, texel.data(), rgb.data())) << format;
+        return rgb;
+    };
+    const auto near = [](const std::array<float, 3>& rgb, float r, float g, float b) {
+        EXPECT_NEAR(r, rgb[0], 1e-3f);
+        EXPECT_NEAR(g, rgb[1], 1e-3f);
+        EXPECT_NEAR(b, rgb[2], 1e-3f);
+    };
+    using U8 = uint8_t;
+    near(colour(28, U8{255}, U8{51}, U8{0}, U8{9}), 1.0f, 0.2f, 0.0f);
+    near(colour(29, U8{255}, U8{188}, U8{0}, U8{9}), 1.0f, 0.5029f, 0.0f);
+    near(colour(87, U8{0}, U8{51}, U8{255}, U8{9}), 1.0f, 0.2f, 0.0f);
+    near(colour(91, U8{0}, U8{188}, U8{255}, U8{9}), 1.0f, 0.5029f, 0.0f);
+    near(colour(24, uint32_t{1023u | (512u << 10) | (0u << 20) | (3u << 30)}), 1.0f, 0.5005f, 0.0f);
+    near(colour(11, uint16_t{65535}, uint16_t{13107}, uint16_t{0}, uint16_t{1}), 1.0f, 0.2f, 0.0f);
+    near(colour(10, uint16_t{0x3C00}, uint16_t{0x3800}, uint16_t{0xBC00}, uint16_t{0}), 1.0f, 0.5f, 0.0f);
+    near(colour(2, 2.5f, 0.5f, -1.0f, 1.0f), 2.5f, 0.5f, 0.0f);
+
+    const uint16_t infinite[4] = {0x7C00, 0, 0, 0};
+    float rgb[3];
+    EXPECT_FALSE(srxr::mask::linearColour(10, infinite, rgb));
+    EXPECT_FALSE(srxr::mask::linearColour(27, infinite, rgb)) << "a typeless format has no colour";
+    EXPECT_EQ(0u, srxr::mask::texelBytes(26));
 }
 
 TEST(MaskFormatsRtv, UT35_FormatsWithoutAlphaCantBeMasked)

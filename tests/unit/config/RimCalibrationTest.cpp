@@ -418,3 +418,59 @@ TEST(ApplyRimFit, UT01_ARefusedFitChangesNothing)
     refused(shippedRig(), fitOf({0, std::numeric_limits<float>::quiet_NaN(), -0.5f}, {0, 0, -1}, 0.16f), "position_m");
 }
 }  // namespace
+
+TEST(RigLight, UT01_TheLightIsOptionalOffAndSurvivesSaving)
+{
+    cfg::RigConfig rig = shippedRig();
+    EXPECT_FALSE(rig.rigs[0].light.has_value());
+    EXPECT_EQ(std::string::npos, cfg::rigToJson(rig).find("\"light\"")) << "not written when the file had none";
+    EXPECT_FALSE(cfg::activeMasks(rig).light.enabled);
+
+    const cfg::RigConfig without = rig;
+    cfg::LightConfig light;
+    light.enabled = true;
+    light.strength = 0.9;
+    light.darkest = 0.3;
+    light.tint = 0.4;
+    light.darkLevel = 0.01;
+    light.brightLevel = 0.3;
+    light.grey = 0.2;
+    light.adaptS = 0.7;
+    light.area = {{0.1, 0.15, 0.95, 0.5}};
+    rig.rigs[0].light = light;
+    EXPECT_TRUE(rig != without);
+    cfg::ConfigLoader loader(srxr_config_test::absoluteTestFolder());
+    std::string error;
+    ASSERT_TRUE(cfg::registerRigFile(loader, error)) << error;
+    const cfg::LoadResult checked = loader.check("rig.json", cfg::rigToJson(rig));
+    ASSERT_TRUE(checked.accepted) << checked.error;
+    cfg::RigConfig again;
+    ASSERT_TRUE(cfg::rigFromJson(*checked.config, again, error)) << error;
+    EXPECT_TRUE(again == rig);
+    const srxr::detection::GameLightSettings used = cfg::activeMasks(again).light;
+    EXPECT_TRUE(used.enabled);
+    EXPECT_FLOAT_EQ(0.9f, used.strength);
+    EXPECT_FLOAT_EQ(0.3f, used.darkest);
+    EXPECT_FLOAT_EQ(0.4f, used.tint);
+    EXPECT_FLOAT_EQ(0.01f, used.darkLevel);
+    EXPECT_FLOAT_EQ(0.3f, used.brightLevel);
+    EXPECT_FLOAT_EQ(0.2f, used.grey);
+    EXPECT_FLOAT_EQ(0.7f, used.adaptS);
+    EXPECT_FLOAT_EQ(0.95f, used.area[2]);
+
+    const auto refused = [&](const cfg::LightConfig& bad, const char* field) {
+        rig.rigs[0].light = bad;
+        const cfg::LoadResult result = loader.check("rig.json", cfg::rigToJson(rig));
+        EXPECT_FALSE(result.accepted) << field;
+        EXPECT_NE(std::string::npos, result.error.find(std::string("/rigs/0/light/") + field)) << result.error;
+    };
+    cfg::LightConfig bad = light;
+    bad.darkLevel = bad.brightLevel;
+    refused(bad, "dark_level");
+    bad = light;
+    bad.area = {{0.5, 0.1, 0.5, 0.9}};
+    refused(bad, "area");
+    bad = light;
+    bad.darkest = 0.0;  // a mask that shows nothing
+    refused(bad, "darkest");
+}

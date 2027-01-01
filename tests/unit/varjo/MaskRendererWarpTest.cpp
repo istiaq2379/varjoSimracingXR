@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -938,4 +939,75 @@ TEST_F(MaskRendererWarpMesh, UT14_StartRefusesBadAlphasAndUpdateBeforeStart)
     noAlphas.alphas.clear();
     ASSERT_TRUE(startWith(noAlphas, true, 0, 0, error)) << error.text;
     checkBoxes(drawFresh(1), {{0.25f, 0.0f}}, true);
+}
+
+// UT-49: the light on the card. The game's picture is one colour; the box is cut, then the
+// veil is laid over what the camera will show there, and only there.
+TEST_F(MaskRendererWarp, UT49_TheVeilLiesInsideTheMaskAndThePictureIsMeasured)
+{
+    srxr::MaskRendererError error;
+    ASSERT_TRUE(start(true, error)) << error.text;
+    ASSERT_TRUE(m_renderer->canLight());
+    ComPtr<ID3D11Texture2D> texture;
+    ASSERT_NO_FATAL_FAILURE(makeTexture(texture, DXGI_FORMAT_R8G8B8A8_UNORM, 192, 96));
+    ComPtr<ID3D11RenderTargetView> view;
+    ASSERT_TRUE(SUCCEEDED(m_device->CreateRenderTargetView(texture.get(), nullptr, view.put())));
+    const float game[4] = {0.2f, 0.4f, 0.6f, 1.0f};  // 51, 102, 153
+    m_context->ClearRenderTargetView(view.get(), game);
+    void* textures[] = {texture.get()};
+    ASSERT_TRUE(m_renderer->addSwapchain(1, swapchainDesc(DXGI_FORMAT_R8G8B8A8_UNORM, 192, 96), textures, 1, error)) << error.text;
+    const srxr::MaskEyeDraw eye = eyeDraw(96, 0, 96, 96);  // the right half only
+
+    srxr::MaskLight light;
+    light.on = true;
+    const float veil[4] = {0.2f, 0.1f, 0.0f, 0.6f};
+    const float area[4] = {0.0f, 0.0f, 1.0f, 1.0f};  // up to the very edge
+    std::copy(veil, veil + 4, light.veil);
+    std::copy(area, area + 4, light.area);
+    m_renderer->setLight(light);
+    ASSERT_TRUE(m_renderer->draw(1, 0, &eye, 1, error)) << error.text;
+    const auto got = readBack(texture.get());
+    ASSERT_EQ(1u, got.size());
+    int failures = 0, inside = 0;
+    for (int y = 0; y < 96; ++y) {
+        for (int x = 0; x < 192; ++x) {
+            const Pixel& p = got[0][static_cast<size_t>(y) * 192 + x];
+            const Where at = x < 96 ? Where::Outside : where(x, y, eye);
+            if (at == Where::Edge) continue;
+            inside += at == Where::Inside ? 1 : 0;
+            const int want[4] = {51, at == Where::Inside ? 26 : 102, at == Where::Inside ? 0 : 153, at == Where::Inside ? 153 : 255};
+            for (int c = 0; c < 4; ++c) {
+                if (std::abs(want[c] - p.c[c]) > 1 && failures++ < 5) ADD_FAILURE() << x << ", " << y << " part " << c << ": " << int(p.c[c]) << ", not " << want[c];
+            }
+        }
+    }
+    EXPECT_EQ(0, failures);
+    EXPECT_GT(inside, 0);
+
+    // The measurement was copied before the first draw, and comes once.
+    float rgb[3] = {};
+    bool measured = false;
+    for (int i = 0; i < 200 && !measured; ++i) {
+        m_renderer->setLight(light);
+        ASSERT_TRUE(m_renderer->draw(1, 0, &eye, 1, error)) << error.text;
+        m_context->Flush();
+        measured = m_renderer->takeLight(rgb);
+        Sleep(1);
+    }
+    ASSERT_TRUE(measured);
+    EXPECT_NEAR(0.2f, rgb[0], 0.003f);
+    EXPECT_NEAR(0.4f, rgb[1], 0.003f);
+    EXPECT_NEAR(0.6f, rgb[2], 0.003f);
+    EXPECT_FALSE(m_renderer->takeLight(rgb)) << "the same one isn't given twice";
+
+    // Off again: alpha only.
+    m_context->ClearRenderTargetView(view.get(), game);
+    m_renderer->setLight(srxr::MaskLight{});
+    ASSERT_TRUE(m_renderer->draw(1, 0, &eye, 1, error)) << error.text;
+    const auto plain = readBack(texture.get());
+    ASSERT_EQ(1u, plain.size());
+    const Pixel& middle = plain[0][static_cast<size_t>(48) * 192 + 144];
+    EXPECT_EQ(51, middle.c[0]);
+    EXPECT_EQ(153, middle.c[2]);
+    EXPECT_EQ(0, middle.c[3]);
 }

@@ -18,6 +18,7 @@ add_executable(ut_varjo_framehook
     "${CMAKE_CURRENT_LIST_DIR}/FrameHookLayerTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/FrameHookSpacesTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/HandTrackingTest.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/GameLightHookTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/RigAnchorStoreTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/RigMasksTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/MeshUploadTest.cpp"

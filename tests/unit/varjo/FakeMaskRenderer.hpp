@@ -70,6 +70,11 @@ struct FakeRenderer {
     uint32_t handVertices = 0;  // the latest call's; 0: no hands drawn
     uint32_t handIndices = 0;
     float handFirst[3] = {};    // its first vertex
+    bool canLight = true;        // set by the test
+    bool lightMeasured = false;  // set by the test: the next takeLight gives lightRgb
+    float lightRgb[3] = {};
+    int setLightCalls = 0;
+    srxr::MaskLight light;       // the latest
     int addSwapchainCalls = 0;
     uint32_t swapchainCount = 0;
     FakeRendererSwapchain swapchains[kMaxFakeRendererSwapchains];

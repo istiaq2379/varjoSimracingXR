@@ -73,6 +73,21 @@ public:
         return r.handsResult;
     }
 
+    bool canLight() const override { return g_renderer.canLight; }
+    void setLight(const srxr::MaskLight& light) override
+    {
+        ++g_renderer.setLightCalls;
+        g_renderer.light = light;
+    }
+    bool takeLight(float rgb[3]) override
+    {
+        FakeRenderer& r = g_renderer;
+        if (!r.lightMeasured) return false;
+        r.lightMeasured = false;
+        for (int i = 0; i < 3; ++i) rgb[i] = r.lightRgb[i];
+        return true;
+    }
+
     bool addSwapchain(uint64_t key, const srxr::MaskSwapchainDesc& desc, void* const* textures, uint32_t textureCount,
         srxr::MaskRendererError& error) override
     {

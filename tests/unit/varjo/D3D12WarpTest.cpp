@@ -285,6 +285,52 @@ TEST_F(D3D12Warp, UT14_CutsTheBoxIntoBothEyesOfAD3D12Image)
     renderer->endSession();
 }
 
+TEST_F(D3D12Warp, UT49_LaysTheVeilAndMeasuresAD3D12Image)
+{
+    const auto renderer = srxr::makeD3D12MaskRenderer();
+    ASSERT_TRUE(renderer != nullptr);
+    srxr::MaskRendererError error;
+    ASSERT_TRUE(renderer->startSession(session(), error)) << error.text;
+    ASSERT_TRUE(renderer->canLight());
+    ComPtr<ID3D12Resource> texture = image(DXGI_FORMAT_R8G8B8A8_TYPELESS, kSize, kSize, 2);
+    ASSERT_TRUE(texture != nullptr);
+    ASSERT_NO_FATAL_FAILURE(fill(texture.Get(), 0));
+    ASSERT_NO_FATAL_FAILURE(fill(texture.Get(), 1));
+    void* textures[1] = {texture.Get()};
+    ASSERT_TRUE(renderer->addSwapchain(7, swapchain(DXGI_FORMAT_R8G8B8A8_UNORM, 2), textures, 1, error)) << error.text;
+    srxr::MaskLight light;
+    light.on = true;
+    light.veil[0] = 0.2f;
+    light.veil[3] = 0.6f;
+    light.area[2] = light.area[3] = 1.0f;
+    const srxr::MaskEyeDraw eyes[] = {eye(0), eye(1)};
+    renderer->setLight(light);
+    ASSERT_TRUE(renderer->draw(7, 0, eyes, 2, error)) << error.text;
+    for (UINT slice = 0; slice < 2; ++slice) {
+        const std::vector<uint32_t> got = read(texture.Get(), slice);
+        ASSERT_EQ(static_cast<size_t>(kSize) * kSize, got.size());
+        const uint32_t middle = got[static_cast<size_t>(kSize / 2) * kSize + kSize / 2];
+        EXPECT_NEAR(51.0, static_cast<double>(middle & 255), 1.0);
+        EXPECT_EQ(0u, (middle >> 8) & 0xFFFF);
+        EXPECT_NEAR(153.0, static_cast<double>(middle >> 24), 1.0);
+        EXPECT_EQ((gamePixel(1, 1, slice) & 0xFFFFFF) | 0xFF000000u, got[kSize + 1]) << "the game's picture stays";
+    }
+    float rgb[3] = {-1.0f, -1.0f, -1.0f};
+    bool measured = false;
+    for (int i = 0; i < 200 && !measured; ++i) {
+        renderer->setLight(light);
+        ASSERT_TRUE(renderer->draw(7, 0, eyes, 2, error)) << error.text;
+        measured = renderer->takeLight(rgb);
+        Sleep(1);
+    }
+    EXPECT_TRUE(measured);
+    for (const float part : rgb) {
+        EXPECT_GE(part, 0.0f);
+        EXPECT_LE(part, 1.0f);
+    }
+    renderer->endSession();
+}
+
 TEST_F(D3D12Warp, UT14_RefusesWhatItCantDrawInto)
 {
     const auto renderer = srxr::makeD3D12MaskRenderer();
