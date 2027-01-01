@@ -414,6 +414,11 @@ private:
     void stopMaskSwitchWatcher() noexcept;   // joins the thread, then every mask is on; safe when none runs
     void stepAside(const char* cause) noexcept;
     bool recordEndFrame(int64_t entered, int64_t before, int64_t after, diagnostics::FrameWindow& window);  // true: a timing window closed
+    void startCrashReports(const XrInstanceCreateInfo& info, PFN_xrGetInstanceProcAddr next, XrInstance instance, LayerMode mode) noexcept;
+    void tellFault() noexcept;  // after a fault in the layer's own work (CrashReporter.h)
+#if defined(SRXR_CRASH_TEST)
+    void crashIfAsked();
+#endif
     void startRecorder(const XrInstanceCreateInfo& info, LayerMode mode) noexcept;  // without it the game runs the same, unrecorded
     void recordWindow(const diagnostics::FrameWindow& window);                      // frame path, once a window; never waits
     void finishRecorder(bool cleanShutdown) noexcept;                               // joins the thread, writes the run health summary
@@ -527,6 +532,7 @@ private:
     // there are no masks (written at instance creation only).
     XrSession m_plainSession = XR_NULL_HANDLE;
     char m_noMasksReason[160] = {};
+    bool m_faultTold = false;  // the frame path's
     std::atomic<bool> m_menuOffTold{false};  // the launcher knows that this session's menu is off
 
     // The headset menu. m_panelMutex is held through the downstream xrEndFrame; that hook

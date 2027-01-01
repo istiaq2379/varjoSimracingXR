@@ -31,6 +31,7 @@
 // menu is off (tellMenuOff) after it let go of m_panelMutex.
 
 #include "FrameHookMasking.h"
+#include "CallNext.h"
 
 #include <algorithm>
 #include <cmath>
@@ -120,9 +121,10 @@ void noteCaught(FrameHookLayer::EntryPoint where) noexcept
 
 XrResult XRAPI_CALL hookPollEvent(XrInstance instance, XrEventDataBuffer* eventData)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().pollEvent(instance, eventData);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaught(FrameHookLayer::EntryPoint::PollEvent);
         return XR_ERROR_RUNTIME_FAILURE;
     }
@@ -130,9 +132,10 @@ XrResult XRAPI_CALL hookPollEvent(XrInstance instance, XrEventDataBuffer* eventD
 
 XrResult XRAPI_CALL hookCreateReferenceSpace(XrSession session, const XrReferenceSpaceCreateInfo* createInfo, XrSpace* space)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().createReferenceSpace(session, createInfo, space);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaught(FrameHookLayer::EntryPoint::CreateReferenceSpace);
         return XR_ERROR_RUNTIME_FAILURE;
     }
@@ -307,7 +310,10 @@ XrResult FrameHookLayer::pollEvent(XrInstance instance, XrEventDataBuffer* event
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: handed out only when next exists
     }
-    const XrResult result = next(instance, eventData);
+    if (diagnostics::layerFaulted()) {
+        return callNext(next, instance, eventData);
+    }
+    const XrResult result = callNext(next, instance, eventData);
     // The game gets the event as it is; the layer only looks at it. XR_EVENT_UNAVAILABLE is
     // a success code that leaves the buffer alone.
     if (result != XR_SUCCESS || eventData == nullptr || eventData->type != XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING) {
@@ -337,7 +343,10 @@ XrResult FrameHookLayer::createReferenceSpace(XrSession session, const XrReferen
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: handed out only when next exists
     }
-    const XrResult result = next(session, createInfo, space);
+    if (diagnostics::layerFaulted()) {
+        return callNext(next, session, createInfo, space);
+    }
+    const XrResult result = callNext(next, session, createInfo, space);
     if (XR_FAILED(result) || createInfo == nullptr || space == nullptr) {
         return result;
     }

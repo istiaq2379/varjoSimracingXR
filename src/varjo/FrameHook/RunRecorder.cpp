@@ -71,6 +71,22 @@ decltype(diagnostics::RecorderSetup::settings) recorderSettingsFrom(std::filesys
     };
 }
 
+diagnostics::CrashSetup systemCrashSetup(const std::filesystem::path& logFolder, const std::string& game)
+{
+    diagnostics::CrashSetup setup;
+    setup.folder = logFolder;
+    setup.program = game;
+    setup.date = timeText("%Y-%m-%dT%H:%M:%SZ", true);
+    setup.fileStamp = timeText("%Y%m%d-%H%M%S", false);
+    config::ConfigLoader loader(systemRigMaskSource().folder, config::readFileFromDisk);
+    const config::DiagnosticsLoad load = config::loadDiagnosticsConfig(loader);  // the recorder logs what is wrong with it
+    if (load.ok) {
+        setup.keep = load.config.keepCrashes;
+        setup.withData = load.config.crashDumpWithData;
+    }
+    return setup;
+}
+
 diagnostics::RecorderSetup systemRecorderSetup(const std::filesystem::path& logFolder)
 {
     diagnostics::RecorderSetup setup;
@@ -79,6 +95,7 @@ diagnostics::RecorderSetup systemRecorderSetup(const std::filesystem::path& logF
     setup.clockNs = [] {
         return static_cast<int64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
     };
+    setup.crash = [] { return diagnostics::crashReporterOn() ? std::optional<bool>(diagnostics::crashReported()) : std::nullopt; };
     setup.date = timeText("%Y-%m-%dT%H:%M:%SZ", true);
     setup.fileStamp = timeText("%Y%m%d-%H%M%S", false);
     const RigMaskSource source = systemRigMaskSource();  // the config folder, resolved the same way

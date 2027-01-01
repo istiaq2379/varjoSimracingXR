@@ -64,4 +64,11 @@ add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../src/config" "${CMAKE_CURRENT_BI
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../src/frontend" "${CMAKE_CURRENT_BINARY_DIR}/frontend" EXCLUDE_FROM_ALL)
 
 # d3d11, dxgi and d3dcompiler are linked with #pragma comment(lib, ...) in main.cpp.
-target_link_libraries(${_target} srxr_calibration_logic srxr_panelshare srxr_config srxr_detection OpenXR OpenXRLoader GLM "pathcch.lib" "shlwapi.lib" windowscodecs)
+# The report of a crash (M19, SR-16), and symbols for the release build so that it can be read.
+if(NOT TARGET srxr_crash)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../src/diagnostics/CrashReporter" "${CMAKE_CURRENT_BINARY_DIR}/crash" EXCLUDE_FROM_ALL)
+endif()
+target_compile_options(${_target} PRIVATE "$<$<CONFIG:Release>:/Zi>")
+target_link_options(${_target} PRIVATE "$<$<CONFIG:Release>:/DEBUG>" "$<$<CONFIG:Release>:/OPT:REF>" "$<$<CONFIG:Release>:/OPT:ICF>")
+
+target_link_libraries(${_target} srxr_crash srxr_calibration_logic srxr_panelshare srxr_config srxr_detection OpenXR OpenXRLoader GLM "pathcch.lib" "shlwapi.lib" windowscodecs)

@@ -128,6 +128,10 @@ struct FrameHookSettings {
     // masks, and the game's instance is created exactly as it asked.
     std::function<bool()> wantHandTracking;
 
+    // Sets up the dump and record of a crash (CrashReporter.h, SR-16), with the game's name.
+    // Called at each instance creation, modes passthrough and mask. Empty: none.
+    std::function<bool(const std::string& game, std::string& error)> startCrashReports;
+
     // What records the run once a second (RunRecorder.h; SR-07, SR-08). Called once at instance
     // creation, modes passthrough and mask. Empty: nothing is recorded.
     std::function<diagnostics::RecorderSetup()> recorderSetup;

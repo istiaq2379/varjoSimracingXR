@@ -16,6 +16,18 @@ endif()
 
 option(SRXR_BUILD_LAYER_DLL "Build the API layer DLL and its manifest" ON)
 
+option(SRXR_CRASH_TEST "A layer for ST-10 only: a file named crash-test in the config folder makes it crash" OFF)
+if(MSVC)
+    if(CMAKE_CXX_FLAGS MATCHES "/EHsc")
+        string(REPLACE "/EHsc" "/EHa" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")  # see srxr_crash below
+    else()
+        string(APPEND CMAKE_CXX_FLAGS " /EHa")
+    endif()
+    # Symbols for the release too, so that a dump can be read (SR-16). The code stays the same.
+    add_compile_options("$<$<CONFIG:Release>:/Zi>")
+    add_link_options("$<$<CONFIG:Release>:/DEBUG>" "$<$<CONFIG:Release>:/OPT:REF>" "$<$<CONFIG:Release>:/OPT:ICF>")
+endif()
+
 # OpenXR SDK headers (1.1.54), vendored with the bench until the third-party code gets its own folder.
 get_filename_component(_srxr_repo_root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(SRXR_OPENXR_INCLUDE "${_srxr_repo_root}/varjo-openxr/vendor/OpenXR/include" CACHE PATH "OpenXR SDK include folder")
@@ -99,6 +111,13 @@ if(NOT TARGET srxr_recorder)
     add_subdirectory("${_srxr_src_dir}/diagnostics/Recorder" "${CMAKE_CURRENT_BINARY_DIR}/recorder" EXCLUDE_FROM_ALL)
 endif()
 
+# srxr_crash (diagnostics-dev's src/diagnostics/CrashReporter): the report of a crash and the
+# guard around the layer's own work (M19, SR-16). The guard turns a fault into a C++ exception,
+# so this folder's code is built with /EHa: its locks are given back on the way out.
+if(NOT TARGET srxr_crash)
+    add_subdirectory("${_srxr_src_dir}/diagnostics/CrashReporter" "${CMAKE_CURRENT_BINARY_DIR}/crash" EXCLUDE_FROM_ALL)
+endif()
+
 # srxr_gameprofiles (openxr-integration-dev's src/openxr/GameProfiles): games.json, whether the
 # layer works in this program (M13, SR-09, IF-10).
 if(NOT TARGET srxr_gameprofiles)
@@ -140,7 +159,10 @@ target_compile_definitions(srxr_framehook PUBLIC
     SRXR_LAYER_NAME="${SRXR_LAYER_NAME}")
 set_target_properties(srxr_framehook PROPERTIES POSITION_INDEPENDENT_CODE ON)
 find_package(Threads REQUIRED)
-target_link_libraries(srxr_framehook PUBLIC Threads::Threads srxr_detection srxr_config srxr_headsetpanel srxr_recorder srxr_gameprofiles)
+target_link_libraries(srxr_framehook PUBLIC Threads::Threads srxr_detection srxr_config srxr_headsetpanel srxr_recorder srxr_crash srxr_gameprofiles)
+if(SRXR_CRASH_TEST)
+    target_compile_definitions(srxr_framehook PUBLIC SRXR_CRASH_TEST)
+endif()
 if(MSVC)
     target_compile_options(srxr_framehook PRIVATE /W4 /permissive-)
 else()
@@ -157,7 +179,7 @@ if(SRXR_BUILD_LAYER_DLL)
         # The headset menu goes into the DLL too, so it needs the same runtime.
         set_property(TARGET srxr_headsetpanel srxr_panelshare PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
         # srxr_config goes into the DLL too (rig.json, M4), so it needs the same runtime.
-        set_property(TARGET srxr_config srxr_recorder srxr_gameprofiles PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        set_property(TARGET srxr_config srxr_recorder srxr_crash srxr_gameprofiles PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
         # srxr_detection goes into the DLL too, so it needs the same runtime.
         if(TARGET srxr_detection)
             set_property(TARGET srxr_detection PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

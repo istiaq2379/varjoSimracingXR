@@ -46,6 +46,9 @@ FrameHookSettings bootstrapFrameHookSettings()
     if (!base.empty()) {
         settings.recorderSetup = [folder = settings.logFile.parent_path()] { return systemRecorderSetup(folder); };
         settings.recorderThread = true;
+        settings.startCrashReports = [folder = settings.logFile.parent_path()](const std::string& game, std::string& error) {
+            return diagnostics::startCrashReporter(systemCrashSetup(folder, game), error);
+        };
     }
     settings.logQueueLines = 64;              // half a minute of the lines written each second if the disk stalls
     settings.logMaxBytes = 32 * 1024 * 1024;  // some ten hours of racing

@@ -1,5 +1,7 @@
 #include "LayerLog.h"
 
+#include "CrashReporter.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cstdarg>
@@ -122,6 +124,7 @@ bool LayerLog::enqueue(bool waitForLock, const char* format, va_list args)
     }
     m_queue[(m_head + m_count) % m_queue.size()] = line;
     m_count++;
+    diagnostics::keepLogLine(line.text);  // for a crash record
     lock.unlock();
     m_wake.notify_one();
     return true;

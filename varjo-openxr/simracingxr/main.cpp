@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cmath>
 #include "D3D11Renderer.hpp"
+#include "CrashReports.hpp"
 #include "Window.h"
 #include "SpatialEntityHelpers.hpp"
 #include "RigDrawing.hpp"
@@ -301,6 +302,11 @@ int main(int argc, char** argv)
     // buffering, hence _IONBF; std::cout is synced with stdout and follows it.)
     setvbuf(stdout, nullptr, _IONBF, 0);
     setvbuf(stderr, nullptr, _IONBF, 0);
+
+    startCrashReports();
+    if (hasArgument(argc, argv, "--crash-test")) {  // ST-10
+        crashOnPurpose();
+    }
 
     const bool useDepthTest = hasArgument(argc, argv, "--use-depth-test");
     const bool useDepthTestRange = hasArgument(argc, argv, "--use-depth-test-range");

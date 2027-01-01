@@ -1,4 +1,6 @@
 #include "FrameHookLayer.h"
+#include "CallNext.h"
+#include "CrashReporter.h"
 #include "FrameHookMasking.h"
 #include "MaskSettingsWatcher.h"
 
@@ -8,6 +10,8 @@
 #include <cstdio>
 #include <cstring>
 #include <exception>
+#include <filesystem>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -105,9 +109,10 @@ void noteCaughtInEntryPoint(FrameHookLayer::EntryPoint where) noexcept
 // these catch-alls are the last guard, so no exception reaches the loader.
 XrResult XRAPI_CALL hookCreateApiLayerInstance(const XrInstanceCreateInfo* info, const XrApiLayerCreateInfo* layerInfo, XrInstance* instance)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().createApiLayerInstance(info, layerInfo, instance);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaughtInEntryPoint(FrameHookLayer::EntryPoint::CreateApiLayerInstance);
         return XR_ERROR_INITIALIZATION_FAILED;
     }
@@ -115,9 +120,10 @@ XrResult XRAPI_CALL hookCreateApiLayerInstance(const XrInstanceCreateInfo* info,
 
 XrResult XRAPI_CALL hookGetInstanceProcAddr(XrInstance instance, const char* name, PFN_xrVoidFunction* function)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().getInstanceProcAddr(instance, name, function);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaughtInEntryPoint(FrameHookLayer::EntryPoint::GetInstanceProcAddr);
         return XR_ERROR_RUNTIME_FAILURE;
     }
@@ -125,9 +131,10 @@ XrResult XRAPI_CALL hookGetInstanceProcAddr(XrInstance instance, const char* nam
 
 XrResult XRAPI_CALL hookWaitFrame(XrSession session, const XrFrameWaitInfo* frameWaitInfo, XrFrameState* frameState)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().waitFrame(session, frameWaitInfo, frameState);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaughtInEntryPoint(FrameHookLayer::EntryPoint::WaitFrame);
         return XR_ERROR_RUNTIME_FAILURE;
     }
@@ -135,9 +142,10 @@ XrResult XRAPI_CALL hookWaitFrame(XrSession session, const XrFrameWaitInfo* fram
 
 XrResult XRAPI_CALL hookEndFrame(XrSession session, const XrFrameEndInfo* frameEndInfo)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().endFrame(session, frameEndInfo);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaughtInEntryPoint(FrameHookLayer::EntryPoint::EndFrame);
         return XR_ERROR_RUNTIME_FAILURE;
     }
@@ -145,9 +153,10 @@ XrResult XRAPI_CALL hookEndFrame(XrSession session, const XrFrameEndInfo* frameE
 
 XrResult XRAPI_CALL hookDestroyInstance(XrInstance instance)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().destroyInstance(instance);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaughtInEntryPoint(FrameHookLayer::EntryPoint::DestroyInstance);
         return XR_ERROR_RUNTIME_FAILURE;
     }
@@ -157,7 +166,7 @@ template <typename Pfn>
 Pfn resolveNext(PFN_xrGetInstanceProcAddr next, XrInstance instance, const char* name)
 {
     PFN_xrVoidFunction function = nullptr;
-    if (XR_FAILED(next(instance, name, &function))) {
+    if (XR_FAILED(callNext(next, instance, name, &function))) {
         return nullptr;
     }
     return reinterpret_cast<Pfn>(function);
@@ -256,7 +265,9 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
     openxr::GameAnswer game;
     game.on = true;
     try {
-        if (m_settings.askGame) {
+        if (diagnostics::layerFaulted()) {
+            game.on = false;  // off until the game is started again
+        } else if (m_settings.askGame) {
             game = m_settings.askGame();
         }
     } catch (...) {
@@ -288,10 +299,10 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
         handTracking = false;
         noteCaughtException(EntryPoint::CreateApiLayerInstance);
     }
-    XrResult result = nextInfo->nextCreateApiLayerInstance(request, chained, instance);
+    XrResult result = callNext(nextInfo->nextCreateApiLayerInstance, request, chained, instance);
     if (XR_FAILED(result) && request != info) {
         handTracking = false;
-        result = nextInfo->nextCreateApiLayerInstance(info, chained, instance);
+        result = callNext(nextInfo->nextCreateApiLayerInstance, info, chained, instance);
     }
     if (XR_FAILED(result)) {
         return result;
@@ -355,6 +366,7 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
             return result;
         }
         configureSpaces(next, *instance, mode);  // never throws: at worst no STAGE and no headset menu
+        startCrashReports(*info, next, *instance, mode);  // never throws: at worst no reports
         startRecorder(*info, mode);  // never throws
         startRecenterWatcher();  // never throws: without it there is only no recenter
         startMaskSwitchWatcher();  // never throws either: at worst every mask counts as on
@@ -438,6 +450,32 @@ void FrameHookLayer::pollRecenter()
     std::lock_guard<std::mutex> lock(m_recenterMutex);
     if (m_recenterWatcher && m_recenterWatcher->poll()) {
         m_log.writeOutsideFrame("%s", RecenterWatcher::requestLine(recenterRequests()).c_str());
+    }
+}
+
+void FrameHookLayer::startCrashReports(const XrInstanceCreateInfo& info, PFN_xrGetInstanceProcAddr next, XrInstance instance, LayerMode mode) noexcept
+{
+    try {
+        if (!m_settings.startCrashReports) {
+            return;
+        }
+        const char* const name = info.applicationInfo.applicationName;
+        std::string error = "the layer's DLL can't be kept loaded";
+        if (!m_settings.pinModule() || !m_settings.startCrashReports(std::string(name, std::find(name, name + XR_MAX_APPLICATION_NAME_SIZE, '\0')), error)) {
+            m_log.writeOutsideFrame("A crash would leave no report (%s)", error.c_str());
+        }
+        diagnostics::setCrashFact(diagnostics::CrashFact::State, mode == LayerMode::Mask ? "mode mask" : "mode passthrough");
+        const auto properties = resolveNext<PFN_xrGetInstanceProperties>(next, instance, "xrGetInstanceProperties");
+        XrInstanceProperties runtime{XR_TYPE_INSTANCE_PROPERTIES};
+        if (properties != nullptr && XR_SUCCEEDED(properties(instance, &runtime))) {
+            char text[XR_MAX_RUNTIME_NAME_SIZE + 32];
+            std::snprintf(text, sizeof(text), "%.*s %u.%u.%u", XR_MAX_RUNTIME_NAME_SIZE, runtime.runtimeName,
+                static_cast<unsigned>(XR_VERSION_MAJOR(runtime.runtimeVersion)), static_cast<unsigned>(XR_VERSION_MINOR(runtime.runtimeVersion)),
+                static_cast<unsigned>(XR_VERSION_PATCH(runtime.runtimeVersion)));
+            diagnostics::setCrashFact(diagnostics::CrashFact::Runtime, text);
+        }
+    } catch (...) {
+        noteCaughtException(EntryPoint::CreateApiLayerInstance);
     }
 }
 
@@ -675,7 +713,7 @@ XrResult FrameHookLayer::getInstanceProcAddr(XrInstance instance, const char* na
         return XR_ERROR_HANDLE_INVALID;  // no instance has been created through this layer
     }
 
-    const XrResult result = next(instance, name, function);
+    const XrResult result = callNext(next, instance, name, function);
     if (XR_FAILED(result) || name == nullptr || function == nullptr || *function == nullptr) {
         return result;
     }
@@ -706,9 +744,12 @@ XrResult FrameHookLayer::waitFrame(XrSession session, const XrFrameWaitInfo* fra
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: this hook is only handed out when next exists
     }
+    if (diagnostics::layerFaulted()) {
+        return callNext(next, session, frameWaitInfo, frameState);
+    }
 
     const int64_t before = m_clock();
-    const XrResult result = next(session, frameWaitInfo, frameState);
+    const XrResult result = callNext(next, session, frameWaitInfo, frameState);
     const int64_t after = m_clock();
 
     if (XR_SUCCEEDED(result) && frameState != nullptr) {
@@ -735,6 +776,19 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: this hook is only handed out when next exists
     }
+
+    if (diagnostics::layerFaulted()) {
+        tellFault();
+        return callNext(next, session, frameEndInfo);
+    }
+#if defined(SRXR_CRASH_TEST)
+    try {
+        crashIfAsked();
+    } catch (...) {
+        noteCaughtException(EntryPoint::EndFrame);
+        return callNext(next, session, frameEndInfo);
+    }
+#endif
 
     // Mode mask: the game's frame info, or the layer's copy with alpha blend when this
     // frame was masked (FrameHookMasking.cpp). Any problem: the game's own.
@@ -770,7 +824,12 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
     // A frame refused with the menu goes down again without it, so what comes back here is
     // the masked frame's own result, and the retry below blames only the mask.
     const int64_t before = m_clock();
-    XrResult result = withPanel == submit ? next(session, submit) : panel::submitWithPanel(next, session, *submit, withPanel, *m_panel);
+    std::optional<diagnostics::Downstream> downstream;
+    if (withPanel != submit) {
+        downstream.emplace();
+    }
+    XrResult result = withPanel == submit ? callNext(next, session, submit) : panel::submitWithPanel(next, session, *submit, withPanel, *m_panel);
+    downstream.reset();
     // The runtime ended the frame it refused, and the panel took the blame: a third try could
     // only fail the same way. Without the panel, the next frame shows whether it was the mask.
     const bool panelBlamed = withPanel != submit && XR_FAILED(result) && !m_panel->stats().on;
@@ -782,7 +841,7 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
         // too, the error is the game's: it gets that result and masking stays on.
         // Any other error from the masked frame goes back to the game as it is.
         const XrResult maskedResult = result;
-        result = next(session, frameEndInfo);
+        result = callNext(next, session, frameEndInfo);
         // Out of call order: this runtime ended the frame it refused. The game gets the first
         // error, and later frames go down unmasked rather than all being lost.
         const bool frameWasEnded = result == XR_ERROR_CALL_ORDER_INVALID;
@@ -840,6 +899,40 @@ XrResult FrameHookLayer::endFrame(XrSession session, const XrFrameEndInfo* frame
     return result;
 }
 
+// After a fault, once each: the log's last word, and the launcher must stop taking keys for a
+// menu that no longer shows. Both only try; the next frame tries again.
+void FrameHookLayer::tellFault() noexcept
+{
+    try {
+        if (!m_faultTold) {
+            m_faultTold = m_log.write("SimRacingXR had a fault and has switched itself off; every call passes straight through. See the newest %s*.txt beside this log",
+                diagnostics::kCrashPrefix);
+        }
+        if (!m_menuOffTold.load(std::memory_order_relaxed)) {
+            MenuState menu;
+            menu.on = false;
+            std::snprintf(menu.reason, sizeof(menu.reason), "SimRacingXR had a fault in this game and has switched itself off. Start the game again.");
+            tellMenuOff(menu);
+        }
+    } catch (...) {
+        noteCaughtException(EntryPoint::EndFrame);
+    }
+}
+
+#if defined(SRXR_CRASH_TEST)
+// Only in the test build for ST-10: a file named crash-test in the config folder makes the next
+// frame fault, about once a second at most.
+void FrameHookLayer::crashIfAsked()
+{
+    static unsigned frame = 0;
+    std::error_code ec;
+    if (++frame % 90 == 0 && std::filesystem::remove(m_settings.logFile.parent_path().parent_path() / "config" / "crash-test", ec)) {
+        volatile int* const nowhere = nullptr;
+        *nowhere = 1;
+    }
+}
+#endif
+
 // One try_lock per call, like xrWaitFrame: the call keeps its end time and its own
 // time together, or loses both and counts one lock miss.
 bool FrameHookLayer::recordEndFrame(int64_t entered, int64_t before, int64_t after, diagnostics::FrameWindow& window)
@@ -879,7 +972,7 @@ XrResult FrameHookLayer::destroyInstance(XrInstance instance)
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: this hook is only handed out when next exists
     }
-    const XrResult result = next(instance);
+    const XrResult result = callNext(next, instance);
 
     try {
         teardown(instance, result);

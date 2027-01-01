@@ -61,6 +61,7 @@
 // reason in the summary line, and masking stays on.
 
 #include "FrameHookMasking.h"
+#include "CallNext.h"
 
 #include "ConfigStore.h"
 #include "MaskSettingsWatcher.h"
@@ -171,9 +172,10 @@ void noteCaught(FrameHookLayer::EntryPoint where) noexcept
 // keep their own work from throwing past a downstream call; these are the last guard.
 XrResult XRAPI_CALL hookCreateSession(XrInstance instance, const XrSessionCreateInfo* createInfo, XrSession* session)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().createSession(instance, createInfo, session);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaught(FrameHookLayer::EntryPoint::CreateSession);
         return XR_ERROR_RUNTIME_FAILURE;
     }
@@ -181,9 +183,10 @@ XrResult XRAPI_CALL hookCreateSession(XrInstance instance, const XrSessionCreate
 
 XrResult XRAPI_CALL hookDestroySession(XrSession session)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().destroySession(session);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaught(FrameHookLayer::EntryPoint::DestroySession);
         return XR_ERROR_RUNTIME_FAILURE;
     }
@@ -191,9 +194,10 @@ XrResult XRAPI_CALL hookDestroySession(XrSession session)
 
 XrResult XRAPI_CALL hookCreateSwapchain(XrSession session, const XrSwapchainCreateInfo* createInfo, XrSwapchain* swapchain)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().createSwapchain(session, createInfo, swapchain);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaught(FrameHookLayer::EntryPoint::CreateSwapchain);
         return XR_ERROR_RUNTIME_FAILURE;
     }
@@ -201,9 +205,10 @@ XrResult XRAPI_CALL hookCreateSwapchain(XrSession session, const XrSwapchainCrea
 
 XrResult XRAPI_CALL hookDestroySwapchain(XrSwapchain swapchain)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().destroySwapchain(swapchain);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaught(FrameHookLayer::EntryPoint::DestroySwapchain);
         return XR_ERROR_RUNTIME_FAILURE;
     }
@@ -211,9 +216,10 @@ XrResult XRAPI_CALL hookDestroySwapchain(XrSwapchain swapchain)
 
 XrResult XRAPI_CALL hookAcquireSwapchainImage(XrSwapchain swapchain, const XrSwapchainImageAcquireInfo* acquireInfo, uint32_t* index)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().acquireSwapchainImage(swapchain, acquireInfo, index);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaught(FrameHookLayer::EntryPoint::AcquireSwapchainImage);
         return XR_ERROR_RUNTIME_FAILURE;
     }
@@ -221,9 +227,10 @@ XrResult XRAPI_CALL hookAcquireSwapchainImage(XrSwapchain swapchain, const XrSwa
 
 XrResult XRAPI_CALL hookWaitSwapchainImage(XrSwapchain swapchain, const XrSwapchainImageWaitInfo* waitInfo)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().waitSwapchainImage(swapchain, waitInfo);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaught(FrameHookLayer::EntryPoint::WaitSwapchainImage);
         return XR_ERROR_RUNTIME_FAILURE;
     }
@@ -231,9 +238,10 @@ XrResult XRAPI_CALL hookWaitSwapchainImage(XrSwapchain swapchain, const XrSwapch
 
 XrResult XRAPI_CALL hookReleaseSwapchainImage(XrSwapchain swapchain, const XrSwapchainImageReleaseInfo* releaseInfo)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().releaseSwapchainImage(swapchain, releaseInfo);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaught(FrameHookLayer::EntryPoint::ReleaseSwapchainImage);
         return XR_ERROR_RUNTIME_FAILURE;
     }
@@ -242,9 +250,10 @@ XrResult XRAPI_CALL hookReleaseSwapchainImage(XrSwapchain swapchain, const XrSwa
 XrResult XRAPI_CALL hookLocateViews(XrSession session, const XrViewLocateInfo* viewLocateInfo, XrViewState* viewState, uint32_t viewCapacityInput,
     uint32_t* viewCountOutput, XrView* views)
 {
+    diagnostics::armCrashGuard();
     try {
         return activeLayer().locateViews(session, viewLocateInfo, viewState, viewCapacityInput, viewCountOutput, views);
-    } catch (...) {
+    } catch (const std::exception&) {
         noteCaught(FrameHookLayer::EntryPoint::LocateViews);
         return XR_ERROR_RUNTIME_FAILURE;
     }
@@ -682,7 +691,10 @@ XrResult FrameHookLayer::createSession(XrInstance instance, const XrSessionCreat
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: handed out only when next exists
     }
-    const XrResult result = next(instance, createInfo, session);
+    if (diagnostics::layerFaulted()) {
+        return callNext(next, instance, createInfo, session);
+    }
+    const XrResult result = callNext(next, instance, createInfo, session);
     if (XR_FAILED(result) || createInfo == nullptr || session == nullptr) {
         return result;
     }
@@ -876,6 +888,9 @@ XrResult FrameHookLayer::destroySession(XrSession session)
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: handed out only when next exists
     }
+    if (diagnostics::layerFaulted()) {
+        return callNext(next, session);
+    }
     try {
         bool ours = false;
         {
@@ -902,7 +917,7 @@ XrResult FrameHookLayer::destroySession(XrSession session)
     } catch (...) {
         noteCaughtException(EntryPoint::DestroySession);
     }
-    return next(session);
+    return callNext(next, session);
 }
 
 void FrameHookLayer::endMaskSession(const char* why, bool sessionExists)
@@ -990,7 +1005,10 @@ XrResult FrameHookLayer::createSwapchain(XrSession session, const XrSwapchainCre
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: handed out only when next exists
     }
-    const XrResult result = next(session, createInfo, swapchain);
+    if (diagnostics::layerFaulted()) {
+        return callNext(next, session, createInfo, swapchain);
+    }
+    const XrResult result = callNext(next, session, createInfo, swapchain);
     if (XR_FAILED(result) || createInfo == nullptr || swapchain == nullptr) {
         return result;
     }
@@ -1085,6 +1103,9 @@ XrResult FrameHookLayer::destroySwapchain(XrSwapchain swapchain)
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: handed out only when next exists
     }
+    if (diagnostics::layerFaulted()) {
+        return callNext(next, swapchain);
+    }
     try {
         std::lock_guard<std::mutex> lock(m_maskMutex);
         MaskSession& m = *m_mask;
@@ -1108,7 +1129,7 @@ XrResult FrameHookLayer::destroySwapchain(XrSwapchain swapchain)
     } catch (...) {
         noteCaughtException(EntryPoint::DestroySwapchain);
     }
-    return next(swapchain);
+    return callNext(next, swapchain);
 }
 
 XrResult FrameHookLayer::acquireSwapchainImage(XrSwapchain swapchain, const XrSwapchainImageAcquireInfo* acquireInfo, uint32_t* index)
@@ -1117,7 +1138,10 @@ XrResult FrameHookLayer::acquireSwapchainImage(XrSwapchain swapchain, const XrSw
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: handed out only when next exists
     }
-    const XrResult result = next(swapchain, acquireInfo, index);
+    if (diagnostics::layerFaulted()) {
+        return callNext(next, swapchain, acquireInfo, index);
+    }
+    const XrResult result = callNext(next, swapchain, acquireInfo, index);
     if (XR_FAILED(result) || index == nullptr) {
         return result;
     }
@@ -1148,7 +1172,10 @@ XrResult FrameHookLayer::waitSwapchainImage(XrSwapchain swapchain, const XrSwapc
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: handed out only when next exists
     }
-    const XrResult result = next(swapchain, waitInfo);
+    if (diagnostics::layerFaulted()) {
+        return callNext(next, swapchain, waitInfo);
+    }
+    const XrResult result = callNext(next, swapchain, waitInfo);
     if (result != XR_SUCCESS) {
         return result;  // XR_TIMEOUT_EXPIRED succeeds but waits for nothing; errors wait for nothing either
     }
@@ -1174,6 +1201,9 @@ XrResult FrameHookLayer::releaseSwapchainImage(XrSwapchain swapchain, const XrSw
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: handed out only when next exists
     }
+    if (diagnostics::layerFaulted()) {
+        return callNext(next, swapchain, releaseInfo);
+    }
     // Draw while the game still owns the image: after the release the runtime may read it.
     bool tracked = false;
     try {
@@ -1186,7 +1216,7 @@ XrResult FrameHookLayer::releaseSwapchainImage(XrSwapchain swapchain, const XrSw
     } catch (...) {
         noteCaughtException(EntryPoint::ReleaseSwapchainImage);
     }
-    const XrResult result = next(swapchain, releaseInfo);
+    const XrResult result = callNext(next, swapchain, releaseInfo);
     // The image leaves the ring only once the runtime has it back.
     if (tracked) {
         try {
@@ -1496,7 +1526,10 @@ XrResult FrameHookLayer::locateViews(XrSession session, const XrViewLocateInfo* 
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: handed out only when next exists
     }
-    const XrResult result = next(session, viewLocateInfo, viewState, viewCapacityInput, viewCountOutput, views);
+    if (diagnostics::layerFaulted()) {
+        return callNext(next, session, viewLocateInfo, viewState, viewCapacityInput, viewCountOutput, views);
+    }
+    const XrResult result = callNext(next, session, viewLocateInfo, viewState, viewCapacityInput, viewCountOutput, views);
     if (XR_FAILED(result) || viewLocateInfo == nullptr || viewState == nullptr || viewCountOutput == nullptr) {
         return result;
     }
