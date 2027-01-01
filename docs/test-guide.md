@@ -18,7 +18,8 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M8c | Wheel buttons, button box buttons and keys | Ready to test | 15 min |
 | M8d | Start iRacing with a chosen rig and wheel | Partly built: the command, not the usual start | 10 min |
 | M9 | Your hands show wherever they are | Ready to test | 20 min |
-| M10 to M19 | See the end of this guide | Not built yet | |
+| M10 | Switch parts in a settings file | Ready to test | 15 min |
+| M11 to M19 | See the end of this guide | Not built yet | |
 
 ## Before every session
 
@@ -29,9 +30,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M9, so one install covers all the tests below.
+The newest build contains every milestone up to M10, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `model-algorithm-dev/m9-hands`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `frontend-dev/m10-pipeline`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -299,13 +300,33 @@ Hand tracking must be on in Varjo Base. The layer is new to the game's start her
 
 **Send:** a photo through the lens of steps 2 and 5, and the layer's log. Its lines with `hands left` show how often each hand was seen and what it costs.
 
-## M10 to M19: not built yet
+## M10: switch parts in a settings file
+
+**What:** you choose where the steering angle comes from, and which masks are built, by changing one word in a file.
+
+You need a mask that turns with the wheel (M7).
+
+1. Copy `C:\SimRacingXR\rig\config\pipeline.json` to `%LOCALAPPDATA%\SimRacingXR\config`.
+2. Open the copy in Notepad. Change `"directinput"` to `"iracing"` and save. Close the launcher and start it again.
+3. Start iRacing and sit in the car. Under **Steering wheel** the launcher says it reads iRacing's telemetry. Turn the wheel: the angle is positive to the right, and the mask turns the same way as the wheel.
+4. Change it to `"simhub"`, which doesn't exist, and start the launcher again. It names `angle_source` in red and reads the wheel itself as before.
+5. Change it back to `"directinput"`. Remove `"hands"` from `mask_sources`, and the comma before it. Start the launcher and iRacing again: no hands outside the masks.
+6. Delete the copy. Everything is as before.
+
+**Pass when:** each change works after a restart, and the wrong word is named.
+
+**If the mask turns the wrong way in step 3:** tell me. iRacing doesn't say which way it counts, so this is the first check of it.
+
+**Good to know:** the angle from iRacing comes 60 times a second and a little later than from the wheel, so the masks lag more. It is meant for a wheel that Windows doesn't show.
+
+**Send:** a screenshot of **Steering wheel** in steps 3 and 4.
+
+## M11 to M19: not built yet
 
 There is nothing to test here yet. Each gets its steps when it is built. This is what each test will show.
 
 | Milestone | What you will test |
 | --- | --- |
-| M10 Wiring without rebuilds | Change the source of the steering angle in a file, restart, and it is used |
 | M11 Real numbers | Drive 30 minutes. The run log shows graphics time, memory and missed frames within the limits |
 | M12 A full race | Race with SimHub and Crew Chief running. The picture never goes black |
 | M12b Desktop in the headset | Press a button while driving: your desktop opens as a panel, and closes again |

@@ -40,15 +40,16 @@ Everything tunable lives in JSON files in %LOCALAPPDATA%\\SimRacingXR\\config, e
 | games.json | Each game on or off by executable name, its quirks, and a route that overrides the render route in pipeline.json for that game | OpenXR integration | Next game start |
 | diagnostics.json | Mode (production or development), log level, log size cap, counters and timestamps on or off, CSV rate, Tracy on or off, crash dump type (small or with data), how many dumps to keep, output folder | Diagnostics | On save; crash settings at next start |
 
-pipeline.json is the switch that changes the architecture. At session start the Pipeline module reads it and builds the listed components by name from a registry. Swapping the angle source to SimHub telemetry, or the render route to a passthrough mesh, is a one-line change. A new kind of component still needs code, written once and registered by name.
+pipeline.json is the switch that changes the architecture. The launcher reads it when it starts and the layer when a game starts, and each builds only the parts it names. Swapping the angle source to iRacing's telemetry is a one-line change. A new kind of part still needs code, and its name in `schemas/pipeline.schema.json`. An unknown name refuses the file.
 
 ```json
 {
-  "angleSource": "directinput",
-  "anchor": { "source": "stage_space" },
-  "maskSources": ["wheel", "hands", "buttonbox"],
-  "filters": { "hands": { "type": "one_euro" } },
-  "render": { "route": "alpha_in_game_frame" }
+  "version": 1,
+  "angle_source": "directinput",
+  "anchor_source": "stage_space",
+  "mask_sources": ["cabin", "wheel", "button_box", "hands"],
+  "filters": { "hands": "one_euro" },
+  "render_route": "alpha_in_game_frame"
 }
 ```
 

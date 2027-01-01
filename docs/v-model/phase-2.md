@@ -7,7 +7,7 @@
 - [ ] ConfigStore and ConfigLoader finished, with schema checks
 - [ ] All six JSON files and their schemas
 - [ ] C++ config structs generated from the schemas
-- [ ] Pipeline registry that builds only the components pipeline.json names
+- [x] Pipeline registry that builds only the components pipeline.json names
 
 **Step 5: Wheel calibration and kinematics**
 

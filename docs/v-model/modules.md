@@ -17,7 +17,7 @@ Twenty-five modules, grouped by subsystem; the integration layer's modules are s
 | Detection | RigKinematics | Wheel pose from calibration and steering angle | Hub follows the rim, so the \~20° tilt carries over; angle × rotation range | UT-04, UT-05, UT-06 |
 | Detection | Anchoring | Rig pose and the centre key | Stored against stage space or a spatial anchor, never local space; saved across restarts | UT-11, UT-12 |
 | Detection | HandMask | Capsules from hand joints | Fallback volume when joints are invalid | UT-13 |
-| Detection | PoseFilter | Smooths hand poses | One Euro filter, settings in pipeline.json | UT-21 |
+| Detection | PoseFilter | Smooths hand poses | One Euro filter; on or off in pipeline.json, its numbers in rig.json (`hands`) | UT-21 |
 | Detection | MaskGeometry | Meshes for mask volumes | Grow masks by inflating sizes and radii, never by pushing faces out | UT-08 |
 | Varjo integration | LayerDispatch | Loader negotiation and the dispatch chain; hands the hooked calls to FrameHook; enables the extensions the layer needs | Written from the OpenXR loader spec, with OpenXR-Layer-Template as a reference; calls the layer doesn't hook go straight to the next layer; if its own setup fails, it steps aside | UT-24 |
 | Varjo integration | FrameHook | What the layer does in the hooked calls: off, pass-through, masking | Any error falls back to pass-through | UT-15 |
@@ -35,7 +35,7 @@ Twenty-five modules, grouped by subsystem; the integration layer's modules are s
 | Configuration | ConfigLoader | Loads and checks every JSON file | A file that breaks its schema is refused with the field named; last good config kept | UT-02, UT-18 |
 | Configuration | ConfigStore | Where the config folder lives | %LOCALAPPDATA%\\SimRacingXR\\config, never the working directory | UT-03 |
 | Configuration | RigConfig | Mask primitives (box, cylinder, torus) from rig.json | Saved and loaded without loss | UT-01 |
-| Configuration | Pipeline | Builds the components pipeline.json lists | Registry by name; an unknown name fails at load with a clear error | UT-19 |
+| Configuration | Pipeline | Builds the components pipeline.json lists | Names are the enums of its schema; an unknown name fails at load with a clear error | UT-19 |
 
 ## Reused algorithms and open-source code
 
