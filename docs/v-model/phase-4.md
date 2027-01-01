@@ -45,7 +45,7 @@ A model trained on the person's own view from the rig, in place of the ready-mad
 
 - [x] Tools: unpack a recording, mark the person in a few pictures, outlines for the rest with SAM 2, split by recording, train, check, export (UT-50). Unpacking, marks and split are tested; the steps that need the graphics card haven't run
 - [x] BodyOutline in `src/detection`: the model's input and answer, and the hand-over to the drawing thread (UT-50). Nothing calls it yet
-- [ ] First, M24's look at Varjo Base's own People occlusion. If that is good enough, stop here
+- [x] Varjo Base's own People mode can't replace this: it came in 4.16 and needs Pro, and this headset's Legacy license covers the features up to 4.10 ([licenses](https://support.varjo.com/hc/en-us/varjo-base-pro-for-xr-4)). The camera pictures this milestone needs were [in 4.10 already](https://developer.varjo.com/docs/v4.10.0/get-started/pro-features), so Legacy should cover them; the first recording shows it
 - [ ] Fit the recorder from the December trial to the tools' format. It is on the PC only
 - [ ] With the person there and their OK: twelve recordings of 30 seconds
 - [ ] Check the licences of SAM 2 and of the start file, then train
@@ -70,7 +70,8 @@ What is known:
 - Varjo's [depth test](https://registry.khronos.org/OpenXR/specs/1.1/man/html/XrCompositionLayerDepthTestVARJO.html) compares the game's depth with the headset's [estimate for the camera picture](https://developer.varjo.com/docs/openxr/mixed-reality), within a range in metres. It needs a depth picture on the game's layer; without one it does nothing.
 - The idea to try: our layer adds its own depth picture, with the set distance inside the masks and "in front of everything" outside. Then it doesn't matter whether the game sends depth. Varjo's documentation doesn't say whether such a depth is allowed.
 - The risk: Varjo also uses the depth picture to [correct the image for head movement](https://developer.varjo.com/docs/native/occlusion-mesh-and-layer-extensions). A made-up depth could make the game's picture swim.
-- Varjo Base 4.16 and later have a range slider and a People mode of their own, for the whole view and with Varjo Base Pro ([Using occlusion](https://support.varjo.com/hc/en-us/using-occlusion)). Without depth from the game, real things always show in front. Dark and shiny things are hard for the sensor.
+- The license should allow it: the depth test and the depth estimate were [in 4.10 already](https://developer.varjo.com/docs/v4.10.0/openxr/mixed-reality), and neither is on Varjo's list of [Pro features](https://developer.varjo.com/docs/get-started/pro-features). The bench trial confirms it (SR-06).
+- Varjo Base 4.16 and later have a range slider and a People mode of their own, with Varjo Base Pro ([Using occlusion](https://support.varjo.com/hc/en-us/using-occlusion)). The rig's Legacy license ends at 4.10, so the plan doesn't count on them. Without depth from the game, real things always show in front. Dark and shiny things are hard for the sensor.
 
 | Games | What it takes |
 | --- | --- |
@@ -78,7 +79,7 @@ What is known:
 | D3D12: Assetto Corsa EVO, EA Sports WRC | The same through the D3D11 on D3D12 bridge, or drawn in D3D12. Whether the bridge can use the runtime's depth pictures is to be checked |
 | DXVK: RaceRoom | Not known. If DXVK makes the game use Vulkan, the masks don't work there either; IT-11 finds out |
 
-- [ ] On the rig, without our layer: Varjo Base's range slider and People mode in iRacing. Is it good enough, and does a licence notice appear?
+- [ ] On the rig: does Varjo Base show the Occlusion settings at all? Most likely not
 - [ ] On the rig: log which depth formats the runtime offers, and whether each game sends depth (D3D11, D3D12, DXVK)
 - [ ] A trial in the bench, then in iRacing: our own depth picture. Look for swimming, and measure the GPU time
 - [ ] Decide from those whether to build it, then a distance per mask in rig.json, the launcher and the headset menu

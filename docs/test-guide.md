@@ -27,14 +27,14 @@ What to test at home and how, one section for every milestone from M0 to M24. Wr
 | M15 | RaceRoom, with and without DXVK | Ready to test | 45 min |
 | M16 | The installer, and Assetto Corsa | Ready to test | 90 min |
 | M17 | Button box lights up, legs and pedals show | Ready to test | 45 min |
-| M17b | Your body shows along its real outline | Planned, on hold | Nothing to test yet |
+| M17b | Your body shows along its real outline | Continues as M22 | Nothing to test yet |
 | M18 | Every setting on the desktop and in the headset | Ready to test | 40 min |
 | M19 | Crash reports, and the tests that close the project | Ready to test | Several evenings |
 | M20 | Counters, and where the time goes | Ready to test | 10 min, and 20 min if something feels slow |
 | M21 | The masks follow the game's light | Ready to test | 30 min |
 | M22 | Our own body model | The tools are there; waits for the recordings, with your OK | 2 hours |
 | M23 | A key for every mask, and comfortable moving | Ready to test | 20 min |
-| M24 | How far the masks look | Planned; one look at Varjo's own setting first | 10 min |
+| M24 | How far the masks look | Planned; one quick look in Varjo Base | 2 min |
 
 ## Before every session
 
@@ -513,7 +513,7 @@ Back up your settings first, as in "Install the build".
 
 **What:** your arms, body and legs show along their real outline, found in the headset's camera picture, instead of through fixed boxes.
 
-Planned and on hold: nothing is built into SimRacingXR, so there is nothing to test yet. When you decide to start it, the first step is a 30-second recording from the headset cameras.
+This continues as M22, our own body model. There is nothing to test here.
 
 ## M18: the full editor and headset menu
 
@@ -629,7 +629,7 @@ Do this in a test session where you can set the time of day.
 
 **What:** a model that finds your arms, body and legs in the headset's camera picture, trained on recordings of you in your rig.
 
-The tools are written, but nothing has been recorded or trained, and the program that records still has to be fitted to them. Nothing switches the cameras on by itself. Do Part 1 of M24 first: if Varjo's own setting is good enough, you don't need this.
+The tools are written, but nothing has been recorded or trained, and the program that records still has to be fitted to them. Nothing switches the cameras on by itself.
 
 We record together when you are at the PC and have said OK: twelve recordings of 30 seconds, about 6 GB. `tools/body-model/README.md` in the repository lists them. Have ready:
 
@@ -664,21 +664,17 @@ After that you click on yourself in one picture of each clip, and the PC does th
 
 **What:** real things show through a mask only when they are nearer than a distance you set, so you see your hands and wheel but not the room behind them. This isn't built yet.
 
-**Part 1: Varjo's own setting (10 min, in the headset)**
+**Part 1: a look in Varjo Base (2 min, no headset needed)**
 
-1. Set **Layer mode** to `off`, so that only Varjo's setting works.
-2. In Varjo Base, open Settings > Mixed reality > Mixed reality effects > Occlusion. Write down what it was set to.
-3. Choose the one for all objects in range, set the range to about 1 m, and start iRacing. Look at your hands, the wheel and the room.
-4. Do the same with **People**.
-5. Set it back to what you wrote down.
+1. Open Varjo Base and go to Settings > Mixed reality > Mixed reality effects. Is there an **Occlusion** setting, and can you switch it on?
 
-Varjo says that this needs Varjo Base Pro. If it asks for a licence, stop there and write that down. Don't buy anything for this test.
+Most likely not: it needs Varjo Base Pro, and your headset's Legacy license covers the features up to Varjo Base 4.10 only. Our own plan doesn't need it. Don't buy anything for this test.
 
 **Part 2** comes later: a trial of a limit for each mask, in iRacing (D3D11), Assetto Corsa EVO (D3D12), and RaceRoom with DXVK.
 
-**Pass when:** there is no pass yet. This decides whether M22 and M24 are worth building.
+**Pass when:** there is no pass yet.
 
-**Send:** whether a licence message appeared, whether your hands were cut out cleanly, and a photo of each of the two settings.
+**Send:** whether the setting is there, and the Varjo Base version.
 
 ## What to send after each test
 

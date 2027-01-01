@@ -6,7 +6,7 @@ Finds you in the headset's camera pictures, so that your arms, body and legs sho
 
 Everything runs on your PC. The recordings aren't uploaded, aren't added to the repository and aren't in the installer. They show you and your room: delete the recordings and the work folder when the model is good.
 
-**First, try Varjo's own.** Varjo Base 4.17 can show people in front of the game by itself ([Using occlusion](https://support.varjo.com/hc/en-us/using-occlusion); it needs Varjo Base Pro). If that is good enough in iRacing, you don't need this model. See M24 in the [test guide](../../docs/test-guide.md).
+**Why not Varjo's own?** Varjo Base 4.16 and later can show people in front of the game by themselves ([Using occlusion](https://support.varjo.com/hc/en-us/using-occlusion)), but that needs Varjo Base Pro. A headset bought before 25 March 2025 has the Legacy license, which covers the features up to 4.10 only.
 
 ## 1. Record
 
