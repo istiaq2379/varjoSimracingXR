@@ -159,6 +159,7 @@ Edits `%LOCALAPPDATA%\SimRacingXR\config\rig.json`, the file the layer takes its
 | Width, Height, Depth (box); Radius, Length (cylinder); Major radius, Minor radius (torus) | `size_m`; `radius_m`, `length_m`; `major_radius_m`, `minor_radius_m` | Base sizes, cm. |
 | Facets (cylinder, torus) | `segments`; `major_segments`, `minor_segments` | Facets of the mesh, within the schema's 3 to 256. |
 | Margin | `margin_m` | cm; grows the mask on every side. |
+| **Turns with the wheel** (a wheel's masks only) | `turns_with_wheel` | The mask turns about the rim's middle with the steering wheel (section 8). For spokes, buttons and a display; a round rim looks the same turned. Needs a rim (torus) in the same wheel. |
 | **Pitch**, **Roll**, **Yaw** | `rotation_deg` (yaw, pitch, roll) | Degrees. |
 | Position (centre), collapsed: x, y, z | `position_m` | cm, rig space (-z is forward). |
 | Own soft edge, Own real world blend | the mask's `soft_m`, `real_world` | Off: the key is left out and the rig's value applies. On: starts at the rig's value. |
@@ -173,11 +174,23 @@ Below the controls: how many masks the layer draws (amber when none: frames go u
 
 **At start** the panel reads rig.json. No file: the built-in default is shown (the layer uses it too) and the first change creates the file from it. A file that fails to load (not JSON, breaks the schema, a duplicate or unknown id): the error is shown with the field, nothing is editable, and **Replace with defaults** keeps the file as `rig.json.bak` and writes the shipped default; or fix it in an editor and press Reload from file. No `%LOCALAPPDATA%`: the panel says so (the layer then uses the M3 test box).
 
-### 8. Headset menu (M5, SR-14, SR-19)
+### 8. Steering wheel (M7, SR-03, SR-14, IF-03, IF-14)
+
+Reads the steering wheel and shares its angle with the layer, which turns the masks marked **Turns with the wheel** in section 7. The launcher must keep running while you drive (minimised is fine). It opens the wheel in the background and non-exclusively, so the game keeps the wheel and its force feedback.
+
+| Control | File | What it does |
+| --- | --- | --- |
+| Device and angle | | The wheel being read and its angle, positive to the right; in amber why none is read. A wheel that was unplugged is looked for again every 2 seconds. |
+| **Device**, **Steering axis**, **The masks turn the wrong way** | input.json: `device`, `axis`, `invert` | The first steering wheel found, or one by name: some wheel bases don't call themselves a wheel. |
+| **Steering range** | calibration.json: the wheel's `rotation_range_deg`, or `default_rotation_range_deg` for a wheel that was never calibrated | Degrees from full left to full right, 90 to 2160. Must match the range set in the wheel's own software. |
+
+The angle is read every `poll_ms` (input.json, 2 ms) on a thread of its own. When the launcher stops or the wheel goes, the masks keep the last angle.
+
+### 9. Headset menu (M5, SR-14, SR-19)
 
 Shows the menu's key, whether the menu is open, the graphics adapter it is drawn on, and in red why there is no menu or which key can't be used. The menu, its keys, moving one mask or all of them, and its settings: [HeadsetMenu](../HeadsetMenu/README.md). A refused `headsetMenu.hotkey` or a broken game list turns only the menu off.
 
-### 9. Run log (IF-09, "Proof of a working change")
+### 10. Run log (IF-09, "Proof of a working change")
 
 
 | Control | What it does |
@@ -208,6 +221,8 @@ For a pull request, copy the run log to `tests/results/runs/<branch with / as ->
 | `MaskHotkeys.{h,cpp}` | The `maskHotkeys` section, its defaults, and refusing a hotkey used twice | Portable C++17, unit-testable (`srxr_recenter_logic`) |
 | `MaskSwitchFile.{h,cpp}` | The mask groups and the text of `mask-switches.cfg` | Portable C++17, unit-testable (`srxr_launcher_logic`) |
 | `MaskSwitchStore.{h,cpp}` | The state in `mask-switches.cfg` and the actions that switch one group or set it | Portable C++17, unit-testable (`srxr_launcher_logic`) |
+| `WheelReader.{h,cpp}` | Which wheel to read, its angle, the thread that shares it, and its settings in input.json and calibration.json | Portable C++17, unit-testable (`srxr_wheel_logic`) |
+| `WheelDeviceWin.{h,cpp}` | The wheel through DirectInput 8 | Windows |
 | `StatusWorker.{h,cpp}` | The once-a-second status query on its own thread | Windows |
 | `BenchProcess.{h,cpp}` | Starting, quitting and force-stopping the bench | Windows |
 | `WinUtil.{h,cpp}` | UTF-8/UTF-16, environment, file times, atomic file replace, system hotkeys, Explorer, clipboard | Windows |

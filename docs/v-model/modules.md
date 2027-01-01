@@ -11,7 +11,8 @@ Twenty-five modules, grouped by subsystem; the integration layer's modules are s
 | Front end | ConfigEditor | Desktop app that edits every JSON file | Forms built from the JSON Schemas | UT-22 |
 | Front end | HeadsetMenu | Menu inside the headset for calibration and races; the first version (M5) has masks on or off, recenter and the position of each mask | Drawn by the launcher into a shared texture; what each key does is plain C++; same forms as ConfigEditor from M18 | UT-39, IT-14, IT-18 |
 | Front end | Calibration | Keyboard, pinch and gizmo editing of masks | Hit tests in rig space with steering applied; one action per key | UT-09, UT-10 |
-| Detection | WheelInput | Steering angle from the G Pro through DirectInput | Raw axis normalised to −1 to 1 and clamped; device and axis from input.json | UT-07 |
+| Front end | WheelReader | Reads the wheel through DirectInput and shares the angle with the layer | Only listens, on its own thread; the last angle stays when the wheel or the launcher goes | UT-42 |
+| Detection | WheelInput | The steering axis as −1 to 1 | Raw axis normalised to −1 to 1 and clamped; device and axis from input.json | UT-07 |
 | Detection | WheelCalibration | Hub centre, axis and rim radius from rim points | Plane fit, circle fit, then least-squares refinement | UT-20 |
 | Detection | RigKinematics | Wheel pose from calibration and steering angle | Hub follows the rim, so the \~20° tilt carries over; angle × rotation range | UT-04, UT-05, UT-06 |
 | Detection | Anchoring | Rig pose and the centre key | Stored against stage space or a spatial anchor, never local space; saved across restarts | UT-11, UT-12 |
@@ -21,6 +22,7 @@ Twenty-five modules, grouped by subsystem; the integration layer's modules are s
 | Varjo integration | LayerDispatch | Loader negotiation and the dispatch chain; hands the hooked calls to FrameHook; enables the extensions the layer needs | Written from the OpenXR loader spec, with OpenXR-Layer-Template as a reference; calls the layer doesn't hook go straight to the next layer; if its own setup fails, it steps aside | UT-24 |
 | Varjo integration | FrameHook | What the layer does in the hooked calls: off, pass-through, masking | Any error falls back to pass-through | UT-15 |
 | Varjo integration | MaskRenderer | Draws the masks for the chosen route | Alpha in the game frame or a passthrough mesh, picked in pipeline.json | UT-14 |
+| Varjo integration | WheelShare | Brings the steering angle from the launcher to the layer | One number written and read in one go, so there is no lock | UT-15 |
 | Varjo integration | HeadsetPanel | Shows the launcher's menu on a quad layer | Never waits for the launcher; any error drops the panel, never the game's frame or the masks | UT-38, IT-18 |
 | OpenXR integration | GameProfiles | Per-game enable list and route | From games.json, matched by executable name; asked once per game start, never per frame | UT-17 |
 | OpenXR integration | GameQuirks | What differs per game: swapchain format and sRGB, depth submitted, view configuration, OpenComposite | From games.json, behind GameProfiles; no game-specific code anywhere else | UT-17 |

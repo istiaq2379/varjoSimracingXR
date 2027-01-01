@@ -2,7 +2,7 @@
 
 Rig models for SimRacingXR: where the wheel, the hands, the button box and the footwell are, and the mask volumes the integration layer draws (IF-02 to IF-05). Everything here is plain C++17 with no OpenXR, Varjo, D3D or third-party headers, so CI unit-tests it without a headset. Poses come in through IF-02.
 
-Today this folder holds MaskGeometry, Anchoring, WheelCalibration and the shared math types. WheelInput, RigKinematics, HandMask and PoseFilter follow as their milestones come.
+Today this folder holds the modules below. HandMask and PoseFilter follow as their milestones come.
 
 | Module | What it does | Plan IDs |
 | --- | --- | --- |
@@ -10,6 +10,8 @@ Today this folder holds MaskGeometry, Anchoring, WheelCalibration and the shared
 | `MaskGeometry/` | Box, cylinder and torus primitives; `inflate`; closed meshes for them in a caller-owned `Mesh`; checks (`isClosed`, `signedVolume`, `bounds`) | SR-01, SR-02, IF-02, UT-08; milestones M3, M4, M6 |
 | `Anchoring/` | `RigAnchor`: the rig pose held in a room-fixed space, set by the centre key; its text form for rig-anchor.json | SR-04, IF-04, UT-11, UT-12; milestone M5 |
 | `WheelCalibration/` | `fitRim`: the rim's centre, axis and radius from points on it, by least squares; `rimPose` for the torus mask; `RimSampler`: points from a tracked hand that holds still on the rim | SR-02, IF-02, UT-20; milestone M6 |
+| `RigKinematics/` | The wheel's hub from its rim, the steering angle from the axis and the range, and the turn about the hub. Header only | SR-03, UT-04, UT-05, UT-06; milestone M7 |
+| `WheelInput/` | `WheelAxis`: a raw axis value as -1 to 1. Header only; the launcher reads the device | SR-03, IF-03, UT-07; milestone M7 |
 
 ## Build
 
@@ -18,7 +20,7 @@ cmake -S src/detection -B build/detection
 cmake --build build/detection --config Release
 ```
 
-It also builds through `add_subdirectory(src/detection)`. Target: `srxr_detection`, a static library. Its public include folders are `Anchoring/`, `Math/`, `MaskGeometry/` and `WheelCalibration/`, so callers write `#include "MaskGeometry.h"`.
+It also builds through `add_subdirectory(src/detection)`. Target: `srxr_detection`, a static library. Its public include folders are `Anchoring/`, `Math/`, `MaskGeometry/`, `RigKinematics/`, `WheelInput/` and `WheelCalibration/`, so callers write `#include "MaskGeometry.h"`.
 
 ## Conventions
 
