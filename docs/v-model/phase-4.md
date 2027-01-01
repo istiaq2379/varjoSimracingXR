@@ -15,9 +15,11 @@
 **Step 11: Release and acceptance**
 
 - [ ] Run the remaining system tests, then the acceptance tests after full races
-- [ ] Check every stakeholder requirement against its traceability row
+- [x] Checklists for the whole of G4, with each requirement beside its test: [G4-release.md](../../tests/integration/G4-release.md) (M19)
+- [ ] Check every stakeholder requirement against its traceability row, when the tests have run
 - [ ] Produce the CPU, GPU, memory and frame-timing report
-- [ ] Confirm licenses and reuse rights, the installer, signing and uninstall
+- [x] List the licenses, and ship them with the installer: [THIRD-PARTY.md](../../THIRD-PARTY.md) (M19)
+- [ ] Confirm the reuse rights for the Varjo example in the bench, a license of our own, and signing
 - [ ] Archive the commit, Varjo Base version, CSV and evidence clips for every gate, and the PDBs for every release
 
 **G4 gate**
@@ -34,6 +36,7 @@
 | --- | --- | --- | --- | --- |
 | UT-22 | ConfigEditor | Build forms from every schema | Every schema field gets a control; a wrong value is named and not saved | Pass on the Mac (M18) |
 | UT-46 | DeviceFile | Export a wheel or button box and read it back; restore it | The same device and measurement; nothing else changes; another file is refused with the reason | Pass on the Mac (M18) |
+| UT-33 | CrashReporter | Real faults in our work, below it and unhandled; the record, the names, how many are kept; the layer after a fault | One record and dump; our fault becomes an exception and every later call passes through; a fault below us is left alone; the oldest crashes go | Portable part: pass on the Mac (M19). Windows part: see the Windows check |
 
 ### Integration tests
 

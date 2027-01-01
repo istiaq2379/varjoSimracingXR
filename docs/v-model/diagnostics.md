@@ -6,7 +6,7 @@
 
 Diagnostics come in two tiers. Production diagnostics ship in the final product and are always on; they exist to leave crash data for later analysis. Development diagnostics are for development and rig tests; they show that each part runs as it should, and are off in the shipped defaults. The `mode` field in diagnostics.json picks the tier, so a Release build can be diagnosed on the rig without a rebuild.
 
-Built so far (M11): the log with a size cap, the run health summary, the one-second samples and the CSV. Still to come: crash dumps and records, the core counters, a timestamp per frame, and Tracy.
+Built so far: the log with a size cap, the run health summary, the one-second samples and the CSV (M11), and crash dumps and records (M19). Still to come: the core counters, a timestamp per frame, and Tracy.
 
 | Tier | On when | What it gives | Cost |
 | --- | --- | --- | --- |
@@ -17,12 +17,12 @@ Timestamps use the QueryPerformanceCounter clock, which is monotonic, and each l
 
 Production crash data follows these rules:
 
-- The handler is a chained unhandled-exception filter, plus a guard (`__try`/`__except`) around each layer entry point. A fault inside the layer writes the dump and record, turns the layer off, and lets the call pass through to the next layer (SR-11). A crash elsewhere in the game gets a crash record only, and the previous filter runs as if the layer weren't there. No dump is taken from a vectored handler, because games raise and catch first-chance exceptions in normal play.
-- Everything the handler needs is set up at load: the dump folder and file name buffer, the record buffer and a writer thread that waits for the signal. The handler allocates nothing. A second fault while writing goes straight to the previous filter, so the game never crashes twice because of the layer.
+- The handler is a chained unhandled-exception filter, plus a guard around the layer's own work in each entry point. The guard is a translator (`_set_se_translator`, with `/EHa`) that turns a fault into a C++ exception, so the layer's locks are given back and its catch-alls pass the call on; a fault in the next layer or the runtime is left alone. A fault inside the layer writes the dump and record, turns the layer off, and lets the call pass through to the next layer (SR-11). A crash elsewhere in the game gets a crash record only, and the previous filter runs as if the layer weren't there. No dump is taken from a vectored handler, because games raise and catch first-chance exceptions in normal play.
+- Everything the handler needs is set up at load: the dump folder and file name buffer, the record buffer and a writer thread that waits for the signal. The handler allocates nothing. A second fault writes nothing more, so the game never crashes twice because of the layer.
 - The dump is small by default (threads, stacks, module list). Dumps with data are only written when the user sets that in diagnostics.json.
-- The crash record is a text file beside the dump: product version and commit, game executable, OpenXR runtime name and version, Varjo Base version, layer state, exception code and faulting module with offset, the last log lines from a fixed in-memory ring, and the last counter values.
-- Each release keeps its PDBs with its commit, so every dump can be symbolised.
-- Crash data stays on the PC, in the output folder from diagnostics.json. Nothing is uploaded; the user sends files by hand if they choose. Old dumps beyond the configured count are deleted at the next start, never in the handler.
+- The crash record is a text file beside the dump: product version and commit, game executable, OpenXR runtime name and version, layer state, exception code and faulting module with offset, and the last log lines from a fixed in-memory ring, which include the last numbers of the run.
+- Each build keeps its PDBs with its commit (`simracingxr-symbols`), so every dump can be symbolised.
+- Crash data stays on the PC, in `%LOCALAPPDATA%\SimRacingXR\logs`. Nothing is uploaded; the user sends files by hand if they choose. Old dumps beyond the configured count are deleted at the next start, never in the handler.
 
 ## CPU and GPU memory and performance
 

@@ -28,7 +28,7 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M16 | The installer, and Assetto Corsa | Ready to test | 90 min |
 | M17 | Button box lights up, legs and pedals show | Ready to test | 45 min |
 | M18 | Every setting on the desktop and in the headset | Ready to test | 40 min |
-| M19 | Steps are written at the end of this guide | Planned, not built yet | |
+| M19 | Crash reports, and the tests that close the project | Ready to test | Several evenings |
 
 ## Before every session
 
@@ -39,9 +39,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M18, so one install covers all the tests below.
+The newest build contains every milestone up to M19, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `frontend-dev/m18-editor`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `diagnostics-dev/m19-release`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -508,36 +508,55 @@ Not every file counts at once. The launcher and the menu say for each file when 
 
 **Send:** a screenshot of **All settings**, a photo of the menu with the settings lines, and `rig.json`.
 
-## M19: planned tests
+## M19: release
 
-**These are not ready to run.** The milestone isn't built yet. The steps come from the plan, so you can see what is coming and what you need for it. Names of buttons and files can still change.
+**What:** crash reports, and then the tests that close the project: the sizes and angles measured, a full race in every game, and your own verdict.
 
-| Milestone | What it adds | You need | Time |
-| --- | --- | --- | --- |
-| M19 | Release | Every game | Several evenings |
+Not built: the counters and the Tracy profiler that the plan also asks for. Everything else of the plan can be tested with this build.
 
-## M19 (planned): release
+**Part 1: crash reports (30 min, not in an online race)**
 
-**What:** a full race in every game, and every requirement checked once more.
+The files are in `%LOCALAPPDATA%\SimRacingXR\logs`. They stay on your PC.
 
-1. **Mask edge:** touch marked points on the rim and compare them with the edge of the mask. At most 10 mm apart.
-2. **Steering:** turn the wheel slowly and fast from lock to lock. At most 2 degrees off, with no lag you can see.
-3. **Head:** lean, turn your head, recenter, and take the headset off and on. The masks move at most 5 mm.
-4. **Long run:** 60 minutes in iRacing with diagnostics on `development`, for the memory.
-5. **Every game:** a 30 minute race in iRacing, Le Mans Ultimate, Assetto Corsa EVO and EA Sports WRC, each with its anti-cheat, SimHub and Crew Chief running.
-6. **Crash reports:** with a special test build, a fault in our layer leaves a report on your PC and the game goes on.
-7. **License:** watch for a license message from Varjo Base during all of this. There must be none.
-8. **Your verdict**, after the races:
-   - My hands were visible on the wheel all race.
-   - The rim was visible and turned with me.
-   - One press of the recenter key was enough for the whole session.
-   - It felt as smooth as without SimRacingXR.
-   - The button box, legs and pedals were visible when I looked at them.
-   - I set it up once, and on later days I only started the game.
+1. In PowerShell, run `C:\SimRacingXR\rig\bench\SimRacingXR.exe --crash-test`. The bench crashes on purpose. Two new files appear: `SimRacingXR_Crash_<time>_bench.txt` and one with the same name and `.dmp`.
+2. From the same GitHub run, download `simracingxr-crash-test`. Copy the folder `C:\SimRacingXR\rig` to `C:\SimRacingXR\crash`, and replace the files in `C:\SimRacingXR\crash\layer` with the downloaded ones. Unblock them as you did with the build.
+3. Close the launcher. Start the one in `C:\SimRacingXR\crash` and click **Register layer**. Start iRacing with that folder's `srxr.exe`, and drive alone on a track in `mask`.
+4. Make the layer crash:
+
+   ```powershell
+   New-Item "$env:LOCALAPPDATA\SimRacingXR\config\crash-test"
+   ```
+
+   Within a few seconds the masks disappear. The picture may stop for a moment while the report is written, and then the game goes on without masks. The launcher says that the headset menu is off and why.
+5. Drive on for five minutes and close iRacing. There is one new `.txt` and one new `.dmp`, with iRacing's name.
+6. Close this launcher, start the normal one in `C:\SimRacingXR\rig` and click **Register layer** again. Delete the folder `C:\SimRacingXR\crash`.
+7. In **All settings**, open **Diagnostics** and set `keep` under `crash` to 2. Run step 1 four times. Only the newest two crashes are left. Set it back to 10.
+
+**Part 2: measure (45 min, parked in iRacing in `mask`)**
+
+1. **Mask edge:** put eight small pieces of tape around the rim. Touch each one and look at how far the edge of the mask is from your fingertip. At most 10 mm.
+2. **Steering:** turn the wheel slowly to 90, 180 and 360 degrees on both sides, then fast from lock to lock. The mask is at most 2 degrees off, and doesn't trail behind.
+3. **Head:** note where a mask's edge meets a fixed point of the rig. Lean, turn your head, recenter the game, and take the headset off and on. The edge is at most 5 mm from where it was.
+
+**Part 3: races (several evenings)**
+
+1. **Long run:** 60 minutes in iRacing with diagnostics on `development`, as in M11.
+2. **Every game:** a 30 minute race in iRacing, Le Mans Ultimate, Assetto Corsa EVO, Assetto Corsa and RaceRoom, each with its anti-cheat, and with SimHub and Crew Chief running. Add EA Sports WRC if you play it.
+3. **License:** watch for a license message from Varjo Base during all of this. There must be none.
+4. After an ordinary race, `SimRacingXR_Health.txt` says `crash=no`.
+
+**Part 4: your verdict, after the races**
+
+- My hands were visible on the wheel all race.
+- The rim was visible and turned with me.
+- One press of the recenter key was enough for the whole session.
+- It felt as smooth as without SimRacingXR.
+- The button box, legs and pedals were visible when I looked at them.
+- I set it up once, and on later days I only started the game.
 
 **Pass when:** every line passes, and every section above has a pass.
 
-**Send:** the CSVs, one clip from each game, and your answers to step 8.
+**Send:** the crash `.txt` files, the CSVs, one clip from each game, and your verdict. Send a `.dmp` file only if you are asked for it: it is a copy of part of the game's memory.
 
 ## What to send after each test
 

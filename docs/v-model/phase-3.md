@@ -16,11 +16,11 @@
 - [ ] Logger, one-second CSV Sampler and optional Tracy CPU and GPU zones in profiling builds
 - [ ] Counters: core counters always on; all counters and per-frame and per-event timestamps in development mode
 - [ ] Run health summary at session end, in the format in [proof.md](proof.md)
-- [ ] CrashReporter: writer thread, buffers and dump path set up at load; chained unhandled-exception filter; one dump per process
-- [ ] CrashReporter guard around each layer entry point in LayerDispatch (with varjo-xr4-integration-dev, IF-09), and CrashReporter in the bench
-- [ ] Crash record beside each dump: versions, game, runtime, layer state, faulting module, last log lines and counters
-- [ ] Dump retention cap applied at start; small dumps by default
-- [ ] Release builds produce PDBs, and the build keeps them with the commit
+- [x] CrashReporter: writer thread, buffers and dump path set up at load; chained unhandled-exception filter; one dump per process
+- [x] CrashReporter guard around each layer entry point in LayerDispatch (with varjo-xr4-integration-dev, IF-09), and CrashReporter in the bench
+- [x] Crash record beside each dump: commit, game, runtime, layer state, faulting module and last log lines (M19). The counters are still to come
+- [x] Dump retention cap applied at start; small dumps by default
+- [x] Release builds produce PDBs, and the build keeps them with the commit
 - [x] CPU and GPU memory sampling, frame timing and missed-frame counting, as in "How it is measured" in [diagnostics.md](diagnostics.md)
 - [ ] Tests: UT-16, UT-32, UT-33
 - [ ] Run IT-09 and IT-16, and record the ST-05 and ST-06 data
