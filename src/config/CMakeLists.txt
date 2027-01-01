@@ -50,6 +50,8 @@ srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/pipeline.schema.json" S
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/pipeline.json" SRXR_PIPELINE_DEFAULT_BYTES)
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/diagnostics.schema.json" SRXR_DIAGNOSTICS_SCHEMA_BYTES)
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/diagnostics.json" SRXR_DIAGNOSTICS_DEFAULT_BYTES)
+srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/games.schema.json" SRXR_GAMES_SCHEMA_BYTES)
+srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/games.json" SRXR_GAMES_DEFAULT_BYTES)
 set(SRXR_CONFIG_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedConfigData.cpp")
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/EmbeddedConfig/EmbeddedConfigData.cpp.in" "${SRXR_CONFIG_GENERATED}" @ONLY)
 

@@ -37,6 +37,7 @@ std::filesystem::path localAppDataOrTemp()
 FrameHookSettings bootstrapFrameHookSettings()
 {
     FrameHookSettings settings;
+    settings.askGame = &openxr::askGameForThisProgram;
     const std::filesystem::path base = localAppDataOrTemp();
     if (!base.empty()) {  // empty: no log at all
         settings.logFile = base / "SimRacingXR" / "logs" / "SimRacingXR_Layer.log";

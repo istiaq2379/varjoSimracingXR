@@ -1,0 +1,27 @@
+{
+  "$schema": "../schemas/games.schema.json",
+  "version": 1,
+  "games": [
+    {
+      "id": "bench",
+      "name": "SimRacingXR bench",
+      "exe": ["SimRacingXR.exe"],
+      "enabled": true,
+      "quirks": { "graphics": "d3d11" }
+    },
+    {
+      "id": "iracing",
+      "name": "iRacing",
+      "exe": ["iRacingSim64DX11.exe"],
+      "enabled": true,
+      "quirks": { "graphics": "d3d11" }
+    },
+    {
+      "id": "lmu",
+      "name": "Le Mans Ultimate",
+      "exe": ["Le Mans Ultimate.exe"],
+      "enabled": true,
+      "quirks": { "graphics": "d3d11" }
+    }
+  ]
+}

@@ -97,6 +97,12 @@ if(NOT TARGET srxr_recorder)
     add_subdirectory("${_srxr_src_dir}/diagnostics/Recorder" "${CMAKE_CURRENT_BINARY_DIR}/recorder" EXCLUDE_FROM_ALL)
 endif()
 
+# srxr_gameprofiles (openxr-integration-dev's src/openxr/GameProfiles): games.json, whether the
+# layer works in this program (M13, SR-09, IF-10).
+if(NOT TARGET srxr_gameprofiles)
+    add_subdirectory("${_srxr_src_dir}/openxr/GameProfiles" "${CMAKE_CURRENT_BINARY_DIR}/gameprofiles" EXCLUDE_FROM_ALL)
+endif()
+
 # FrameHook core and the mask renderer, as a static library so unit tests link the
 # same code as the DLL. D3D11MaskRenderer.cpp is a stub off Windows. Nothing is
 # imported from d3d11.dll or d3dcompiler_47.dll: the renderer works through the game's
@@ -131,7 +137,7 @@ target_compile_definitions(srxr_framehook PUBLIC
     SRXR_LAYER_NAME="${SRXR_LAYER_NAME}")
 set_target_properties(srxr_framehook PROPERTIES POSITION_INDEPENDENT_CODE ON)
 find_package(Threads REQUIRED)
-target_link_libraries(srxr_framehook PUBLIC Threads::Threads srxr_detection srxr_config srxr_headsetpanel srxr_recorder)
+target_link_libraries(srxr_framehook PUBLIC Threads::Threads srxr_detection srxr_config srxr_headsetpanel srxr_recorder srxr_gameprofiles)
 if(MSVC)
     target_compile_options(srxr_framehook PRIVATE /W4 /permissive-)
 else()
@@ -148,7 +154,7 @@ if(SRXR_BUILD_LAYER_DLL)
         # The headset menu goes into the DLL too, so it needs the same runtime.
         set_property(TARGET srxr_headsetpanel srxr_panelshare PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
         # srxr_config goes into the DLL too (rig.json, M4), so it needs the same runtime.
-        set_property(TARGET srxr_config srxr_recorder PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        set_property(TARGET srxr_config srxr_recorder srxr_gameprofiles PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
         # srxr_detection goes into the DLL too, so it needs the same runtime.
         if(TARGET srxr_detection)
             set_property(TARGET srxr_detection PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

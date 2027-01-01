@@ -9,7 +9,7 @@
 // still has its default. Change the JSON file, re-run the build, and the copy follows
 // (the configure step depends on the files).
 //
-// Today: rig.json, calibration.json, input.json, pipeline.json and diagnostics.json, each with its schema and its default.
+// Today: rig.json, calibration.json, input.json, pipeline.json, diagnostics.json and games.json, each with its schema and its default.
 #pragma once
 
 #include <string_view>

@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 
+#include "GameProfiles.h"
 #include "Recorder.h"
 #include "MaskRenderer.h"
 #include "MaskSettings.h"
@@ -21,6 +22,11 @@ namespace srxr
 {
 // Settings the frame hook reads once, when the game's OpenXR instance is created.
 struct FrameHookSettings {
+    // Whether the layer works in this program (GameProfiles.h, games.json; SR-09, IF-10). Asked once
+    // at each instance creation, before anything else. Off, or an exception: the layer steps aside,
+    // asks the runtime for nothing and writes no log, so the last game's log stays. Empty: on.
+    std::function<openxr::GameAnswer()> askGame;
+
     std::filesystem::path logFile;  // the layer's text log, truncated at each instance creation; empty: no log
     uint32_t logQueueLines = 0;     // lines queued for the log writer before new ones are dropped
     uint64_t logMaxBytes = 0;       // a longer log starts over, the full one is kept beside it; 0: no cap

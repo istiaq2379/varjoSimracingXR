@@ -253,6 +253,16 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
     std::memcpy(storage, layerInfo, layerInfo->structSize);
     auto* chained = reinterpret_cast<XrApiLayerCreateInfo*>(storage);
     chained->nextInfo = nextInfo->next;
+    openxr::GameAnswer game;
+    game.on = true;
+    try {
+        if (m_settings.askGame) {
+            game = m_settings.askGame();
+        }
+    } catch (...) {
+        game.on = false;
+        noteCaughtException(EntryPoint::CreateApiLayerInstance);
+    }
     // The layer's own hand tracking needs its extension on the game's instance. A runtime
     // without it refuses the whole call, so then the game's own request goes down.
     const XrInstanceCreateInfo* request = info;
@@ -260,7 +270,7 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
     std::vector<const char*> extensions;
     bool handTracking = false;
     try {
-        if (m_settings.wantHandTracking && m_settings.wantHandTracking()) {
+        if (game.on && m_settings.wantHandTracking && m_settings.wantHandTracking()) {
             for (uint32_t i = 0; i < info->enabledExtensionCount; ++i) {
                 extensions.push_back(info->enabledExtensionNames[i]);
                 handTracking = handTracking || std::strcmp(extensions.back(), XR_EXT_HAND_TRACKING_EXTENSION_NAME) == 0;
@@ -301,6 +311,11 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
         }
         timingThisInstance = true;
         rememberChain(*instance, nextInfo->nextGetInstanceProcAddr);
+        if (!game.on) {
+            stepAside("SimRacingXR layer: games.json doesn't switch it on for this program; stepping aside, every call passes straight through\n");
+            m_mode.store(LayerMode::Off, std::memory_order_release);
+            return result;
+        }
 
         const PFN_xrGetInstanceProcAddr next = nextInfo->nextGetInstanceProcAddr;
         m_nextWaitFrame.store(resolveNext<PFN_xrWaitFrame>(next, *instance, "xrWaitFrame"), std::memory_order_release);
@@ -319,6 +334,13 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
         if (!startLog(*info)) {
             stepAside("SimRacingXR layer: can't open its log; stepping aside, every call passes straight through\n");
             return result;
+        }
+        if (!game.name.empty()) {
+            m_log.writeOutsideFrame("Game: %s (games.json), graphics API expected: %s", game.name.c_str(),
+                game.quirks.graphics.empty() ? "not said" : game.quirks.graphics.c_str());
+        }
+        if (!game.why.empty()) {
+            m_log.writeOutsideFrame("games.json is not used, the built-in list is: %s", game.why.c_str());
         }
         // The mode and the test box (MaskSettings.h), read once here. Mode off: hook nothing.
         m_handTracking = handTracking;

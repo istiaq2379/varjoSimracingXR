@@ -139,8 +139,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force launcher-out/config, launcher-out/schemas | Out-Null
           Copy-Item -ErrorAction Stop build/frontend/Release/SimRacingXR_Launcher.exe, build/frontend/Release/srxr.exe, build/frontend/diagnostics/Release/srxr_runlog.exe launcher-out/
-          Copy-Item -ErrorAction Stop build/frontend/Release/config/launcher.json, build/frontend/Release/config/rig.json, build/frontend/Release/config/calibration.json, build/frontend/Release/config/input.json, build/frontend/Release/config/pipeline.json, build/frontend/Release/config/diagnostics.json launcher-out/config/
-          Copy-Item -ErrorAction Stop build/frontend/Release/schemas/launcher.schema.json, build/frontend/Release/schemas/rig.schema.json, build/frontend/Release/schemas/calibration.schema.json, build/frontend/Release/schemas/input.schema.json, build/frontend/Release/schemas/pipeline.schema.json, build/frontend/Release/schemas/diagnostics.schema.json launcher-out/schemas/
+          Copy-Item -ErrorAction Stop build/frontend/Release/config/launcher.json, build/frontend/Release/config/rig.json, build/frontend/Release/config/calibration.json, build/frontend/Release/config/input.json, build/frontend/Release/config/pipeline.json, build/frontend/Release/config/diagnostics.json, build/frontend/Release/config/games.json launcher-out/config/
+          Copy-Item -ErrorAction Stop build/frontend/Release/schemas/launcher.schema.json, build/frontend/Release/schemas/rig.schema.json, build/frontend/Release/schemas/calibration.schema.json, build/frontend/Release/schemas/input.schema.json, build/frontend/Release/schemas/pipeline.schema.json, build/frontend/Release/schemas/diagnostics.schema.json, build/frontend/Release/schemas/games.schema.json launcher-out/schemas/
 
       - name: Upload the Release launcher
         uses: actions/upload-artifact@v7
@@ -253,8 +253,8 @@ jobs:
           set -euo pipefail
           mkdir -p rig/bench rig/layer rig/scripts rig/config rig/schemas
           cp in/launcher/SimRacingXR_Launcher.exe in/launcher/srxr.exe in/launcher/srxr_runlog.exe rig/
-          cp in/launcher/config/launcher.json in/launcher/config/rig.json in/launcher/config/calibration.json in/launcher/config/input.json in/launcher/config/pipeline.json in/launcher/config/diagnostics.json rig/config/
-          cp in/launcher/schemas/launcher.schema.json in/launcher/schemas/rig.schema.json in/launcher/schemas/calibration.schema.json in/launcher/schemas/input.schema.json in/launcher/schemas/pipeline.schema.json in/launcher/schemas/diagnostics.schema.json rig/schemas/
+          cp in/launcher/config/launcher.json in/launcher/config/rig.json in/launcher/config/calibration.json in/launcher/config/input.json in/launcher/config/pipeline.json in/launcher/config/diagnostics.json in/launcher/config/games.json rig/config/
+          cp in/launcher/schemas/launcher.schema.json in/launcher/schemas/rig.schema.json in/launcher/schemas/calibration.schema.json in/launcher/schemas/input.schema.json in/launcher/schemas/pipeline.schema.json in/launcher/schemas/diagnostics.schema.json in/launcher/schemas/games.schema.json rig/schemas/
           cp in/bench/SimRacingXR.exe rig/bench/
           cp in/layer/SimRacingXR_Layer.dll in/layer/SimRacingXR_Layer.json rig/layer/
           # A Release build writes no .pdb unless the layer is built with debug info; ship it when there is one.
