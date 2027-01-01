@@ -46,6 +46,12 @@ inline constexpr unsigned long long kMaxMaskMeshVertices = 65536;
 enum class MaskShape { Box, Cylinder, Torus };
 const char* toString(MaskShape shape);  // "box", "cylinder", "torus", as in the file
 
+// A button of a game controller, as input.json names it.
+struct MaskButton {
+    std::string device;
+    int button = 0;  // from 1
+};
+
 // One mask volume, as written in the file. Only the sizes of its shape are used (and
 // written, and compared); the others stay 0.
 struct MaskConfig {
@@ -71,6 +77,7 @@ struct MaskConfig {
     std::optional<double> softM;      // overrides the rig's edges.soft_m
     std::optional<double> realWorld;  // overrides the rig's real_world
     bool turnsWithWheel = false;      // a wheel's mask only
+    std::optional<MaskButton> button;  // lights the mask while it is held (M17)
 };
 
 struct EdgeConfig {
@@ -134,6 +141,7 @@ struct RigConfig {
 
 // Equal when everything that is saved is equal (for MaskConfig: the sizes of its
 // shape only). UT-01 compares with these.
+bool operator==(const MaskButton& a, const MaskButton& b);
 bool operator==(const MaskConfig& a, const MaskConfig& b);
 bool operator==(const EdgeConfig& a, const EdgeConfig& b);
 bool operator==(const OutlineConfig& a, const OutlineConfig& b);
@@ -206,6 +214,7 @@ struct ActiveMask {
     std::uint32_t edgeSteps = 0;      // the rig's edges.steps
     float realWorld = 0.0f;           // the mask's real_world, else the rig's
     bool turnsWithWheel = false;      // about ActiveMasks::hub, which is then set
+    std::optional<MaskButton> button;
 };
 
 struct ActiveMasks {

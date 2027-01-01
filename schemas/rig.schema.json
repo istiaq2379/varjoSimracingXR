@@ -149,6 +149,26 @@
         "turns_with_wheel": {
           "type": "boolean",
           "description": "Masks of a wheel only: true turns the mask with the steering, about the axis of the wheel's first torus mask (its rim), switched on or off. Its position is the one with the wheel straight. For spokes, a display or a plate; a full round rim looks the same turned. Missing: false. The launcher reads the wheel, so it must be running (srxr_config refuses this on other masks; JSON Schema can't)."
+        },
+        "button": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["device", "button"],
+          "description": "The button that lights this mask: while it is held the mask shows only the real world (as real_world 1), so choose a real_world below 1 to see a difference, or 0 to see the mask only while it is held. Missing: no button. The launcher reads the button, so it must be running; the game still gets the press.",
+          "properties": {
+            "device": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 260,
+              "description": "The button box's or wheel's name as Windows shows it. A second one of the same name ends in #2."
+            },
+            "button": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 128,
+              "description": "The button's number, from 1."
+            }
+          }
         }
       },
       "allOf": [

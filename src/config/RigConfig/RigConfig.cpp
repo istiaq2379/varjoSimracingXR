@@ -47,11 +47,13 @@ const RigProfile* RigConfig::activeRigProfile() const
 
 // --- Equality ------------------------------------------------------------------------------
 
+bool operator==(const MaskButton& a, const MaskButton& b) { return a.device == b.device && a.button == b.button; }
+
 bool operator==(const MaskConfig& a, const MaskConfig& b)
 {
     if (a.id != b.id || a.name != b.name || a.enabled != b.enabled || a.shape != b.shape ||
         a.positionM != b.positionM || a.rotationDeg != b.rotationDeg || a.marginM != b.marginM ||
-        a.softM != b.softM || a.realWorld != b.realWorld || a.turnsWithWheel != b.turnsWithWheel) {
+        a.softM != b.softM || a.realWorld != b.realWorld || a.turnsWithWheel != b.turnsWithWheel || !(a.button == b.button)) {
         return false;
     }
     switch (a.shape) {
@@ -494,6 +496,17 @@ public:
             }
             out.turnsWithWheel = turns->boolean;
         }
+        if (const json::Value* button = member(v, "button")) {
+            const std::string buttonPtr = json::appendPointer(ptr, "button");
+            if (button->type != json::Type::Object) {
+                return fail(*button, buttonPtr, "must be an object");
+            }
+            MaskButton b;
+            if (!text(*button, buttonPtr, "device", b.device, true) || !smallInteger(*button, buttonPtr, "button", b.button)) {
+                return false;
+            }
+            out.button = std::move(b);
+        }
         if (shape == "box") {
             out.shape = MaskShape::Box;
             return triple(v, ptr, "size_m", out.sizeM);
@@ -697,6 +710,12 @@ json::Value maskValue(const MaskConfig& m)
     if (m.turnsWithWheel) {
         o.add("turns_with_wheel", json::Value::makeBool(true));
     }
+    if (m.button) {
+        json::Value b = json::Value::makeObject();
+        b.add("device", json::Value::makeString(m.button->device));
+        b.add("button", json::Value::makeInteger(m.button->button));
+        o.add("button", std::move(b));
+    }
     return o;
 }
 
@@ -858,6 +877,7 @@ void addMasks(const std::vector<MaskConfig>& masks, MaskOwner owner, const std::
         a.realWorld = static_cast<float>(m.realWorld.value_or(rig.realWorld));
         const bool turns = owner == MaskOwner::Wheel && m.turnsWithWheel;
         a.turnsWithWheel = turns && out.hub.has_value();
+        a.button = m.button;
         if (turns && !out.hub) {
             out.problems.push_back(std::string(toString(owner)) + " " + ownerId + " mask " + m.id +
                                    " stays still: the wheel has no torus mask, so there is no axis to turn it about");
