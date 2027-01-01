@@ -78,7 +78,11 @@ void writeFiles() noexcept
     }
 
     what.dump = "none, the fault isn't in SimRacingXR";
-    if (g_ours) {
+    if (g_ours && _stricmp(what.module, "ntdll.dll") == 0) {
+        // Windows' own heap or loader: the crashed thread may hold their locks. Writing a dump
+        // stops every other thread and then needs those locks, and the game would hang.
+        what.dump = "none, the fault is in Windows' heap or loader";
+    } else if (g_ours) {
         what.dump = "none, it can't be written";
         const HANDLE file = CreateFileW(g_dumpFile, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (file != INVALID_HANDLE_VALUE) {
@@ -145,9 +149,19 @@ void translate(unsigned int code, EXCEPTION_POINTERS* pointers)
     case EXCEPTION_INT_OVERFLOW:
     case EXCEPTION_ARRAY_BOUNDS_EXCEEDED:
     case EXCEPTION_DATATYPE_MISALIGNMENT:
+    case EXCEPTION_FLT_DENORMAL_OPERAND:
+    case EXCEPTION_FLT_DIVIDE_BY_ZERO:
+    case EXCEPTION_FLT_INEXACT_RESULT:
+    case EXCEPTION_FLT_INVALID_OPERATION:
+    case EXCEPTION_FLT_OVERFLOW:
+    case EXCEPTION_FLT_STACK_CHECK:
+    case EXCEPTION_FLT_UNDERFLOW:
         break;
+    case EXCEPTION_STACK_OVERFLOW:
+        detail::markFaulted();  // no room to report it, and a catch of ours may still take it
+        return;
     default:
-        return;  // a full stack among them: there is no room to go on
+        return;
     }
     report(pointers, true);
     detail::markFaulted();

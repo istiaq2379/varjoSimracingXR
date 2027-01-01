@@ -290,10 +290,13 @@ void Recorder::sample()
     m_lastRowS = now;
 }
 
-bool Recorder::start(std::string& error)
+bool Recorder::start(std::string& error, void (*onThread)())
 {
     try {
-        m_thread = std::thread([this] {
+        m_thread = std::thread([this, onThread] {
+            if (onThread != nullptr) {
+                onThread();
+            }
             auto next = std::chrono::steady_clock::now();
             std::unique_lock<std::mutex> lock(m_threadMutex);
             while (!m_stopping) {

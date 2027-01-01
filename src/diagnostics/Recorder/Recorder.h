@@ -78,7 +78,8 @@ public:
     void window(const FrameWindow& window) noexcept;
     void useDevice(void* d3dDevice) noexcept;
 
-    bool start(std::string& error);  // the thread: sample every sampleMs
+    // The thread: sample every sampleMs. onThread is called on it first (the layer's crash guard).
+    bool start(std::string& error, void (*onThread)() = nullptr);
     void sample();                   // one sample; the thread's, or a test's without a thread
     // Stops the thread and writes the summary file. Returns the summary.
     RunHealth finish(bool cleanShutdown);
