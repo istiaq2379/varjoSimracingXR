@@ -323,7 +323,8 @@ double metres(double value) { return rounded(value, 1.0e5); }
 
 std::array<double, 3> metres(det::Vec3 v) { return {metres(v.x), metres(v.y), metres(v.z)}; }
 
-// Yaw, pitch and roll in degrees, as rig.json's rotation_deg applies them (yaw * pitch * roll).
+}  // namespace
+
 std::array<double, 3> yawPitchRollDeg(det::Quat q)
 {
     const det::Vec3 x = det::rotate(q, {1.0f, 0.0f, 0.0f});
@@ -340,6 +341,8 @@ std::array<double, 3> yawPitchRollDeg(det::Quat q)
     }
     return {rounded(yaw * kDegPerRad, 1000.0), rounded(pitch * kDegPerRad, 1000.0), rounded(roll * kDegPerRad, 1000.0)};
 }
+
+namespace {
 
 const MaskConfig* firstOf(const std::vector<MaskConfig>& masks, MaskShape shape)
 {

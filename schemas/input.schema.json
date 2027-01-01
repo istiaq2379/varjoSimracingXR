@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://simracingxr.local/schemas/input.schema.json",
   "title": "SimRacingXR input devices (input.json)",
-  "description": "Which steering wheel the launcher reads for the masks that turn with it (milestone M7; SR-03, SR-14, IF-03). Read from %LOCALAPPDATA%\\SimRacingXR\\config\\input.json by SimRacingXR_Launcher, which rewrites the whole file when a wheel is chosen there, so comments in it are lost. Without that file the copy of config/input.json built into SimRacingXR is used. The launcher only listens: the game keeps the wheel and its force feedback. How far the wheel turns is in calibration.json.",
+  "description": "Which steering wheel the launcher reads for the masks that turn with it (milestone M7; SR-03, SR-14, IF-03), and the bench's keys. Read from %LOCALAPPDATA%\\SimRacingXR\\config\\input.json by SimRacingXR_Launcher, which rewrites the whole file when a wheel is chosen there, so comments in it are lost. Without that file the copy of config/input.json built into SimRacingXR is used. The launcher only listens: the game keeps the wheel and its force feedback. How far the wheel turns is in calibration.json.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "wheel"],
@@ -44,6 +44,163 @@
           "description": "How often the wheel is read, in milliseconds. A game frame at 90 Hz is 11 ms."
         }
       }
+    },
+    "bench": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["move_step_m", "turn_step_deg", "pinch_reach_m", "handle_m", "save_ms", "keys"],
+      "description": "Lining up the masks on the bench by hand (milestone M8; UT-09, UT-10). Left out: the values of the built-in input.json.",
+      "properties": {
+        "move_step_m": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.1,
+          "description": "How far one press of more or less moves or resizes a mask at first, in metres."
+        },
+        "turn_step_deg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 45,
+          "description": "How far one press turns it at first, in degrees."
+        },
+        "pinch_reach_m": {
+          "type": "number",
+          "minimum": 0.005,
+          "maximum": 0.2,
+          "description": "How close to a mask or a handle a pinch must be to take hold of it, in metres."
+        },
+        "handle_m": {
+          "type": "number",
+          "minimum": 0.02,
+          "maximum": 0.5,
+          "description": "How far outside the selected mask its three handles float, in metres."
+        },
+        "save_ms": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 5000,
+          "description": "rig.json is written at most this often while a mask is moving, in milliseconds."
+        },
+        "keys": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["next_mask", "move", "turn", "size", "axis_x", "axis_y", "axis_z", "more", "less", "finer", "coarser", "mask_on_off", "with_wheel", "hands", "see_masks", "surroundings", "show_cabin", "show_wheel", "show_button_box", "measure_rim", "recenter", "passthrough", "view_offset", "add_anchor", "delete_anchors", "help"],
+          "description": "The bench's keys: one character, or tab, space or enter. No key can do two things. Esc always quits.",
+          "properties": {
+            "next_mask": {
+              "$ref": "#/$defs/key",
+              "description": "Selects the next mask."
+            },
+            "move": {
+              "$ref": "#/$defs/key",
+              "description": "+ and - and the handles move the selected mask."
+            },
+            "turn": {
+              "$ref": "#/$defs/key",
+              "description": "They turn it."
+            },
+            "size": {
+              "$ref": "#/$defs/key",
+              "description": "They resize it."
+            },
+            "axis_x": {
+              "$ref": "#/$defs/key",
+              "description": "+ and - work left and right (when turning: pitch)."
+            },
+            "axis_y": {
+              "$ref": "#/$defs/key",
+              "description": "Up and down (when turning: yaw)."
+            },
+            "axis_z": {
+              "$ref": "#/$defs/key",
+              "description": "Toward you and away from you (when turning: roll)."
+            },
+            "more": {
+              "$ref": "#/$defs/key",
+              "description": "One step more."
+            },
+            "less": {
+              "$ref": "#/$defs/key",
+              "description": "One step less."
+            },
+            "finer": {
+              "$ref": "#/$defs/key",
+              "description": "Halves the step."
+            },
+            "coarser": {
+              "$ref": "#/$defs/key",
+              "description": "Doubles the step."
+            },
+            "mask_on_off": {
+              "$ref": "#/$defs/key",
+              "description": "Switches the selected mask on or off."
+            },
+            "with_wheel": {
+              "$ref": "#/$defs/key",
+              "description": "The selected mask of a wheel turns with it, or not."
+            },
+            "hands": {
+              "$ref": "#/$defs/key",
+              "description": "Editing by pinching, on or off."
+            },
+            "see_masks": {
+              "$ref": "#/$defs/key",
+              "description": "Shows the real world through the masks, or the masks as solid shapes."
+            },
+            "surroundings": {
+              "$ref": "#/$defs/key",
+              "description": "A dark room instead of the real one around the masks, or not."
+            },
+            "show_cabin": {
+              "$ref": "#/$defs/key",
+              "description": "Hides or shows the rig's own masks on the bench only."
+            },
+            "show_wheel": {
+              "$ref": "#/$defs/key",
+              "description": "The same for the wheel's masks."
+            },
+            "show_button_box": {
+              "$ref": "#/$defs/key",
+              "description": "The same for the button box's masks."
+            },
+            "measure_rim": {
+              "$ref": "#/$defs/key",
+              "description": "Starts or cancels measuring the wheel rim."
+            },
+            "recenter": {
+              "$ref": "#/$defs/key",
+              "description": "Puts the rig where you sit, while there is no centre saved in a game."
+            },
+            "passthrough": {
+              "$ref": "#/$defs/key",
+              "description": "The real world around everything, on or off."
+            },
+            "view_offset": {
+              "$ref": "#/$defs/key",
+              "description": "Varjo's view offset, on or off."
+            },
+            "add_anchor": {
+              "$ref": "#/$defs/key",
+              "description": "Adds a spatial anchor."
+            },
+            "delete_anchors": {
+              "$ref": "#/$defs/key",
+              "description": "Deletes the spatial anchors."
+            },
+            "help": {
+              "$ref": "#/$defs/key",
+              "description": "Lists the keys."
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 5
     }
   }
 }

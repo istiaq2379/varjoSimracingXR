@@ -6,5 +6,40 @@
     "axis": "x",
     "invert": false,
     "poll_ms": 2
+  },
+  "bench": {
+    "move_step_m": 0.005,
+    "turn_step_deg": 1.0,
+    "pinch_reach_m": 0.05,
+    "handle_m": 0.08,
+    "save_ms": 250,
+    "keys": {
+      "next_mask": "tab",
+      "move": "g",
+      "turn": "r",
+      "size": "s",
+      "axis_x": "x",
+      "axis_y": "y",
+      "axis_z": "z",
+      "more": "+",
+      "less": "-",
+      "finer": "[",
+      "coarser": "]",
+      "mask_on_off": "n",
+      "with_wheel": "k",
+      "hands": "j",
+      "see_masks": "m",
+      "surroundings": "v",
+      "show_cabin": "1",
+      "show_wheel": "2",
+      "show_button_box": "3",
+      "measure_rim": "o",
+      "recenter": "c",
+      "passthrough": "p",
+      "view_offset": "f",
+      "add_anchor": "a",
+      "delete_anchors": "d",
+      "help": "h"
+    }
   }
 }

@@ -103,6 +103,9 @@ CalibrationLoad loadCalibration(ConfigLoader& loader);
 // breaks the checks of either file; both are unchanged then.
 bool applyRimFit(RigConfig& rig, CalibrationConfig& calibration, const detection::RimFit& fit, std::string& error);
 
+// Yaw, pitch and roll in degrees, as rig.json's rotation_deg applies them (yaw * pitch * roll).
+std::array<double, 3> yawPitchRollDeg(detection::Quat orientation);
+
 // Puts a part found in the camera pictures (OutlineFinder, M7b, SR-20) into rig.json: a ring
 // into the active wheel's first torus mask, a box into the first box mask of the active wheel
 // or button box (owner), and switches that mask on. Its place and sizes change, the rest

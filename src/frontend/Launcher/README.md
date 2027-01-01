@@ -19,7 +19,7 @@ Per-user data goes under `%LOCALAPPDATA%\SimRacingXR` (the temp folder when LOCA
 
 | File | What |
 | --- | --- |
-| `bench\` | The bench's working directory (it writes `rig_calibration.txt` there) |
+| `bench\` | The bench's working directory. Since M8 the bench reads and writes rig.json like the launcher; an old `rig_calibration.txt` there isn't used any more |
 | `logs\bench-console.log` | The bench's stdout and stderr, truncated at each start; the run before is kept as `bench-console.prev.log` (if that move fails twice, 250 ms apart, a warning says the previous log is overwritten) |
 | `logs\SimRacingXR_Layer.log` | The layer's own log (written by the layer, read here) |
 | `logs\run-YYYYMMDD-HHMMSS.log` | Run logs written by the launcher (UTC time stamp) |
