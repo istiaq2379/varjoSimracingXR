@@ -9,10 +9,12 @@
 #define NOMINMAX
 #include <windows.h>
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
 #include <sstream>
+#include <thread>
 #include <vector>
 
 namespace dg = srxr::diagnostics;
@@ -121,6 +123,46 @@ TEST_F(CrashReporterWinTest, UT33_AFaultInOurWorkLeavesBothFilesAndIsCaught)
     fs::remove(folder / "SimRacingXR_Crash_20270101-120000_test.dmp");
     EXPECT_THROW(writeToNowhere(), dg::LayerFault);
     EXPECT_EQ(1u, files());
+}
+
+TEST_F(CrashReporterWinTest, UT33_AFaultOnAnotherThreadOfOursIsReported)
+{
+    std::atomic<bool> caught{false};
+    std::thread([&caught] {
+        dg::armCrashGuard();
+        try {
+            writeToNowhere();
+        } catch (...) {
+            caught = true;
+        }
+    }).join();
+    EXPECT_TRUE(caught);
+    EXPECT_TRUE(dg::layerFaulted());
+    EXPECT_TRUE(dg::crashReported());
+}
+
+TEST_F(CrashReporterWinTest, UT33_AGuardGivesBackWhatItHoldsAfterAFaultAndThroughASecondOne)
+{
+    // As MaskRenderer does with the game's D3D state.
+    static int givenBack;
+    givenBack = 0;
+    struct Holds {
+        ~Holds()
+        {
+            try {
+                ++givenBack;
+                writeToNowhere();
+            } catch (...) {
+            }
+        }
+    };
+    EXPECT_THROW(
+        {
+            const Holds holds;
+            writeToNowhere();
+        },
+        dg::LayerFault);
+    EXPECT_EQ(1, givenBack);
 }
 
 TEST_F(CrashReporterWinTest, UT33_AFaultBelowUsGoesToTheGameAsWithoutUs)

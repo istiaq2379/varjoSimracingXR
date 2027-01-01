@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <random>
 
 namespace
@@ -206,6 +207,17 @@ TEST(PoseFilterTest, UT21_JitterIsCutAtRest)
         filtered += dot(f - Vec3{0, 1, 0}, f - Vec3{0, 1, 0});
     }
     EXPECT_LT(std::sqrt(filtered / raw), 0.5) << "rms of the jitter left";
+}
+
+TEST(PoseFilterTest, UT21_NoFilterGivesEverySampleAsItIs)
+{
+    PointFilter filter;
+    PointFilterSettings none;
+    none.minCutoffHz = std::numeric_limits<float>::infinity();  // pipeline.json's filters.hands = "none"
+    for (int i = 0; i < 5; ++i) {
+        const float x = 0.1f * static_cast<float>(i * i);
+        EXPECT_FLOAT_EQ(x, filter.filter(none, {x, 1, 0}, (i + 1) * kFrameNs).x) << i;
+    }
 }
 
 TEST(PoseFilterTest, UT21_LagIsUnderOneFrameAtSpeed)

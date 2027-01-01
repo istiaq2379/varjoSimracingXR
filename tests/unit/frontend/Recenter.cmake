@@ -9,12 +9,16 @@ if(NOT TARGET srxr_recenter_logic)
     message(FATAL_ERROR "tests/unit/frontend/Recenter.cmake needs srxr_recenter_logic: include LauncherLogic.cmake first")
 endif()
 
+# The layer's threads arm its crash guard (M19).
+if(NOT TARGET srxr_crash)
+    add_subdirectory("${SRXR_REPO_ROOT}/src/diagnostics/CrashReporter" "${CMAKE_CURRENT_BINARY_DIR}/src-crash" EXCLUDE_FROM_ALL)
+endif()
 add_executable(ut_frontend_recenter
     "${CMAKE_CURRENT_LIST_DIR}/RecenterHotkeyTest.cpp"
     "${SRXR_REPO_ROOT}/src/varjo/FrameHook/ConfigFile.cpp"
     "${SRXR_REPO_ROOT}/src/varjo/FrameHook/RecenterWatcher.cpp")
 target_include_directories(ut_frontend_recenter PRIVATE "${SRXR_REPO_ROOT}/src/varjo/FrameHook")
-target_link_libraries(ut_frontend_recenter PRIVATE srxr_recenter_logic GTest::gtest_main)
+target_link_libraries(ut_frontend_recenter PRIVATE srxr_recenter_logic srxr_crash GTest::gtest_main)
 target_compile_definitions(ut_frontend_recenter PRIVATE SRXR_UT36_REPO_ROOT="${SRXR_REPO_ROOT}")
 srxr_unit_test_warnings(ut_frontend_recenter)
 

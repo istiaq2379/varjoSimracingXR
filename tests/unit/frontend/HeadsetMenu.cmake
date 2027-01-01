@@ -11,6 +11,10 @@ if(NOT TARGET srxr_menu_logic)
     message(FATAL_ERROR "tests/unit/frontend/HeadsetMenu.cmake needs srxr_menu_logic: include LauncherLogic.cmake first")
 endif()
 
+# The layer's threads arm its crash guard (M19).
+if(NOT TARGET srxr_crash)
+    add_subdirectory("${SRXR_REPO_ROOT}/src/diagnostics/CrashReporter" "${CMAKE_CURRENT_BINARY_DIR}/src-crash" EXCLUDE_FROM_ALL)
+endif()
 add_executable(ut_frontend_headsetmenu
     "${CMAKE_CURRENT_LIST_DIR}/DesktopPanelTest.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/LayerStateTest.cpp"
@@ -22,7 +26,7 @@ add_executable(ut_frontend_headsetmenu
     "${SRXR_REPO_ROOT}/src/varjo/FrameHook/ConfigFile.cpp"
     "${SRXR_REPO_ROOT}/src/varjo/FrameHook/RigAnchorStore.cpp")
 target_include_directories(ut_frontend_headsetmenu PRIVATE "${SRXR_REPO_ROOT}/src/varjo/FrameHook")
-target_link_libraries(ut_frontend_headsetmenu PRIVATE srxr_menu_logic srxr_test_mask_logic srxr_detection GTest::gtest_main)
+target_link_libraries(ut_frontend_headsetmenu PRIVATE srxr_menu_logic srxr_test_mask_logic srxr_detection srxr_crash GTest::gtest_main)
 target_compile_definitions(ut_frontend_headsetmenu PRIVATE SRXR_UT39_REPO_ROOT="${SRXR_REPO_ROOT}")
 srxr_unit_test_warnings(ut_frontend_headsetmenu)
 

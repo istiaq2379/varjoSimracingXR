@@ -144,7 +144,9 @@ TEST_F(FrameHookRecorder, UT33_AfterAFaultEveryCallPassesThrough)
     const auto draws = srxr_test::fakeRenderer().drawCalls;
     EXPECT_EQ(0, g.frames(12, std::chrono::milliseconds(1))) << "the game goes on";
     EXPECT_EQ(draws, srxr_test::fakeRenderer().drawCalls) << "nothing is drawn any more";
+    const int ended = srxr_test::fakeRenderer().endSessionCalls;
     endGame(g);
+    EXPECT_LT(ended, srxr_test::fakeRenderer().endSessionCalls) << "what the session held on the graphics card is given back";
     const std::vector<std::string> lines = srxr_test::readLines(goodLog());
     const auto count = [&lines](const char* text) {
         return std::count_if(lines.begin(), lines.end(), [text](const std::string& l) { return l.find(text) != std::string::npos; });
