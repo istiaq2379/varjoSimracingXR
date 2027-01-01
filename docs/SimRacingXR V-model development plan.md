@@ -18,6 +18,7 @@ Read [rules.md](v-model/rules.md) before any change, then the file of the phase 
 
 | File | Sections |
 | --- | --- |
+| [test-guide.md](test-guide.md) | What to test on the rig and how, step by step, one section for every milestone; add to it with each milestone |
 | [rules.md](v-model/rules.md) | Workflow for a change, Code typed by Qwen, Rules for all code, Target folder layout with owners |
 | [phase-1.md](v-model/phase-1.md) | Steps 1 to 3 (prove the route), gate G1, and their tests |
 | [phase-2.md](v-model/phase-2.md) | Steps 4 to 7 (trusted bench), gate G2, and their tests |

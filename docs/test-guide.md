@@ -1,0 +1,246 @@
+# SimRacingXR test guide
+
+What to test at home and how, one section for every milestone from M0 to M19. Written on 1 January 2027 and extended as milestones are added. No headset or iRacing result is recorded yet for any milestone, so start at M1 and go down in order.
+
+| Milestone | What it adds | State | Time |
+| --- | --- | --- | --- |
+| M0 | Builds and automatic tests | Done | 2 min |
+| M1 | Our layer runs in the bench | Ready to test | 20 min |
+| M2 | Our layer runs in iRacing | Ready to test | 30 min |
+| M3 | First hole in iRacing | Ready to test | 15 min |
+| M4 | Masks from a saved rig file | Ready to test | 30 min |
+| M5 | Masks locked to the rig, menu in the headset | Ready to test | 60 min |
+| M6 | Wheel rim measured and masked | Ready to test | 25 min |
+| M7 | Masks turn with the wheel | Ready to test | 30 min |
+| M7b | Wheel found from a picture | Partly built: one licence check | 5 min |
+| M8 | Move, turn and resize masks by hand | Ready to test | 30 min |
+| M8b to M19 | See the end of this guide | Not built yet | |
+
+## Before every session
+
+1. Start Varjo Base and wait until the headset is ready. Don't update Varjo Base in the middle of a test.
+2. Close iRacing completely, including its tray icon. Also close Varjo Lab Tools, SimHub and Crew Chief, except where a test asks for them.
+3. Use the same car, track and graphics settings each time, in a test session.
+4. If something looks wrong, write down what you saw and carry on. Don't change the pass rule.
+
+## Install the build (once per build)
+
+The newest build contains every milestone up to M8, so one install covers all the tests below.
+
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `frontend-dev/m8-adjust-masks`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+2. Unzip it to `C:\SimRacingXR\rig`.
+3. Open PowerShell and unblock the files:
+
+   ```powershell
+   Get-ChildItem C:\SimRacingXR\rig -Recurse | Unblock-File
+   ```
+
+4. Back up your settings:
+
+   ```powershell
+   $c = "$env:LOCALAPPDATA\SimRacingXR\config"
+   New-Item -ItemType Directory -Force C:\SimRacingXR\backup | Out-Null
+   Copy-Item "$c\*" C:\SimRacingXR\backup -ErrorAction SilentlyContinue
+   ```
+
+5. Start `SimRacingXR_Launcher.exe` and click **Register layer**. It must say registered.
+6. Write down the commit in `VERSION.txt`. It goes with every result.
+
+To put your settings back later: `Copy-Item C:\SimRacingXR\backup\* $c -Force`.
+
+## Start iRacing with the masks
+
+Leave the launcher open, and type in PowerShell:
+
+```powershell
+cd C:\SimRacingXR\rig
+.\srxr.exe launch iracing
+```
+
+If it says error 740, do the same in a PowerShell opened as administrator.
+
+## M0: builds and automatic tests
+
+**What:** every change is built on Windows and its automatic tests run.
+
+1. Open the repository's **Actions** page on GitHub.
+
+**Pass when:** the newest run of the branch you install is green.
+
+## M1: our layer runs in the bench
+
+**What:** the bench, our small test app, runs on the headset with the layer loaded.
+
+1. In the launcher, click **Start with layer**. Put the headset on.
+2. Solid shapes appear: the masks that are switched on. In a fresh install that is one box in front of you.
+3. Click **All masks (M)**. The shapes become holes that show the real world, in a dark room.
+4. Look around for two minutes.
+5. Click the bench's black window and press `Esc`. In the launcher, click **Write run log**.
+
+**Pass when:** the shapes show, the holes show the real world, nothing stutters or goes black, and the run log says PASS.
+
+**Send:** a screenshot of the launcher, a picture of the holes, and the run log.
+
+## M2: our layer runs in iRacing
+
+**What:** iRacing starts with the layer and looks the same as always.
+
+1. In the launcher, set **Layer mode** to `passthrough`. That leaves the picture alone.
+2. Start iRacing with the masks command above. Drive two minutes, and write down the fps on a straight and in a slow corner (`Ctrl+F` shows it).
+3. Quit normally, and copy `%LOCALAPPDATA%\SimRacingXR\logs\SimRacingXR_Layer.log`. It is replaced at the next start.
+4. Start again without the layer: `.\srxr.exe launch iracing --no-layer`. Drive the same two minutes.
+
+**Pass when:** the picture looks the same both times, the fps is the same within its normal wobble, and the log of the first run has one `frames ...` line about every second.
+
+**Send:** the log and both fps numbers.
+
+## M3: first hole in iRacing
+
+**What:** your real hands show through a hole in the game. This decides whether the whole approach works, so do it before anything after it.
+
+1. In the launcher, set **Layer mode** to `mask`. Under **Masks (rig.json)**, tick `test_box`.
+2. Start iRacing and join a test session. Sit as you drive, look straight ahead and press `Ctrl+Alt+Home`.
+3. Look at your hands on the wheel. Drive three laps.
+
+**Pass when:** you see your real hands through the box while driving, the game shows everywhere else, and Varjo Base shows no licence message.
+
+**If there is no hole:** switch foveated rendering off, try once more, and send the log either way. Stop here, because the next tests need the hole.
+
+**Send:** a photo through one lens, and the log.
+
+## M4: masks from a saved rig file
+
+**What:** you change masks in the launcher and the game follows.
+
+1. With iRacing running and the hole visible, open **Masks (rig.json)** in the launcher.
+2. Change the size of `test_box`. The hole changes within about a quarter of a second.
+3. Raise **Soft edge**. The edge of the hole fades into the game.
+4. Lower **Real world blend**. The hole becomes half see-through.
+5. Untick the mask, then tick it again. The hole goes and comes back.
+6. Quit iRacing and start it again.
+
+**Pass when:** each change shows in the game at once, and the last settings are still there after the restart.
+
+**Send:** one photo with a hard edge, one with a soft edge.
+
+## M5: masks locked to the rig, and the menu in the headset
+
+**What:** the masks stay on your real wheel, and a menu opens in the headset.
+
+**The centre**
+
+1. Tick `test_box`, `rim` and `buttons` in the launcher. Start iRacing, sit as you drive, and press `Ctrl+Alt+Home`.
+2. Note which part of your real wheel or desk the hole touches.
+3. Turn your head 30 degrees, lean 10 cm, and recentre in Varjo Base. The game moves. The hole must not.
+4. Quit iRacing and start it again. Press nothing.
+
+**The menu** (stand still in the pits)
+
+5. Press `Shift+Down`. The menu opens. iRacing must not react.
+6. Switch each mask off and on with Up, Down and Enter.
+7. On **Mask to move**, choose the rim. Move it with Left and Right. Only the rim moves.
+8. Close the menu. Type a line in iRacing's chat: the arrows and Enter must work there as usual.
+9. Open the menu and close the launcher. The menu goes, and the game and the masks carry on.
+
+**Pass when:** the hole stays within about 5 mm on the real wheel in steps 3 and 4, every menu line does what it says, and the fps is the same with the menu open and closed.
+
+**Send:** photos before and after step 3, one of the menu, and the log of each start. The long version, with the tests for a damaged file, is `tests/integration/IT-05-IT-18-rig-centre-and-headset-menu.md`.
+
+## M6: the wheel rim, held straight
+
+**What:** you measure your real rim once, and it shows through its own mask in the game.
+
+You need a ruler. Do M5 steps 1 to 4 first, because the rim is saved relative to that centre.
+
+1. In the launcher's **Bench** section, type `--use-hands` in the arguments. Start the bench and put the headset on. Keep the wheel straight.
+2. Press `o`. Hold the rim still with the hand the bench names until a small cube appears. Do that at 8 or more places around the whole rim. `u` takes the last one back.
+3. Write down the radius the bench prints. Measure the real rim with the ruler, from the middle of the grip to the middle of the grip, and halve it. Press Enter to save.
+4. Close the bench. Switch the outline view on in the launcher (**Masks in games**), and start iRacing.
+
+**Pass when:** the outline is within 10 mm of the real rim at the top, the bottom and both sides, in iRacing.
+
+**Send:** both radius numbers, and photos of those four places.
+
+## M7: the masks turn with the wheel
+
+**What:** a mask on a spoke stays on it when you steer.
+
+**Careful:** the wheel can turn by its own motor. Keep your fingers out of the spokes.
+
+1. Look up the steering range in your wheel's own software. Enter the same number in the launcher under **Steering wheel**.
+2. Turn the wheel by hand. The launcher shows the angle: positive to the right, about 0 when straight.
+3. You need a mask on a spoke. Add one to `rig.json` as described in step 12 of `tests/integration/IT-04-IT-07-wheel-rim-and-steering.md`, and move it onto the spoke (M8 shows how).
+4. In iRacing, in the pits, turn slowly to 90 degrees each way, then to full lock. If the mask goes the wrong way, tick **The masks turn the wrong way**.
+5. Turn fast, back and forth. Then drive three laps.
+6. Close the launcher while driving, and start it again.
+
+**Pass when:** the mask stays on the spoke, within about 5 mm at the rim, without visible lag. Force feedback feels as always, and the game carries on when the launcher closes.
+
+**Send:** how far it was off at full lock, a slow-motion clip if you can, and the log.
+
+## M7b: the wheel found from a picture
+
+**What:** the part that finds a wheel or button box in a picture is built and passes its tests on made-up pictures. Loading your own picture and using the headset's cameras are not built, because they depend on your licence.
+
+1. In Varjo Base, look for anything that says the camera stream (also called raw camera data) is allowed or not allowed with your licence.
+
+**Send:** a screenshot of what Varjo Base says about your licence and the cameras.
+
+## M8: move, turn and resize masks by hand
+
+**What:** you line up any mask on the bench, and it saves itself. The bench shows your real steering angle too, if the launcher is open.
+
+Start the bench with `--use-hands` and the headset on. Click its black window before you press keys. `h` prints all keys.
+
+**By keyboard**
+
+1. `Tab` chooses the next mask. The window prints its name.
+2. `g` is move. `x`, `y` and `z` choose left/right, up/down, and toward or away from you. `+` and `-` move it 5 mm a press. `[` and `]` make the steps smaller and bigger.
+3. `r` is turn and `s` is resize, with the same `+` and `-`.
+4. `n` switches the mask off and on.
+
+**By hand**
+
+5. Pinch a mask and move your hand. The mask follows.
+6. Pinch one of the three cubes beside it. The mask moves in that one direction only.
+7. Hold it with both hands and pull them apart. It grows. Make a fist while you hold it: it goes back.
+8. Turn the real wheel 90 degrees and pinch the rim. It must be grabbed where you see it.
+
+**Saving**
+
+9. Press `m` to look through the masks at the real parts, and check the fit.
+10. Press `Esc`, start the bench again, and then iRacing.
+
+**Pass when:** each key and each pinch does what is written here, and the masks are in the same place after the restart and in iRacing.
+
+**Good to know:** the old `w` key and `rig_calibration.txt` are gone. The bench now uses the same `rig.json` as the launcher and the game. Before a centre is saved in iRacing (M5, step 1), the bench puts the rig where you sit.
+
+**Send:** photos of one mask before and after, on the bench and in iRacing, and anything that felt awkward.
+
+## M8b to M19: not built yet
+
+There is nothing to test here yet. Each gets its steps when it is built. This is what each test will show.
+
+| Milestone | What you will test |
+| --- | --- |
+| M8b One-time setup and profiles | Go through the setup once, restart the PC, and nothing has to be set up again. Swap to a second wheel and back. Add a mask of your own, such as a drink holder |
+| M8c Buttons | Bind a wheel button to a mask or the recenter, and press it while driving |
+| M8d Start from one command | Start iRacing with a chosen rig and wheel from a shortcut, then start iRacing as usual and still get the masks |
+| M9 Hands off the wheel | Take a hand off the wheel: it stays visible. Hide it from the cameras for a moment: nothing flickers |
+| M10 Wiring without rebuilds | Change the source of the steering angle in a file, restart, and it is used |
+| M11 Real numbers | Drive 30 minutes. The run log shows graphics time, memory and missed frames within the limits |
+| M12 A full race | Race with SimHub and Crew Chief running. The picture never goes black |
+| M12b Desktop in the headset | Press a button while driving: your desktop opens as a panel, and closes again |
+| M13 Le Mans Ultimate | M2, M3 and M5 again in Le Mans Ultimate |
+| M14 Assetto Corsa EVO and EA Sports WRC | M2, M3 and M5 again in both games |
+| M15 RaceRoom | M2, M3 and M5 again, with and without DXVK |
+| M16 Installer | Install, drive, uninstall, and check that nothing stays behind |
+| M17 Button box and footwell | Press a button: its mask lights up. Your legs and pedals show |
+| M18 Editor and full menu | Change any setting on the desktop or in the headset, and see it in the game |
+| M19 Release | A full race in each game, with every test above passed |
+
+## What to send after each test
+
+- The milestone, the date and the commit from `VERSION.txt`.
+- Pass or fail, and what you saw. One sentence is enough.
+- The photos and logs named in that section. The logs are in `%LOCALAPPDATA%\SimRacingXR\logs`. Copy `SimRacingXR_Layer.log` after every game, because the next start replaces it.

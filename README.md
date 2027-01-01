@@ -25,6 +25,8 @@ The wheel mask comes from a one-time calibration and the steering angle read fro
 
 Early development. The repo holds a calibration bench built on Varjo's OpenXR helloxr sample (in `varjo-openxr/`), with rig mask primitives, calibration editing and hand gestures, and the skeleton of the OpenXR API layer (in `src/varjo/`), which passes every call through and logs frame timing. The layer's unit tests run on Windows in CI on every push; nothing has run on the rig yet.
 
+What to test on the rig and how is in the [test guide](docs/test-guide.md), one section for every milestone.
+
 The work follows a V-model: every requirement has a test that proves it, and each phase closes only when its tests pass.
 
 ## Build and test

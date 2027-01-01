@@ -11,6 +11,8 @@
 | Run by | The driver, on PC gunner2379 (Varjo XR-4, Legacy license) |
 | Time | About 20 minutes |
 
+> **Builds from M8 on:** the bench draws the masks of rig.json, not its own shapes, so steps that name the seat or the hub, `w`, `rig_calibration.txt` or `Masks: cabin ON, ...` don't apply any more. Follow M1 and M8 in [the test guide](../../docs/test-guide.md) instead.
+
 ## Before you start
 
 - **No game runs in this test.** Close iRacing, LMU, ACE, SimHub, Crew Chief and Varjo Lab Tools. Varjo runs one OpenXR app at a time.

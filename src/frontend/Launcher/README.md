@@ -64,7 +64,7 @@ Errors show in red under the buttons.
 | Quit bench (send Esc) | Sends Esc to the bench's console, as if pressed there: the bench quits cleanly and the layer logs "OpenXR instance destroyed (ok)". |
 | **Force stop (no clean shutdown)** | `TerminateProcess` on the bench this launcher started, never any other process. The layer can't write its shutdown line, so the run log's clean shutdown fails. |
 | Masks: All masks (M) | Sends M: switches between see-through masks and solid shapes. |
-| Masks: Cabin (1), Wheel (2), Button box (3) | Sends 1, 2 or 3: switches that one mask on or off. The launcher doesn't track the state; the bench console log shows it, e.g. `Masks: cabin OFF, wheel ON, button box ON`. |
+| Masks: Cabin (1), Wheel (2), Button box (3) | Sends 1, 2 or 3: hides or shows that group of masks on the bench (not saved). The launcher doesn't track the state; the bench console log shows it, e.g. `The cabin masks are hidden on the bench (not saved).` |
 
 **Quit the bench with Esc in its console window for a clean run.** The bench reads its keys (Esc quits; V, P, A, D; C recentres; M and 1, 2, 3 for the masks) from a console, so the launcher gives it a console window that passes keys to it and says where its output goes. Closing that window ends the bench without a clean shutdown; the launcher itself is not attached to it. If Windows can't give the launcher that console, the bench is started with a console window of its own and no redirection, so its keys still work; its output then stays in that window, and the launcher warns that `bench-console.log` holds only the header and the exit code that time. (It is never started with redirected output and no console input: it could not get Esc and could not quit cleanly.)
 
