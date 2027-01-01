@@ -25,7 +25,8 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M13 | Le Mans Ultimate, and a switch for each game | Ready to test | 60 min |
 | M14 | Assetto Corsa EVO and EA Sports WRC | Ready to test | 90 min |
 | M15 | RaceRoom, with and without DXVK | Ready to test | 45 min |
-| M16 to M19 | Steps are written at the end of this guide | Planned, not built yet | |
+| M16 | The installer, and Assetto Corsa | Ready to test | 90 min |
+| M17 to M19 | Steps are written at the end of this guide | Planned, not built yet | |
 
 ## Before every session
 
@@ -36,9 +37,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M15, so one install covers all the tests below.
+The newest build contains every milestone up to M16, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `openxr-integration-dev/m15-raceroom`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `openxr-integration-dev/m16-installer`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -444,34 +445,35 @@ DXVK may make the game draw with Vulkan, which our masks can't do yet. Steps 1 t
 
 **Send:** both logs from steps 1 and 2, a photo, and the CSVs.
 
-## M16 to M19: planned tests
-
-**These are not ready to run.** The milestones aren't built yet. The steps come from the plan, so you can see what is coming and what you need for it. Names of buttons and files can still change. Each section moves up and loses the word "planned" when its build is ready.
-
-| Milestone | What it adds | You need | Time |
-| --- | --- | --- | --- |
-| M16 | One installer | A backup of your settings | 30 min |
-| M17 | Button box lights up, legs and pedals show | Button box | 30 min |
-| M18 | Every setting on the desktop and in the headset | iRacing | 40 min |
-| M19 | Release | Every game | Several evenings |
-
-## M16 (planned): the installer
+## M16: the installer, and Assetto Corsa
 
 **What:** one installer puts everything in place, and removes everything again.
 
 Back up your settings first, as in "Install the build".
 
-1. Uninstall the test build: click **Unregister layer** in the launcher and delete `C:\SimRacingXR\rig`.
-2. Run the installer. Windows may warn about an unknown publisher.
-3. Start SimRacingXR from the Start menu. Your rig, wheels and masks are still there.
-4. Race 10 minutes in iRacing with SimHub and Crew Chief.
-5. Install the same version over it. Nothing changes.
-6. Uninstall it. Start iRacing: it runs with no masks and no error.
-7. Look in Windows' list of installed apps and in the Start menu: nothing is left. The uninstaller says what it does with your settings.
+1. Close your games and the launcher. In GitHub's run of the branch, download `simracingxr-setup` instead of `simracingxr-rig`, unzip it and start `SimRacingXR-Setup.exe`. Windows may warn about an unknown publisher, because the installer isn't signed yet: click **More info** and **Run anyway**. It should not ask for an administrator.
+2. Start SimRacingXR from the Start menu. Your rigs, wheels and masks are still there, and the layer is registered. The test build in `C:\SimRacingXR\rig` isn't used any more.
+3. Race 10 minutes in iRacing with SimHub and Crew Chief. Do the same in Le Mans Ultimate and Assetto Corsa EVO if they passed M13 and M14.
+4. With a game running through SimRacingXR, start the installer again. It tells you to close the game first.
+5. Close the game and the launcher, and install the same version again. Nothing changes.
+6. Uninstall it in Windows' list of installed apps. It tells you where your settings are kept. Start iRacing: it runs with no masks and no error.
+7. Look in the list of installed apps and in the Start menu: nothing is left.
+8. Install it again for the next tests.
+9. Only if you use Assetto Corsa with OpenComposite: start Steam, type `srxr launch ac` in `%LOCALAPPDATA%\Programs\SimRacingXR` and drive 10 minutes in `mask`. This one may come later.
 
-**Pass when:** every step works, and after step 6 your PC is as it was before.
+**Pass when:** every step works, and after step 7 only your settings folder is left.
 
 **Send:** screenshots of the installer's pages, and anything that stayed behind.
+
+## M17 to M19: planned tests
+
+**These are not ready to run.** The milestones aren't built yet. The steps come from the plan, so you can see what is coming and what you need for it. Names of buttons and files can still change. Each section moves up and loses the word "planned" when its build is ready.
+
+| Milestone | What it adds | You need | Time |
+| --- | --- | --- | --- |
+| M17 | Button box lights up, legs and pedals show | Button box | 30 min |
+| M18 | Every setting on the desktop and in the headset | iRacing | 40 min |
+| M19 | Release | Every game | Several evenings |
 
 ## M17 (planned): button box and footwell
 

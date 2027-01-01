@@ -4,9 +4,9 @@
 
 **Step 8: Game profiles and coexistence**
 
-- [~] GameProfiles entries for iRacing, LMU, ACE, AC and RaceRoom, with the per-game switch (the switch and iRacing, LMU, ACE, EA Sports WRC and RaceRoom are in games.json, all but iRacing with unchecked exe names; WRC is off; AC is not there yet)
+- [~] GameProfiles entries for iRacing, LMU, ACE, AC and RaceRoom, with the per-game switch (the switch and iRacing, LMU, ACE, EA Sports WRC and RaceRoom are in games.json, all but iRacing with unchecked exe names; WRC is off; AC needs OpenComposite)
 - [ ] iRacing first, then LMU and ACE, then AC and RaceRoom through OpenComposite
-- [ ] One installer
+- [x] One installer (M16: `installer/setup`, checked by CI; not run on the rig, not signed)
 - [x] Tests: UT-17
 - [ ] Run IT-02, IT-08, IT-11, IT-13 and IT-15
 
