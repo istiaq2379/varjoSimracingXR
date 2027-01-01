@@ -123,10 +123,15 @@ void HandMask::reset()
     m_shells = 0;
     m_shown = {};
     m_rimShown = false;
+    m_lastNs.reset();  // the margin stays as it is: the car is where it was
 }
 
-bool HandMask::update(const HandMaskSettings& settings, const std::array<HandJoints, 2>& hands, int64_t timeNs, const Pose& rigInSpace)
+bool HandMask::update(const HandMaskSettings& settings, const std::array<HandJoints, 2>& hands, int64_t timeNs, const Pose& rigInSpace, bool still)
 {
+    const float dt = m_lastNs ? std::max(static_cast<float>(static_cast<double>(timeNs - *m_lastNs) * 1.0e-9), 0.0f) : 0.0f;
+    m_lastNs = timeNs;
+    const float step = settings.widenS > 0.0f ? dt / settings.widenS : 1.0f;
+    m_wide = std::clamp(m_wide + (still ? step : -step), 0.0f, 1.0f);
     m_shells = 0;
     m_shown = {};
     m_rimShown = false;
@@ -168,6 +173,7 @@ bool HandMask::update(const HandMaskSettings& settings, const std::array<HandJoi
     }
 
     const uint32_t rings = settings.softM > 0.0f ? std::min(settings.softSteps, kMaxHandSoftSteps) : 0;
+    const float wide = m_wide * settings.stillMarginM;
     const float core = 1.0f - std::min(settings.realWorld, 1.0f);
     Vec3* out = m_positions.data();
     float* alpha = m_alphas.data();
@@ -188,7 +194,7 @@ bool HandMask::update(const HandMaskSettings& settings, const std::array<HandJoi
                     hide(kCapsuleVertices);
                     continue;
                 }
-                capsule(out, a.position, a.radius + grow, b.position, b.radius + grow);
+                capsule(out, a.position, a.radius + wide + grow, b.position, b.radius + wide + grow);
                 std::fill_n(alpha, kCapsuleVertices, shellAlpha);
                 out += kCapsuleVertices;
                 alpha += kCapsuleVertices;

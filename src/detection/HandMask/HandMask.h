@@ -48,6 +48,9 @@ struct HandMaskSettings {
     float realWorld = 1.0f;
     float holdS = 0.0f;       // how long a lost hand keeps its last place
     float wheelGrowM = 0.0f;  // the rim's tube grows by this much while a hand is lost
+    float stillMarginM = 0.0f;   // more margin for the hands while the car is still
+    float stillBelowMps = 0.0f;  // for the caller, who knows the speed
+    float widenS = 0.0f;         // how long the margin takes to get there and back
     PointFilterSettings filter;
     std::optional<Torus> rim;  // rig space; empty: nothing shows for a lost hand
 };
@@ -71,8 +74,8 @@ public:
     void reset();
 
     // The mesh for this frame, in the space the joints are in. rigInSpace: where the rig is
-    // in it. False: nothing to show.
-    bool update(const HandMaskSettings& settings, const std::array<HandJoints, 2>& hands, int64_t timeNs, const Pose& rigInSpace);
+    // in it. still: the car stands still or is in the pits. False: nothing to show.
+    bool update(const HandMaskSettings& settings, const std::array<HandJoints, 2>& hands, int64_t timeNs, const Pose& rigInSpace, bool still = false);
 
     const std::vector<uint32_t>& indices() const { return m_indices; }  // for every shell there can be
     const std::vector<Vec3>& positions() const { return m_positions; }
@@ -83,6 +86,7 @@ public:
 
     bool handShown(std::size_t hand) const { return m_shown[hand]; }
     bool rimShown() const { return m_rimShown; }
+    bool widened() const { return m_wide > 0.0f; }
 
 private:
     struct Hand {
@@ -99,5 +103,7 @@ private:
     uint32_t m_shells = 0;
     std::array<bool, 2> m_shown{};
     bool m_rimShown = false;
+    float m_wide = 0.0f;  // 0 to 1: how much of stillMarginM is there
+    std::optional<int64_t> m_lastNs;
 };
 }  // namespace srxr::detection
