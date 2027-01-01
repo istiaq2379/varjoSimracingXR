@@ -6,6 +6,7 @@
 
 #include "GpuTimes.h"
 #include "RunHealth.h"
+#include "CrashReporter.h"
 #include "RunRecorder.h"
 
 #include <fstream>
@@ -115,6 +116,41 @@ TEST_F(FrameHookRecorder, UT16_PassThroughIsRecordedAndOffIsNot)
     ASSERT_EQ(XR_SUCCESS, g.request.createApiLayerInstance(&game, &g.chain.createInfo, &g.instance));
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
     EXPECT_TRUE(health().empty());
+}
+
+// UT-33 in the layer (M19, SR-16, SR-11): what follows a fault. A real fault needs Windows
+// (CrashReporterWinTest.cpp); here the layer is only told that it had one.
+TEST_F(FrameHookRecorder, UT33_AfterAFaultEveryCallPassesThrough)
+{
+    struct Reset {
+        ~Reset() { dg::setLayerFaultedForTesting(false); }
+    } reset;
+    std::string game;
+    srxr::FrameHookSettings s = recorded(srxr::LayerMode::Mask);
+    s.startCrashReports = [&game](const std::string& name, std::string& error) {
+        game = name;
+        error = "UT-33 says no";
+        return false;
+    };
+    auto layer = makeActiveLayer(s);
+    MaskGame g;
+    ASSERT_NO_FATAL_FAILURE(startInstance(g));
+    EXPECT_EQ(std::string(gameCreateInfo().applicationInfo.applicationName), game);
+    ASSERT_NO_FATAL_FAILURE(startSession(g));
+    EXPECT_EQ(0, g.frames(12));
+    expectMaskedFrameWentDown(g);
+
+    dg::setLayerFaultedForTesting(true);
+    const auto draws = srxr_test::fakeRenderer().drawCalls;
+    EXPECT_EQ(0, g.frames(12, std::chrono::milliseconds(1))) << "the game goes on";
+    EXPECT_EQ(draws, srxr_test::fakeRenderer().drawCalls) << "nothing is drawn any more";
+    endGame(g);
+    const std::vector<std::string> lines = srxr_test::readLines(goodLog());
+    const auto count = [&lines](const char* text) {
+        return std::count_if(lines.begin(), lines.end(), [text](const std::string& l) { return l.find(text) != std::string::npos; });
+    };
+    EXPECT_EQ(1, count("A crash would leave no report (UT-33 says no)"));
+    EXPECT_EQ(1, count("has switched itself off"));
 }
 
 TEST_F(FrameHookRecorder, UT16_AFailingRecorderLeavesTheGameAlone)

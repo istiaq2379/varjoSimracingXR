@@ -42,6 +42,17 @@ TEST(DiagnosticsConfig, UT16_ValuesAndTheBuiltInFile)
     EXPECT_EQ(5.5, got.config.warmupS);
     EXPECT_EQ(0.2, got.config.hookCpuBudgetMs);
     EXPECT_EQ(0.4, got.config.maskGpuBudgetMs);
+    EXPECT_EQ(10, got.config.keepCrashes) << "a file from before M19 has no crash part";
+    EXPECT_FALSE(got.config.crashDumpWithData);
+
+    std::string crash = text("production", "1000");
+    crash.insert(1, "\"crash\": {\"keep\": 2, \"dump\": \"with_data\"}, ");
+    got = load(cfg::FileRead::Status::Ok, crash);
+    ASSERT_TRUE(got.load.accepted) << got.load.error;
+    EXPECT_EQ(2, got.config.keepCrashes);
+    EXPECT_TRUE(got.config.crashDumpWithData);
+    crash.replace(crash.find("with_data"), 9, "everything");
+    EXPECT_NE(std::string::npos, load(cfg::FileRead::Status::Ok, crash).load.error.find("/crash/dump"));
 
     got = load(cfg::FileRead::Status::Missing);
     ASSERT_TRUE(got.ok);
