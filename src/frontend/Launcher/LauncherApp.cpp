@@ -269,6 +269,7 @@ void LauncherApp::draw()
     drawTestMask();
     drawRigMasks();
     drawWheel();
+    drawGames();
     drawButtons();
     drawHeadsetMenu();
     drawRunLog(s);
@@ -1752,6 +1753,50 @@ void LauncherApp::tick(bool windowDrawn)
     if (menu_) {
         menu_->update();
     }
+}
+
+// ---- Games (M13) ---------------------------------------------------------------------------------
+
+void LauncherApp::drawGames()
+{
+    if (!ImGui::CollapsingHeader("Games", ImGuiTreeNodeFlags_DefaultOpen)) {
+        return;
+    }
+    const config::ConfigFolder folder = config::resolveConfigFolderFromSystem();
+    if (!folder.ok) {
+        wrappedColored(kRed, "No list of games: " + folder.error);
+        return;
+    }
+    if (steadyMs() >= gamesRefreshMs_) {
+        constexpr std::int64_t kRefreshPeriodMs = 1000;  // as the window's other files
+        gamesRefreshMs_ = steadyMs() + kRefreshPeriodMs;
+        games_ = openxr::loadGames(folder.path);
+    }
+    ImGui::PushID("games");
+    wrappedColored(kGrey, "Where SimRacingXR works. In every other program it does nothing. A change counts at the game's next start.");
+    for (const openxr::GameProfile& game : games_.games) {
+        bool on = game.enabled;
+        ImGui::BeginDisabled(!games_.error.empty());
+        if (ImGui::Checkbox((game.name + "##" + game.id).c_str(), &on)) {
+            gamesError_.clear();
+            std::string error;
+            const auto write = [](const std::filesystem::path& file, const std::string& text, std::string& why) {
+                return writeFileAtomic(file, text, win::replaceFile, why);
+            };
+            if (!openxr::saveGameEnabled(folder.path, game.id, on, write, error)) {
+                gamesError_ = "Not saved to games.json: " + error;
+            }
+            gamesRefreshMs_ = 0;
+        }
+        ImGui::EndDisabled();
+    }
+    if (!games_.error.empty()) {
+        wrappedColored(kRed, "games.json is refused, so the built-in list is used: " + games_.error);
+    }
+    if (!gamesError_.empty()) {
+        wrappedColored(kRed, gamesError_);
+    }
+    ImGui::PopID();
 }
 
 // ---- Buttons and keys (M8c) --------------------------------------------------------------------

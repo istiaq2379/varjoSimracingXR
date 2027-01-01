@@ -13,6 +13,7 @@
 
 #include "BenchProcess.h"
 #include "ConfigStore.h"
+#include "GameProfiles.h"
 #include "HeadsetMenuWin.h"
 #include "LauncherLogic.h"
 #include "RigMaskPanelConfig.h"
@@ -131,6 +132,7 @@ private:
     bool writeTestMaskFile();  // merges the sliders' values into test-mask.cfg now; false when it failed
     void reloadRigFile();      // (re)reads rig.json into the editor, dropping unwritten changes
     menu::MenuMessage writeRigIfDue();  // what the headset menu should say about it; empty: nothing
+    void drawGames();
     menu::MenuMessage toggleDesktop();  // M12b
     void refreshMenuFiles();   // picks up changes made to the menu's files outside the launcher
     // toggleMaskGroup, or to a given state (then the bench gets its key only when that changed the file).
@@ -280,6 +282,10 @@ private:
     bool buttonFailed_ = false;
 
     // The headset menu (M5): launcher.json's headsetMenu section and its games.
+    // Games (M13): games.json, read again once a second while the section is open.
+    openxr::GamesLoad games_;
+    std::string gamesError_;
+    std::int64_t gamesRefreshMs_ = 0;
     menu::MenuConfig menuConfig_;
     menu::DesktopConfig desktopConfig_;
     std::string menuOff_;  // why there is no menu

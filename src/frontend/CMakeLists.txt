@@ -57,6 +57,10 @@ endif()
 if(NOT TARGET srxr_config)
     add_subdirectory("${SRXR_SRC_DIR}/config" "${CMAKE_CURRENT_BINARY_DIR}/config")
 endif()
+# srxr_gameprofiles (src/openxr/GameProfiles): games.json, the games the layer works in (M13).
+if(NOT TARGET srxr_gameprofiles)
+    add_subdirectory("${SRXR_SRC_DIR}/openxr/GameProfiles" "${CMAKE_CURRENT_BINARY_DIR}/gameprofiles" EXCLUDE_FROM_ALL)
+endif()
 
 function(srxr_frontend_warnings target)
     if(MSVC)
@@ -207,6 +211,8 @@ add_custom_command(TARGET srxr POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/schemas/input.schema.json" "$<TARGET_FILE_DIR:srxr>/schemas/input.schema.json"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/config/pipeline.json" "$<TARGET_FILE_DIR:srxr>/config/pipeline.json"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/config/diagnostics.json" "$<TARGET_FILE_DIR:srxr>/config/diagnostics.json"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/config/games.json" "$<TARGET_FILE_DIR:srxr>/config/games.json"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/schemas/games.schema.json" "$<TARGET_FILE_DIR:srxr>/schemas/games.schema.json"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/schemas/pipeline.schema.json" "$<TARGET_FILE_DIR:srxr>/schemas/pipeline.schema.json"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SRXR_REPO_DIR}/schemas/diagnostics.schema.json" "$<TARGET_FILE_DIR:srxr>/schemas/diagnostics.schema.json"
     VERBATIM)
@@ -250,7 +256,7 @@ add_executable(SimRacingXR_Launcher WIN32
     Buttons/ButtonInputsWin.cpp
     HeadsetMenu/MenuPictureWin.cpp)
 target_link_libraries(SimRacingXR_Launcher PRIVATE
-    srxr_button_logic srxr_setup_logic srxr_menu_logic srxr_wheel_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_openxr srxr_diagnostics srxr_diagnostics_win srxr_imgui
+    srxr_gameprofiles srxr_button_logic srxr_setup_logic srxr_menu_logic srxr_wheel_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_openxr srxr_diagnostics srxr_diagnostics_win srxr_imgui
     shell32 user32 advapi32 dinput8 dxguid)
 target_compile_definitions(SimRacingXR_Launcher PRIVATE
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN

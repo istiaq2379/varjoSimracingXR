@@ -13,6 +13,17 @@
       "layerProcess": "iRacingSim64DX11.exe",
       "mustNotBeRunning": ["iRacingUI.exe", "iRacingSim64DX11.exe"],
       "note": "srxr starts the iRacing UI, which starts the sim; the sim inherits the layer's variable. Choose OpenXR as the VR mode in iRacing. Paths unverified until the rig test (IT-02)."
+    },
+    {
+      "id": "lmu",
+      "name": "Le Mans Ultimate",
+      "exeCandidates": [
+        "%ProgramFiles(x86)%\\Steam\\steamapps\\common\\Le Mans Ultimate\\Le Mans Ultimate.exe"
+      ],
+      "arguments": ["+XR"],
+      "layerProcess": "Le Mans Ultimate.exe",
+      "mustNotBeRunning": ["Le Mans Ultimate.exe"],
+      "note": "Start Steam first. Unverified: the path, the exe's name, whether +XR is still the way to start it in OpenXR (guides also name +VR), and whether Easy Anti-Cheat accepts the layer (IT-02). If it refuses, don't work around it."
     }
   ],
   "testMaskPanel": {
