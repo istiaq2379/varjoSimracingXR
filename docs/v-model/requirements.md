@@ -24,6 +24,7 @@ Fifteen requirements, written from the driver’s seat, define what done means. 
 | UR-15 | Open SimRacingXR's own menu in the headset with one key while I drive | Must |
 | UR-18 | See my arms, body and legs along their real outline, wherever they are | Should (M17b, on hold) |
 | UR-19 | See what shows through the masks in the game's light: darker in a tunnel, tinted at dusk | Should |
+| UR-20 | Choose how far away real things still show through the masks | Should (M24, planned) |
 
 ## System requirements
 
@@ -50,6 +51,8 @@ Eighteen system requirements turn the driver’s wishes into things that can be 
 | SR-19 | Show SimRacingXR's menu as a panel in the headset, opened and closed with one key (Shift+Down by default, set in launcher.json) while the game is in front; no interface or keyboard code runs in the game | Masks on or off, recenter and the position of each mask, one at a time or all together, work from the menu; the SR-07 budget still held; if the launcher stops, the panel goes and the game carries on | UR-15 | UT-38, UT-39, IT-18 |
 | SR-22 | Find the person in the headset's camera picture with an existing person-outline model and cut the game frame along that outline; switched off in the shipped defaults, with the fixed mask volumes as the fallback; camera pictures never leave the PC and are saved only in a recording the person agreed to | Outline and drawing together about 0.9 ms GPU per frame for both eyes, a target to confirm by measurement; it is above SR-07's mask budget, so that is decided before building; the game never waits for an outline | UR-18 | UT-47, IT-22 |
 | SR-23 | Shade what shows through the masks by the brightness and colour of the game's own picture, with OpenXR's normal blending and no extra Varjo licence; limits in rig.json; switched off in the shipped defaults | The shade follows the game's light within the time set (0.4 s built in) without flicker; the same in both eyes; hands and wheel always stay visible; the SR-07 budget still held; nothing measured: no shade | UR-19 | UT-49, IT-24 |
+| SR-24 | Train a person-outline model of our own, for SR-22, from camera recordings the person made and agreed to; recordings, marks, training and the model stay on the PC; a model is used only after it passed a check on recordings it wasn't trained on | Outlines overlap the marked ones by at least 90 %, and at most 1 % of a picture without the person is taken for them (first limits, to confirm); with the drawing within SR-22's GPU target of about 0.9 ms | UR-18 | UT-50, IT-25 |
+| SR-25 | Let the real world show through a mask only where it is nearer than a distance set in rig.json, with Varjo's depth test; off in the shipped defaults | To be set after the trial on the rig; the game's picture must not move differently from before; no depth available: the mask works as without the limit | UR-20 | IT-26 |
 
 ## Traceability
 
@@ -71,5 +74,6 @@ Every stakeholder requirement traces through a system requirement to the tests t
 | UR-12 AC, RaceRoom | SR-09 | IT-11 | ST-09 | AT-12 |
 | UR-13 JSON config | SR-14, SR-15 | IT-13, IT-14, IT-16 |  | AT-13 |
 | UR-15 Headset menu | SR-19 | IT-18 | ST-05 | AT-15 |
-| UR-18 Body outline (M17b) | SR-22, SR-07 | IT-22 | ST-05 | AT-18 |
+| UR-18 Body outline (M17b, M22) | SR-22, SR-24, SR-07 | IT-22, IT-25 | ST-05 | AT-18 |
 | UR-19 Masks in the game's light (M21) | SR-23, SR-07 | IT-24 | ST-05 | AT-19 |
+| UR-20 Distance limit (M24) | SR-25, SR-07 | IT-26 | ST-05 | AT-20 |

@@ -42,7 +42,7 @@ The system requirements already set most of the rules: nothing tunable in the so
 ```
 src/frontend/            ConfigEditor, HeadsetMenu, Calibration  [frontend-dev]
 src/config/              ConfigLoader, ConfigStore, RigConfig, Pipeline  [frontend-dev]
-src/detection/           WheelInput, WheelCalibration, RigKinematics, Anchoring, HandMask, GameLight, PoseFilter, MaskGeometry, OutlineFinder, PartDetector  [model-algorithm-dev]
+src/detection/           WheelInput, WheelCalibration, RigKinematics, Anchoring, HandMask, GameLight, PoseFilter, MaskGeometry, OutlineFinder, PartDetector, BodyOutline  [model-algorithm-dev]
 src/diagnostics/         Logger, Profiler, FrameSampler, Counters, CrashReporter  [diagnostics-dev]
 src/diagnostics/memory/  MemorySampler, AllocationTracker, GpuResourcePool  [memory-management-dev]
 src/varjo/               LayerDispatch, FrameHook, MaskRenderer, BenchHost  [varjo-xr4-integration-dev]
@@ -54,6 +54,7 @@ tests/unit/              Unit tests; results in tests/results/unit.csv  [unit-te
 tests/integration/  tests/system/  Rig tests; results in tests/results/integration.csv  [integration-tester]
 tests/results/runs/      Run logs  [every developer]
 tools/part-detector/      Training PartDetector on the person's pictures  [model-algorithm-dev]
+tools/body-model/         Training BodyOutline's model on the person's recordings  [model-algorithm-dev]
 tools/perf/  reports/perf/  Performance report  [performance-report-generator]
 tools/openxr/            OpenXR checks  [openxr-integration-dev]
 ```

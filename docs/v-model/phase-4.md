@@ -39,6 +39,42 @@ Optional later part, not built: Varjo's own [video post-process shader](https://
 
 - [ ] With the person's OK, after IT-24: a small trial on the rig. Does a second native session run beside iRacing, does this headset's licence cover it, and what does it cost?
 
+**Milestone M22: our own body model (for M17b; doesn't block G4)**
+
+A model trained on the person's own view from the rig, in place of the ready-made one in M17b (SR-24). Skeleton only: nothing is recorded or trained until the person is there and says so. How to do each step: [tools/body-model](../../tools/body-model/README.md).
+
+- [x] Tools: unpack a recording, mark the person in a few pictures, outlines for the rest with SAM 2, split by recording, train, check, export (UT-50). Unpacking, marks and split are tested; the steps that need the graphics card haven't run
+- [x] BodyOutline in `src/detection`: the model's input and answer, and the hand-over to the drawing thread (UT-50). Nothing calls it yet
+- [ ] First, M24's look at Varjo Base's own People occlusion. If that is good enough, stop here
+- [ ] Fit the recorder from the December trial to the tools' format. It is on the PC only
+- [ ] With the person there and their OK: twelve recordings of 30 seconds
+- [ ] Check the licences of SAM 2 and of the start file, then train
+- [ ] Run IT-25: the check's result, and the GPU time beside iRacing
+- [ ] Then M17b: run the model, and the outline in MaskRenderer
+
+**Milestone M24: how far the masks look (doesn't block G4)**
+
+Real things show through a mask only when they are nearer than a set distance, such as 1 m: hands and wheel, and not the room behind (UR-20, SR-25). Checked in the documentation on 1 January 2027; not built.
+
+What is known:
+
+- Varjo's [depth test](https://registry.khronos.org/OpenXR/specs/1.1/man/html/XrCompositionLayerDepthTestVARJO.html) compares the game's depth with the headset's [estimate for the camera picture](https://developer.varjo.com/docs/openxr/mixed-reality), within a range in metres. It needs a depth picture on the game's layer; without one it does nothing.
+- The idea to try: our layer adds its own depth picture, with the set distance inside the masks and "in front of everything" outside. Then it doesn't matter whether the game sends depth. Varjo's documentation doesn't say whether such a depth is allowed.
+- The risk: Varjo also uses the depth picture to [correct the image for head movement](https://developer.varjo.com/docs/native/occlusion-mesh-and-layer-extensions). A made-up depth could make the game's picture swim.
+- Varjo Base 4.16 and later have a range slider and a People mode of their own, for the whole view and with Varjo Base Pro ([Using occlusion](https://support.varjo.com/hc/en-us/using-occlusion)). Without depth from the game, real things always show in front. Dark and shiny things are hard for the sensor.
+
+| Games | What it takes |
+| --- | --- |
+| D3D11: iRacing, Le Mans Ultimate | A D3D11 depth picture from the headset's runtime, drawn with the masks |
+| D3D12: Assetto Corsa EVO, EA Sports WRC | The same through the D3D11 on D3D12 bridge, or drawn in D3D12. Whether the bridge can use the runtime's depth pictures is to be checked |
+| DXVK: RaceRoom | Not known. If DXVK makes the game use Vulkan, the masks don't work there either; IT-11 finds out |
+
+- [ ] On the rig, without our layer: Varjo Base's range slider and People mode in iRacing. Is it good enough, and does a licence notice appear?
+- [ ] On the rig: log which depth formats the runtime offers, and whether each game sends depth (D3D11, D3D12, DXVK)
+- [ ] A trial in the bench, then in iRacing: our own depth picture. Look for swimming, and measure the GPU time
+- [ ] Decide from those whether to build it, then a distance per mask in rig.json, the launcher and the headset menu
+- [ ] Run IT-26, then AT-20
+
 **Step 11: Release and acceptance**
 
 - [ ] Run the remaining system tests, then the acceptance tests after full races
@@ -65,6 +101,7 @@ Optional later part, not built: Varjo's own [video post-process shader](https://
 | UT-46 | DeviceFile | Export a wheel or button box and read it back; restore it | The same device and measurement; nothing else changes; another file is refused with the reason | Pass on the Mac (M18) |
 | UT-47 | Body outline (M17b) | Outline a person in test pictures, then run a picture without one, a late picture and a model that fails | Outline within the limit set after the recording; no person: no outline; late or failed: the boxes are used and nothing waits | Not written (on hold) |
 | UT-49 | GameLight, MaskRenderer, FrameHook | Dark, bright, coloured and impossible pictures; a change of light over time; every picture format; the layer with the light on, off, switched and not available; the drawing on WARP with D3D11 and D3D12 | Shade within the limits set and smooth; the same in both eyes; off or nothing measured: no shade; the game's picture outside the masks is unchanged; no memory allocated per frame | Pass on the Mac; the Windows check passed on 651d821, with the drawing tests in it (M21) |
+| UT-50 | BodyOutline and its training tools (M22) | Made-up pictures and answers: none, impossible and far too much; a late, stopped and restarted model; unpack a made-up recording; wrong marks; the split; the same numbers in the tools and the app | Outline with a soft edge; refused answers never replace a good one; late or stopped: the boxes; no recording in both halves; only a good model is used | Pass on the Mac |
 | UT-33 | CrashReporter | Real faults in our work, below it and unhandled; the record, the names, how many are kept; the layer after a fault | One record and dump; our fault becomes an exception and every later call passes through; a fault below us is left alone; the oldest crashes go | Portable part: pass on the Mac (M19). Windows part: see the Windows check |
 
 ### Integration tests
@@ -75,6 +112,8 @@ Optional later part, not built: Varjo's own [video post-process shader](https://
 | IT-14 | IF-08 | Change a mask size in the desktop editor, then in the headset menu | JSON saved; change visible in the game | Not run |
 | IT-22 | SR-22 | In iRacing with body detection on: hold and turn the wheel, reach for the button box, look at your legs; then cover the cameras (M17b, on hold) | Outline follows you; GPU cost within the budget set for M17b; with the cameras covered the boxes come back and the game runs on | Not run |
 | IT-24 | SR-23 | In iRacing with the light on: drive in daylight, at dusk and at night, and through a tunnel or under a bridge; then switch it off (M21, test guide) | The rig gets darker and lighter with the game, smoothly and alike in both eyes; the game's picture looks as without it; GPU time within SR-07's budget | Not run |
+| IT-25 | SR-24 | Record, mark, train and check the body model on the PC (M22) | The check's two limits are met; the GPU time beside iRacing is within SR-22's target | Not run |
+| IT-26 | SR-25 | In iRacing with a limit of 1 m: hold the wheel, reach out, have something stand 2 m away; then a D3D12 game, and RaceRoom with DXVK (M24, planned) | Near things show and far ones don't; the game's picture doesn't swim; GPU time within SR-07's budget | Not run |
 
 ### System tests
 
@@ -108,3 +147,4 @@ Optional later part, not built: Varjo's own [video post-process shader](https://
 | AT-15 | Pressing the menu key while driving opened SimRacingXR's menu in the headset, a change made there took effect, and the key closed it again | Not run |
 | AT-18 | My arms, body and legs showed along their real outline in a race, without stutter (M17b, on hold) | Not run |
 | AT-19 | The wheel and my hands looked as if they were in the game's light, by day and at night (M21) | Not run |
+| AT-20 | My hands and wheel showed through the masks and the room behind them didn't (M24, planned) | Not run |
