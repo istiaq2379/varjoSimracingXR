@@ -14,3 +14,6 @@ rig_calibration.txt
 
 # Qwen run logs (scripts/qwen-do)
 .qwen/
+
+# Python
+__pycache__/

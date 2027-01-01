@@ -209,6 +209,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
         auto app = std::make_unique<sf::LauncherApp>(hwnd, paths);
         app->setHeadlineFont(headline);
         gApp = app.get();
+        app->setDevice(gDevice);
         app->startHeadsetMenu(gDevice, gContext);
 
         const float clear[4] = {0.10f, 0.10f, 0.11f, 1.0f};

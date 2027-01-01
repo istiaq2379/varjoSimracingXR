@@ -19,6 +19,7 @@
 #include "RigMaskStore.h"
 #include "MaskHotkeys.h"
 #include "MaskSwitchStore.h"
+#include "PicturePanel.h"
 #include "RecenterHotkey.h"
 #include "StatusWorker.h"
 #include "TestMaskFile.h"
@@ -61,6 +62,9 @@ public:
     // uses and must outlive the app. Without it, or with a bad headsetMenu section, there is
     // no menu and the rest works.
     void startHeadsetMenu(ID3D11Device* device, ID3D11DeviceContext* context);
+
+    // The picture panel shows its picture with this device, which must outlive the app.
+    void setDevice(ID3D11Device* device);
 
     // Once per turn of the main loop, whether the window is drawn or not: keeps the headset
     // menu up to date and writes rig.json when that is due.
@@ -227,6 +231,10 @@ private:
     double wheelRangeDeg_ = 0.0;       // the field, while it is edited
     bool wheelRangeEdited_ = false;
     std::string wheelError_;           // a setting wasn't saved
+
+    // "Find in a picture" (M7b).
+    std::unique_ptr<picture::PicturePanel> picturePanel_;
+    bool useSizeFromPicture(detection::PartKind kind, double widthM, double heightM, std::string& error);
 
     // The headset menu (M5): launcher.json's headsetMenu section and its games.
     menu::MenuConfig menuConfig_;
