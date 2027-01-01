@@ -18,7 +18,7 @@
 #include "SeatedAnchor.hpp"
 #include "KeyQueue.hpp"
 #include "RimCapture.hpp"
-#include "Anchoring.h"
+#include "RigAnchor.h"
 #include "ConfigStore.h"
 #include "FileAccess.h"
 #include "InputConfig.h"
