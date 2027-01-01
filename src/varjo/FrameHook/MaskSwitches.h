@@ -10,6 +10,7 @@
 //   wheel = off
 //   button_box = on
 //   outline = off
+//   hands = on
 // "#" starts a comment anywhere on a line. Blank lines, CRLF, a byte order mark and spaces
 // around the key and value are fine. Keys and values are lower case. A missing key means
 // on (for outline: off), and so does a missing file (the caller's case: parse an empty text). An unknown key,
@@ -32,11 +33,12 @@ struct MaskSwitches {
     bool wheel = true;
     bool buttonBox = true;
     bool outline = false;  // a coloured line around every mask drawn; the masks are hard-edged and fully cut then
+    bool hands = true;     // the person's own hands (M9)
 };
 
 constexpr bool operator==(const MaskSwitches& a, const MaskSwitches& b) noexcept
 {
-    return a.cabin == b.cabin && a.wheel == b.wheel && a.buttonBox == b.buttonBox && a.outline == b.outline;
+    return a.cabin == b.cabin && a.wheel == b.wheel && a.buttonBox == b.buttonBox && a.outline == b.outline && a.hands == b.hands;
 }
 constexpr bool operator!=(const MaskSwitches& a, const MaskSwitches& b) noexcept { return !(a == b); }
 
@@ -52,7 +54,7 @@ struct MaskSwitchesParse {
 
 MaskSwitchesParse parseMaskSwitches(std::string_view text);
 
-// For the log: "cabin off, wheel on, button box on", with ", outlines on" when they are.
+// For the log: "cabin off, wheel on, button box on", with ", outlines on" and ", hands off" when they are.
 std::string describeMaskSwitches(const MaskSwitches& switches);
 
 // The switches in one word, so the frame path reads them all from one lock-free
@@ -61,17 +63,20 @@ inline constexpr uint32_t kMaskSwitchCabinOff = 1u << 0;
 inline constexpr uint32_t kMaskSwitchWheelOff = 1u << 1;
 inline constexpr uint32_t kMaskSwitchButtonBoxOff = 1u << 2;
 inline constexpr uint32_t kMaskOutlineOn = 1u << 3;
+inline constexpr uint32_t kMaskSwitchHandsOff = 1u << 4;
 
 constexpr uint32_t packMaskSwitches(const MaskSwitches& switches) noexcept
 {
     return (switches.cabin ? 0u : kMaskSwitchCabinOff) | (switches.wheel ? 0u : kMaskSwitchWheelOff) |
-           (switches.buttonBox ? 0u : kMaskSwitchButtonBoxOff) | (switches.outline ? kMaskOutlineOn : 0u);
+           (switches.buttonBox ? 0u : kMaskSwitchButtonBoxOff) | (switches.outline ? kMaskOutlineOn : 0u) |
+           (switches.hands ? 0u : kMaskSwitchHandsOff);
 }
 
 // Ignores bits it doesn't know.
 constexpr MaskSwitches unpackMaskSwitches(uint32_t bits) noexcept
 {
     return MaskSwitches{(bits & kMaskSwitchCabinOff) == 0, (bits & kMaskSwitchWheelOff) == 0,
-                        (bits & kMaskSwitchButtonBoxOff) == 0, (bits & kMaskOutlineOn) != 0};
+                        (bits & kMaskSwitchButtonBoxOff) == 0, (bits & kMaskOutlineOn) != 0,
+                        (bits & kMaskSwitchHandsOff) == 0};
 }
 }  // namespace srxr

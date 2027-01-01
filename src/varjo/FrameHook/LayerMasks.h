@@ -34,6 +34,7 @@
 // same way (masks are taken in list order). FrameHook passes every frame through when
 // no mask is left.
 
+#include "HandMask.h"
 #include "MaskGeometry.h"
 #include "MaskRenderer.h"
 #include "MaskSwitches.h"
@@ -159,6 +160,7 @@ struct MaskMeshCounts {
     float lineColor[3] = {};
     uint32_t turningVertices = 0;  // the last vertices turn with the steering wheel,
     detection::WheelHub hub;       // about this hub
+    detection::HandMaskSettings hands;  // not in this mesh: the hands are built every frame (HandMask)
 };
 
 struct MaskMeshView {

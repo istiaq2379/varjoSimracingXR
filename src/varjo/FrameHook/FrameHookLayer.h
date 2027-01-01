@@ -154,6 +154,7 @@
 #include <vector>
 
 #include "FrameHookSettings.h"
+#include "HandTracking.h"
 #include "FrameTimer.h"
 #include "HeadsetPanel.h"
 #include "LayerLog.h"
@@ -383,6 +384,8 @@ private:
     // configureMasking, mode mask only: the mask list (rig.json, else the test box), its
     // mesh into m_meshStore, and the live box's start value for the test box.
     void prepareMasks();
+    // The release hook, once a frame: where the hands are, into the renderer.
+    void updateHands(MaskSession& m);
     void startMaskWatcher();          // configureMasking, mode mask only
     // After startMaskSwitchWatcher, mode mask with rig.json's masks: the mesh again with the
     // switches as first read, when any is off. Never throws.
@@ -476,6 +479,9 @@ private:
     std::optional<MaskFileStamp> m_rigStartStamp;
     std::vector<LayerMask> m_rigStartMasks;  // instance creation: the masks of the first mesh, every group
     MaskOutline m_rigStartOutline;           // and their line, for the outline view
+    detection::HandMaskSettings m_rigStartHands;  // and the hands
+    bool m_handTracking = false;             // this instance was created with XR_EXT_hand_tracking; as below
+    HandTracking::Functions m_handFunctions;  // written at instance creation, before the hooks are handed out
     // The steering angle, for the masks that turn with the wheel. Made at instance creation,
     // then kept; read by the release hook under m_maskMutex.
     std::unique_ptr<wheel::WheelShareOs> m_wheelOs;

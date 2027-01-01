@@ -65,6 +65,7 @@ FrameHookSettings bootstrapFrameHookSettings()
     settings.makePanelPicture = &panel::makeD3D11PanelPicture;
     settings.makeWheelShareOs = [](panel::PanelError& error) { return wheel::makeWindowsWheelShareOs(error); };
     settings.wheelLookupIntervalNs = 1000000000;
+    settings.wantHandTracking = [] { return loadMaskSettingsFromSystem().settings.mode == LayerMode::Mask; };
     settings.panelLookupIntervalNs = 1000000000;  // a launcher started after the game shows its menu within a second
     return settings;
 }

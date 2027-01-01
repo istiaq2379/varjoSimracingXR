@@ -90,6 +90,20 @@ struct FrameHookLayer::MaskSession {
     int64_t windowWheelAgeNsMax = 0;  // the oldest angle a frame used
     uint32_t windowWheelFrames = 0;   // frames with an angle
     uint32_t windowTurningFrames = 0; // frames with turning masks
+    // The hands (M9), built anew by the first draw of each frame.
+    HandTracking tracking;
+    std::unique_ptr<detection::HandMask> hands;  // made by the first session with hands, then kept
+    detection::HandMaskSettings handSettings;    // came with the mesh
+    std::array<detection::HandJoints, 2> handJoints;
+    bool handsReady = false;  // the renderer takes them
+    bool handsShown = false;  // it has some to draw this frame
+    uint64_t handSerial = 0;  // the frame they were built in
+    XrSpace handSpace = XR_NULL_HANDLE;
+    uint32_t windowHandFrames = 0;
+    uint32_t windowHandSeen[2] = {};
+    uint32_t windowRimFrames = 0;
+    int64_t windowHandNsSum = 0;
+    int64_t windowHandNsMax = 0;
     // The mesh being uploaded in steps (MaskRenderer::beginMeshUpload); 0: none.
     uint64_t uploadGeneration = 0;
 
@@ -219,6 +233,16 @@ struct FrameHookLayer::MaskSession {
         windowWheelAgeNsMax = 0;
         windowWheelFrames = 0;
         windowTurningFrames = 0;
+        handSettings = detection::HandMaskSettings{};
+        handsReady = false;
+        handsShown = false;
+        handSerial = 0;
+        handSpace = XR_NULL_HANDLE;
+        windowHandFrames = 0;
+        windowHandSeen[0] = windowHandSeen[1] = 0;
+        windowRimFrames = 0;
+        windowHandNsSum = 0;
+        windowHandNsMax = 0;
         meshUploads = 0;
         uploadGeneration = 0;
         for (Swapchain& swapchain : swapchains) {

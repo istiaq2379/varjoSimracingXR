@@ -75,6 +75,7 @@ struct RigMaskLoad {
     config::Source source = config::Source::None;
     std::vector<LayerMask> masks;
     MaskOutline outline;                // the rig's line for the outline view
+    detection::HandMaskSettings hands;  // and its hands
     std::vector<std::string> logLines;  // ConfigLoader's lines and activeMasks' problems
     std::string error;                  // why the file was refused, when it was
 };
@@ -126,7 +127,8 @@ public:
     // outline view's, with the line of outline (from then on rig.json's). Call before
     // start(). Without it, every mask is drawn and no line.
     using SwitchBits = std::function<uint32_t()>;
-    void setMaskSwitches(SwitchBits switchBits, std::vector<LayerMask> allMasks, uint32_t builtWith, const MaskOutline& outline = {});
+    void setMaskSwitches(SwitchBits switchBits, std::vector<LayerMask> allMasks, uint32_t builtWith, const MaskOutline& outline = {},
+        const detection::HandMaskSettings& hands = {});
 
     // One check at time nowNs (monotonic). Log lines are appended to logLines.
     void poll(int64_t nowNs, std::vector<std::string>& logLines);
@@ -174,6 +176,7 @@ private:
     SwitchBits m_switchBits;           // empty: no switches, every mask drawn
     std::vector<LayerMask> m_allMasks;  // the last accepted masks, every group
     MaskOutline m_outline;              // and their line
+    detection::HandMaskSettings m_hands;  // the same for the hands
     uint32_t m_builtSwitches = 0;       // the switch word the mesh in use was built with
     uint64_t m_switchChanges = 0;
     uint64_t m_checks = 0;
@@ -197,6 +200,16 @@ MaskMeshCounts buildLayerMesh(const std::vector<LayerMask>& masks, const MaskMes
     std::vector<std::string>& lines, const char* summaryPrefix, const MaskOutline* outline = nullptr);
 
 // outline when switchBits asks for the outline view, else nullptr.
+// The hands with these switches: none with hands off, and no wider ring with the wheel off.
+inline detection::HandMaskSettings wantedHands(detection::HandMaskSettings hands, uint32_t switchBits)
+{
+    hands.enabled = hands.enabled && (switchBits & kMaskSwitchHandsOff) == 0;
+    if ((switchBits & kMaskSwitchWheelOff) != 0) {
+        hands.rim.reset();
+    }
+    return hands;
+}
+
 inline const MaskOutline* wantedOutline(const MaskOutline& outline, uint32_t switchBits)
 {
     return (switchBits & kMaskOutlineOn) != 0 ? &outline : nullptr;

@@ -143,6 +143,8 @@ struct MaskEyeDraw {
     float clipFromMesh[16] = {};
     // The same for the turning vertices, the wheel's turn included.
     float clipFromTurned[16] = {};
+    // The same for the hands' mesh (updateHands).
+    float clipFromHands[16] = {};
 };
 
 // GPU time of the mask draws since the last takeTiming (both eyes of one frame are
@@ -208,6 +210,27 @@ public:
         return MaskUploadStep::Ready;
     }
     virtual bool finishMeshUpload(MaskRendererError& error) { return updateMesh(m_pendingMesh, error); }
+
+    // The hands (M9): a second mesh that is new every frame, drawn after the other one in the
+    // same way. startHands, at session start after startSession: its indices, for the largest
+    // mesh there will be, and room for its vertices. updateHands, on the render thread before a
+    // frame's first draw: the vertices, and how many indices from the first to draw
+    // (coreIndexCount of them core shells; indices, lines and turning vertices are not used); no
+    // vertices: no hands. Neither waits. False, with the cause: no hands are drawn, the rest is.
+    virtual bool startHands(const uint32_t* indices, uint32_t indexCount, uint32_t vertexCapacity, MaskRendererError& error)
+    {
+        (void)indices;
+        (void)indexCount;
+        (void)vertexCapacity;
+        error.set("this renderer can't draw hands");
+        return false;
+    }
+    virtual bool updateHands(const MaskMeshData& mesh, MaskRendererError& error)
+    {
+        (void)mesh;
+        error.set("this renderer can't draw hands");
+        return false;
+    }
 
     // The swapchain is about to be destroyed: drop what addSwapchain made. Unknown keys are ignored.
     virtual void removeSwapchain(uint64_t key) = 0;

@@ -121,6 +121,22 @@ MaskOutline maskOutlineFromRig(const config::ActiveMasks& active)
     return outline;
 }
 
+static detection::HandMaskSettings handsFromRig(const config::ActiveMasks& active)
+{
+    const config::HandsConfig& c = active.hands;
+    detection::HandMaskSettings hands;
+    hands.enabled = true;
+    hands.marginM = static_cast<float>(c.marginM);
+    hands.softM = static_cast<float>(c.softM);
+    hands.softSteps = static_cast<uint32_t>(c.steps);
+    hands.realWorld = active.handsRealWorld;
+    hands.holdS = static_cast<float>(c.holdS);
+    hands.wheelGrowM = static_cast<float>(c.wheelGrowM);
+    hands.filter = {static_cast<float>(c.minCutoffHz), static_cast<float>(c.speedGain), static_cast<float>(c.speedCutoffHz)};
+    hands.rim = active.rim;
+    return hands;
+}
+
 RigMaskReader::RigMaskReader(const RigMaskSource& source)
     : m_source(source)
     , m_next(std::make_shared<config::FileRead>())
@@ -151,6 +167,7 @@ RigMaskLoad RigMaskReader::load(const config::FileRead& text)
     out.usable = true;
     out.masks = layerMasksFromRig(active);
     out.outline = maskOutlineFromRig(active);
+    out.hands = handsFromRig(active);
     return out;
 }
 
@@ -211,13 +228,15 @@ void RigMaskWatcher::logApplied(std::vector<std::string>& logLines) const
     logLines.insert(logLines.end(), m_appliedLines.begin(), m_appliedLines.end());
 }
 
-void RigMaskWatcher::setMaskSwitches(SwitchBits switchBits, std::vector<LayerMask> allMasks, uint32_t builtWith, const MaskOutline& outline)
+void RigMaskWatcher::setMaskSwitches(SwitchBits switchBits, std::vector<LayerMask> allMasks, uint32_t builtWith, const MaskOutline& outline,
+    const detection::HandMaskSettings& hands)
 {
     std::lock_guard<std::mutex> lock(m_pollMutex);
     m_switchBits = std::move(switchBits);
     m_allMasks = std::move(allMasks);
     m_builtSwitches = builtWith;
     m_outline = outline;
+    m_hands = hands;
 }
 
 void RigMaskWatcher::applySwitchesLocked(std::vector<std::string>& logLines)
@@ -235,7 +254,8 @@ void RigMaskWatcher::applySwitchesLocked(std::vector<std::string>& logLines)
     uint32_t hidden = 0;
     const std::vector<LayerMask> on = switchedOnMasks(m_allMasks, bits, &hidden);
     std::vector<std::string> lines;  // the per-mask lines of a switch are left out: the masks didn't change
-    const MaskMeshCounts counts = buildLayerMesh(on, m_limits, m_mesh, m_alphas, lines, "Rig masks now (mask switches)", wantedOutline(m_outline, bits));
+    MaskMeshCounts counts = buildLayerMesh(on, m_limits, m_mesh, m_alphas, lines, "Rig masks now (mask switches)", wantedOutline(m_outline, bits));
+    counts.hands = wantedHands(m_hands, bits);
     const std::string switches = describeMaskSwitches(unpackMaskSwitches(bits));
     std::string why;
     if (!m_store.publish(m_mesh, m_alphas, counts, &why)) {
@@ -334,7 +354,8 @@ void RigMaskWatcher::pollLocked(int64_t nowNs, std::vector<std::string>& logLine
         lines.push_back("Rig masks: " + std::to_string(hidden) + " of " + std::to_string(load.masks.size()) + " hidden by the mask switches (" +
                         describeMaskSwitches(unpackMaskSwitches(bits)) + ")");
     }
-    const MaskMeshCounts counts = buildLayerMesh(on, m_limits, m_mesh, m_alphas, lines, "Rig masks now (live)", wantedOutline(load.outline, bits));
+    MaskMeshCounts counts = buildLayerMesh(on, m_limits, m_mesh, m_alphas, lines, "Rig masks now (live)", wantedOutline(load.outline, bits));
+    counts.hands = wantedHands(load.hands, bits);
     std::string why;
     if (!m_store.publish(m_mesh, m_alphas, counts, &why)) {
         logLines.push_back("rig.json: the new mesh could not be handed to the renderer (" + why + "); the masks in use stay");
@@ -342,6 +363,7 @@ void RigMaskWatcher::pollLocked(int64_t nowNs, std::vector<std::string>& logLine
     }
     m_allMasks = load.masks;
     m_outline = load.outline;
+    m_hands = load.hands;
     m_builtSwitches = bits;
     ++m_applied;
     m_appliedLines = std::move(lines);

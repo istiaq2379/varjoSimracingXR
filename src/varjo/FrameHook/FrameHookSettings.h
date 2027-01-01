@@ -111,6 +111,11 @@ struct FrameHookSettings {
     std::function<std::unique_ptr<wheel::WheelShareOs>(panel::PanelError& error)> makeWheelShareOs;
     int64_t wheelLookupIntervalNs = 0;  // as panelLookupIntervalNs
 
+    // The person's hands (HandTracking.h, SR-05), for masks from rig.json. Called at each
+    // instance creation; true: ask the runtime for XR_EXT_hand_tracking too. Empty: no hand
+    // masks, and the game's instance is created exactly as it asked.
+    std::function<bool()> wantHandTracking;
+
     // Called before a watcher thread starts (recenter, mask switches, live box, rig centre); false: it
     // doesn't start (ModulePin.h).
     // Not called for a watcher without a thread. A test sets its own to make it fail.

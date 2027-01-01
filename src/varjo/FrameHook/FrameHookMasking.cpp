@@ -342,6 +342,12 @@ LayerMode FrameHookLayer::configureMasking(PFN_xrGetInstanceProcAddr next, XrIns
             std::snprintf(m_noMasksReason, sizeof(m_noMasksReason), "Masking can't start in this game: the headset software has no %s.", missing);
             return LayerMode::PassThrough;
         }
+        m_handFunctions = {};
+        if (m_handTracking) {
+            m_handFunctions.create = resolveMask<PFN_xrCreateHandTrackerEXT>(next, instance, "xrCreateHandTrackerEXT");
+            m_handFunctions.destroy = resolveMask<PFN_xrDestroyHandTrackerEXT>(next, instance, "xrDestroyHandTrackerEXT");
+            m_handFunctions.locate = resolveMask<PFN_xrLocateHandJointsEXT>(next, instance, "xrLocateHandJointsEXT");
+        }
         if (!m_settings.makeMaskRenderer) {
             clearMaskHooks();
             m_log.writeOutsideFrame("Masking unavailable: no mask renderer in this build; frames pass through unchanged");
@@ -397,6 +403,7 @@ void FrameHookLayer::prepareMasks()
             if (load.usable) {
                 masks = std::move(load.masks);
                 m_rigStartOutline = load.outline;
+                m_rigStartHands = load.hands;
                 m_rigMasks = true;
                 m_rigReader = std::move(reader);
                 m_log.writeOutsideFrame("Masks from rig.json (%s): test-mask.cfg's box_center_m, box_size_m and box_rotation_deg are ignored, so the "
@@ -420,7 +427,10 @@ void FrameHookLayer::prepareMasks()
     detection::Mesh mesh;
     std::vector<float> alphas;
     std::vector<std::string> lines;
-    const MaskMeshCounts counts = buildLayerMesh(masks, limits, mesh, alphas, lines, m_rigMasks ? "Rig masks" : "Test box mask");
+    MaskMeshCounts counts = buildLayerMesh(masks, limits, mesh, alphas, lines, m_rigMasks ? "Rig masks" : "Test box mask");
+    if (m_rigMasks) {
+        counts.hands = m_rigStartHands;
+    }
     for (const std::string& line : lines) {
         m_log.writeOutsideFrame("%s", line.c_str());
     }
@@ -441,7 +451,8 @@ void FrameHookLayer::startMaskWatcher()
             const std::string path = m_rigReader->source().pathForLog;
             auto watcher = std::make_unique<RigMaskWatcher>(std::move(m_rigReader), m_rigStartStamp, *m_meshStore, MaskMeshLimits{},
                 m_settings.maskReloadLogIntervalNs);
-            watcher->setMaskSwitches([this]() { return m_maskSwitches.load(std::memory_order_acquire); }, m_rigStartMasks, 0u, m_rigStartOutline);
+            watcher->setMaskSwitches([this]() { return m_maskSwitches.load(std::memory_order_acquire); }, m_rigStartMasks, 0u, m_rigStartOutline,
+                m_rigStartHands);
             watcher->setPeriod(m_maskSettings.liveReloadMs, m_settings.menuRigCheckMs, [this]() { return m_menuShown.load(std::memory_order_relaxed); });
             if (m_settings.maskWatcherThread) {
                 const ClockNs clock = m_clock;
@@ -537,8 +548,9 @@ void FrameHookLayer::applyStartMaskSwitches() noexcept
                 detection::Mesh mesh;
                 std::vector<float> alphas;
                 std::vector<std::string> build;
-                const MaskMeshCounts counts = buildLayerMesh(on, MaskMeshLimits{}, mesh, alphas, build, "Rig masks now (mask switches)",
+                MaskMeshCounts counts = buildLayerMesh(on, MaskMeshLimits{}, mesh, alphas, build, "Rig masks now (mask switches)",
                     wantedOutline(m_rigStartOutline, bits));
+                counts.hands = wantedHands(m_rigStartHands, bits);
                 std::string why;
                 if (m_meshStore->publish(mesh, alphas, counts, &why)) {
                     lines.push_back("Mask switches " + describeMaskSwitches(unpackMaskSwitches(bits)) + ": " + std::to_string(hidden) + " of " +
@@ -781,6 +793,18 @@ void FrameHookLayer::startMaskSession(XrInstance instance, const XrSessionCreate
     m.meshIndices = desc.indexCount;
     m.meshTurning = counts.turningVertices;
     m.hub = counts.hub;
+    m.handSettings = counts.hands;
+    if (m_rigMasks && m_settings.wantHandTracking) {
+        if (!m.hands) {
+            m.hands = std::make_unique<detection::HandMask>();
+        }
+        m.hands->reset();
+        const std::vector<uint32_t>& indices = m.hands->indices();
+        MaskRendererError handError;
+        m.handsReady = m.renderer->startHands(indices.data(), static_cast<uint32_t>(indices.size()), detection::HandMask::kMaxVertices, handError);
+        m_log.writeOutsideFrame("%s", m.handsReady ? m.tracking.start(session, m_handFunctions).c_str()
+                                                   : (std::string("Hands: no masks for them, ") + handError.text).c_str());
+    }
     m_log.writeOutsideFrame(
         "Masking armed: D3D11 session, ALPHA_BLEND offered, masks from %s, %u masks drawn (%u refused), %u shells, mesh %u vertices %u indices "
         "(room for %u, %u), anchor %s, force_alpha_one %s",
@@ -832,6 +856,7 @@ void FrameHookLayer::endMaskSession(const char* why, bool sessionExists)
     if (m.session == XR_NULL_HANDLE) {
         return;
     }
+    m.tracking.stop(sessionExists);
     if (m.renderer) {
         m.renderer->endSession();
     }
@@ -1231,6 +1256,7 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
                 m.meshIndices = view.indexCount;
                 m.meshTurning = view.counts.turningVertices;
                 m.hub = view.counts.hub;
+                m.handSettings = view.counts.hands;
                 ++m.meshUploads;
                 return false;
             });
@@ -1249,7 +1275,11 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
             }
         }
     }
-    if (m.meshIndices == 0) {
+    if (m.handSerial != frame) {
+        m.handSerial = frame;
+        updateHands(m);
+    }
+    if (m.meshIndices == 0 && !m.handsShown) {
         noteUnmasked(UnmaskedReason::NoMasks);  // every mask off or refused: the game's frame as it is
         return true;
     }
@@ -1290,6 +1320,10 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
         const mask::Mat4 matrix = mask::clipFromMeshMatrix(m.eyeFov[e], m.eyePose[e], spaceFromMesh, m_maskSettings.nearM, m_maskSettings.farM);
         std::memcpy(eye.clipFromMesh, matrix.m, sizeof(eye.clipFromMesh));
         std::memcpy(eye.clipFromTurned, mask::multiply(matrix, turn).m, sizeof(eye.clipFromTurned));
+        if (m.handsShown) {  // the hands are in the game's space already
+            const mask::Mat4 hands = mask::clipFromMeshMatrix(m.eyeFov[e], m.eyePose[e], mask::Mat4{}, m_maskSettings.nearM, m_maskSettings.farM);
+            std::memcpy(eye.clipFromHands, hands.m, sizeof(eye.clipFromHands));
+        }
     }
 
     const int64_t start = m_clock();
@@ -1316,6 +1350,49 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
         d.eyePose = m.eyePose[e];
     }
     return true;
+}
+
+void FrameHookLayer::updateHands(MaskSession& m)
+{
+    const bool before = m.handsShown;
+    m.handsShown = false;
+    if (!m.handsReady) {
+        return;
+    }
+    if (m.handSpace != m.viewSpace) {
+        m.handSpace = m.viewSpace;
+        m.hands->reset();  // the last places were in another space
+    }
+    if (m.handSettings.enabled) {
+        const int64_t start = m_clock();
+        m.tracking.locate(m.viewSpace, m.viewsTime, m.handJoints);
+        m.handsShown = m.hands->update(m.handSettings, m.handJoints, m.viewsTime, m.anchor);
+        const int64_t took = m_clock() - start;
+        ++m.windowHandFrames;
+        m.windowHandNsSum += took;
+        m.windowHandNsMax = std::max(m.windowHandNsMax, took);
+        for (std::size_t h = 0; h < 2; ++h) {
+            m.windowHandSeen[h] += m.hands->handShown(h) ? 1u : 0u;
+        }
+        m.windowRimFrames += m.hands->rimShown() ? 1u : 0u;
+    }
+    if (!m.handsShown && !before) {
+        return;
+    }
+    MaskMeshData mesh;  // empty: nothing to draw
+    if (m.handsShown) {
+        mesh.positions = reinterpret_cast<const float*>(m.hands->positions().data());
+        mesh.alphas = m.hands->alphas().data();
+        mesh.vertexCount = m.hands->vertexCount();
+        mesh.indexCount = m.hands->indexCount();
+        mesh.coreIndexCount = m.hands->coreIndexCount();
+    }
+    MaskRendererError error;
+    if (!m.renderer->updateHands(mesh, error)) {
+        m.handsShown = false;
+        m.handsReady = false;  // the rig's masks go on without them
+        m_log.write("Hands: no masks for them for the rest of this session, %s", error.text);
+    }
 }
 
 void FrameHookLayer::afterRelease(XrSwapchain swapchain, XrResult result)
@@ -1661,10 +1738,17 @@ void FrameHookLayer::writeMaskSummary()
         std::snprintf(steering, sizeof(steering), " | wheel angle in %u of %u frames, age ms max %.1f", m.windowWheelFrames, m.windowTurningFrames,
             static_cast<double>(m.windowWheelAgeNsMax) / 1.0e6);
     }
+    char hands[160] = "";
+    if (m.windowHandFrames > 0) {
+        std::snprintf(hands, sizeof(hands), " | hands left %u right %u wider wheel %u of %u frames, cpu ms mean %.4f max %.4f, failed calls %u",
+            m.windowHandSeen[0], m.windowHandSeen[1], m.windowRimFrames, m.windowHandFrames,
+            static_cast<double>(m.windowHandNsSum) / m.windowHandFrames / 1.0e6, static_cast<double>(m.windowHandNsMax) / 1.0e6,
+            m.tracking.failedCalls());
+    }
     m_log.write("mask %s | masked %u of %u frames | unmasked because %s | draw cpu ms mean %.4f max %.4f | gpu ms mean %.4f max %.4f (%u) | "
-                "pose mismatch %u | lock misses %u%s%s%s%s",
+                "pose mismatch %u | lock misses %u%s%s%s%s%s",
         stateName(m.state), m.windowMasked, m.windowFrames + lockMissFrames, reasons, drawMeanMs, static_cast<double>(m.windowDrawNsMax) / 1.0e6,
-        gpu.gpuMeanMs, gpu.gpuMaxMs, gpu.gpuSamples, m.windowPoseMismatch, lockMisses, upload, steering, m.cause[0] != '\0' ? " | cause: " : "", m.cause);
+        gpu.gpuMeanMs, gpu.gpuMaxMs, gpu.gpuSamples, m.windowPoseMismatch, lockMisses, upload, steering, hands, m.cause[0] != '\0' ? " | cause: " : "", m.cause);
     m.windowFrames = 0;
     m.windowMasked = 0;
     m.windowDraws = 0;
@@ -1677,5 +1761,10 @@ void FrameHookLayer::writeMaskSummary()
     m.windowWheelAgeNsMax = 0;
     m.windowWheelFrames = 0;
     m.windowTurningFrames = 0;
+    m.windowHandFrames = 0;
+    m.windowHandSeen[0] = m.windowHandSeen[1] = 0;
+    m.windowRimFrames = 0;
+    m.windowHandNsSum = 0;
+    m.windowHandNsMax = 0;
 }
 }  // namespace srxr

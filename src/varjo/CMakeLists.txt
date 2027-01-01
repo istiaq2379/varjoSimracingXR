@@ -102,6 +102,7 @@ add_library(srxr_framehook STATIC
     FrameHook/FrameHookSettings.cpp
     FrameHook/FrameHookSpaces.cpp
     FrameHook/FrameTimer.cpp
+    FrameHook/HandTracking.cpp
     FrameHook/LayerLog.cpp
     FrameHook/LayerMasks.cpp
     FrameHook/MaskSettings.cpp

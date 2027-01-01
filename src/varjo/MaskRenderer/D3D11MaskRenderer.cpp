@@ -149,6 +149,8 @@ public:
     bool beginMeshUpload(const MaskMeshData& mesh, MaskRendererError& error) override;
     MaskUploadStep stepMeshUpload(uint32_t byteBudget, MaskRendererError& error) override;
     bool finishMeshUpload(MaskRendererError& error) override;
+    bool startHands(const uint32_t* indices, uint32_t indexCount, uint32_t vertexCapacity, MaskRendererError& error) override;
+    bool updateHands(const MaskMeshData& mesh, MaskRendererError& error) override;
     void takeTiming(MaskTiming& timing) override;
     void endSession() override;
 
@@ -175,6 +177,9 @@ private:
     ComPtr<ID3D11InputLayout> m_layout;
     MeshSet m_sets[2];
     uint32_t m_active = 0;  // the set the draws use
+    MeshSet m_hands;  // vertices and alphas are rewritten every frame; indexCount 0: none
+    uint32_t m_handVertexCapacity = 0;
+    uint32_t m_handIndexCapacity = 0;
     ComPtr<ID3D11Buffer> m_constants;
     ComPtr<ID3D11BlendState> m_blendReplace;  // force-alpha-one pass: alpha written as is
     ComPtr<ID3D11BlendState> m_blendLine;     // line shells: colour and alpha written as they are
@@ -698,6 +703,25 @@ bool D3D11MaskRenderer::draw(uint64_t key, uint32_t imageIndex, const MaskEyeDra
                 m_context->DrawIndexed(ringIndexCount, mesh.coreIndexCount, 0);  // soft rings, front faces
             }
         }
+        if (m_hands.indexCount > 0) {
+            std::memcpy(values.clipFromMesh, eye.clipFromHands, sizeof(values.clipFromMesh));
+            values.firstTurning = UINT32_MAX;
+            m_context->UpdateSubresource(m_constants.Get(), 0, nullptr, &values, 0, 0);
+            ID3D11Buffer* handBuffers[2] = {m_hands.vertices.Get(), m_hands.alphas.Get()};
+            m_context->IASetInputLayout(m_layout.Get());
+            m_context->IASetVertexBuffers(0, 2, handBuffers, strides, offsets);
+            m_context->IASetIndexBuffer(m_hands.indices.Get(), DXGI_FORMAT_R32_UINT, 0);
+            m_context->VSSetShader(m_vsMesh.Get(), nullptr, 0);
+            m_context->PSSetShader(m_psMask.Get(), nullptr, 0);
+            m_context->OMSetBlendState(m_blendMin.Get(), blendFactor, 0xFFFFFFFFu);
+            m_context->RSSetState(m_rasterizer.Get());
+            m_context->DrawIndexed(m_hands.coreIndexCount, 0, 0);
+            if (m_hands.indexCount > m_hands.coreIndexCount) {
+                m_context->RSSetState(m_rasterizerRings.Get());
+                m_context->DrawIndexed(m_hands.indexCount - m_hands.coreIndexCount, m_hands.coreIndexCount, 0);
+            }
+            m_context->IASetIndexBuffer(mesh.indices.Get(), DXGI_FORMAT_R32_UINT, 0);  // the next eye's first mesh
+        }
     }
 
     // Unbind the game's image from the renderer's state before handing the game its state back.
@@ -828,6 +852,75 @@ bool D3D11MaskRenderer::finishMeshUpload(MaskRendererError& error)
     return true;
 }
 
+bool D3D11MaskRenderer::startHands(const uint32_t* indices, uint32_t indexCount, uint32_t vertexCapacity, MaskRendererError& error)
+{
+    m_hands = MeshSet{};
+    if (!m_started || indices == nullptr || indexCount == 0 || indexCount % 3 != 0 || vertexCapacity == 0) {
+        error.set(m_started ? "malformed hand mesh" : "renderer not started");
+        return false;
+    }
+    for (uint32_t i = 0; i < indexCount; ++i) {
+        if (indices[i] >= vertexCapacity) {
+            error.set("hand index %u is %u, not below the %u vertices", i, indices[i], vertexCapacity);
+            return false;
+        }
+    }
+    const size_t indexBytes = static_cast<size_t>(indexCount) * sizeof(uint32_t);
+    if (!makeMeshBuffer(D3D11_BIND_INDEX_BUFFER, indices, indexBytes, indexBytes, m_hands.indices, "hand index", error)) {
+        return false;
+    }
+    D3D11_BUFFER_DESC desc = {};
+    desc.Usage = D3D11_USAGE_DYNAMIC;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+    desc.ByteWidth = static_cast<UINT>(vertexCapacity * 3 * sizeof(float));
+    HRESULT hr = m_device->CreateBuffer(&desc, nullptr, m_hands.vertices.GetAddressOf());
+    if (SUCCEEDED(hr)) {
+        desc.ByteWidth = static_cast<UINT>(vertexCapacity * sizeof(float));
+        hr = m_device->CreateBuffer(&desc, nullptr, m_hands.alphas.GetAddressOf());
+    }
+    if (FAILED(hr)) {
+        error.set("creating the hand vertex buffers failed, hr 0x%08lX", static_cast<unsigned long>(hr));
+        m_hands = MeshSet{};
+        return false;
+    }
+    m_handVertexCapacity = vertexCapacity;
+    m_handIndexCapacity = indexCount;
+    return true;
+}
+
+bool D3D11MaskRenderer::updateHands(const MaskMeshData& mesh, MaskRendererError& error)
+{
+    m_hands.indexCount = 0;
+    if (mesh.vertexCount == 0) {
+        return true;
+    }
+    if (!m_started || !m_hands.indices || mesh.positions == nullptr || mesh.alphas == nullptr || mesh.vertexCount > m_handVertexCapacity ||
+        mesh.indexCount > m_handIndexCapacity || mesh.indexCount % 3 != 0 || mesh.coreIndexCount % 3 != 0 || mesh.coreIndexCount > mesh.indexCount) {
+        error.set("malformed hand mesh (%u vertices, %u indices)", mesh.vertexCount, mesh.indexCount);
+        return false;
+    }
+    // DISCARD: a fresh piece of memory each frame, so neither side waits for the other.
+    const auto write = [&](ID3D11Buffer* buffer, const float* data, size_t bytes) {
+        D3D11_MAPPED_SUBRESOURCE to = {};
+        const HRESULT hr = m_context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &to);
+        if (FAILED(hr)) {
+            error.set("writing the hand mesh failed, hr 0x%08lX", static_cast<unsigned long>(hr));
+            return false;
+        }
+        std::memcpy(to.pData, data, bytes);
+        m_context->Unmap(buffer, 0);
+        return true;
+    };
+    if (!write(m_hands.vertices.Get(), mesh.positions, static_cast<size_t>(mesh.vertexCount) * 3 * sizeof(float)) ||
+        !write(m_hands.alphas.Get(), mesh.alphas, static_cast<size_t>(mesh.vertexCount) * sizeof(float))) {
+        return false;
+    }
+    m_hands.indexCount = mesh.indexCount;
+    m_hands.coreIndexCount = mesh.coreIndexCount;
+    return true;
+}
+
 void D3D11MaskRenderer::takeTiming(MaskTiming& timing)
 {
     // Accumulators only: GetData on the immediate context happens in draw(), on the
@@ -871,6 +964,9 @@ void D3D11MaskRenderer::endSession()
     for (MeshSet& set : m_sets) {
         set = MeshSet{};
     }
+    m_hands = MeshSet{};
+    m_handVertexCapacity = 0;
+    m_handIndexCapacity = 0;
     m_active = 0;
     m_constants.Reset();
     m_blendReplace.Reset();

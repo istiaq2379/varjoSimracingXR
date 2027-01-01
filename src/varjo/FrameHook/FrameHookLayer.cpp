@@ -253,7 +253,36 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
     std::memcpy(storage, layerInfo, layerInfo->structSize);
     auto* chained = reinterpret_cast<XrApiLayerCreateInfo*>(storage);
     chained->nextInfo = nextInfo->next;
-    const XrResult result = nextInfo->nextCreateApiLayerInstance(info, chained, instance);
+    // The layer's own hand tracking needs its extension on the game's instance. A runtime
+    // without it refuses the whole call, so then the game's own request goes down.
+    const XrInstanceCreateInfo* request = info;
+    XrInstanceCreateInfo withHands = *info;
+    std::vector<const char*> extensions;
+    bool handTracking = false;
+    try {
+        if (m_settings.wantHandTracking && m_settings.wantHandTracking()) {
+            for (uint32_t i = 0; i < info->enabledExtensionCount; ++i) {
+                extensions.push_back(info->enabledExtensionNames[i]);
+                handTracking = handTracking || std::strcmp(extensions.back(), XR_EXT_HAND_TRACKING_EXTENSION_NAME) == 0;
+            }
+            if (!handTracking) {
+                extensions.push_back(XR_EXT_HAND_TRACKING_EXTENSION_NAME);
+                withHands.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
+                withHands.enabledExtensionNames = extensions.data();
+                request = &withHands;
+                handTracking = true;
+            }
+        }
+    } catch (...) {
+        request = info;
+        handTracking = false;
+        noteCaughtException(EntryPoint::CreateApiLayerInstance);
+    }
+    XrResult result = nextInfo->nextCreateApiLayerInstance(request, chained, instance);
+    if (XR_FAILED(result) && request != info) {
+        handTracking = false;
+        result = nextInfo->nextCreateApiLayerInstance(info, chained, instance);
+    }
     if (XR_FAILED(result)) {
         return result;
     }
@@ -292,6 +321,7 @@ XrResult FrameHookLayer::createApiLayerInstance(const XrInstanceCreateInfo* info
             return result;
         }
         // The mode and the test box (MaskSettings.h), read once here. Mode off: hook nothing.
+        m_handTracking = handTracking;
         const LayerMode mode = configureMasking(next, *instance);
         if (mode == LayerMode::Off) {
             m_log.writeOutsideFrame("Mode off: the layer steps aside for this instance; every call passes straight through");
