@@ -43,6 +43,13 @@
       "exe": ["RRRE64.exe", "RRRE.exe"],
       "enabled": true,
       "quirks": { "graphics": "d3d11" }
+    },
+    {
+      "id": "ac",
+      "name": "Assetto Corsa",
+      "exe": ["acs.exe"],
+      "enabled": true,
+      "quirks": { "graphics": "d3d11" }
     }
   ]
 }

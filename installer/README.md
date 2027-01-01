@@ -1,6 +1,17 @@
 # Installer (installer/)
 
-Owner: openxr-integration-dev. Registers the SimRacingXR API layer and, later, installs and uninstalls it (SR-12, IF-10).
+Owner: openxr-integration-dev. Registers the SimRacingXR API layer, and installs and uninstalls the program (SR-12, IF-10).
+
+## setup/: the installer (M16)
+
+`SimRacingXR.iss` is an [Inno Setup](https://jrsoftware.org/isinfo.php) script. GitHub's Build run makes `SimRacingXR-Setup.exe` from the rig bundle, tries it with `.github/scripts/check-installer.ps1` (install, install again, refuse while the layer is in use, uninstall, nothing left but the settings) and uploads it as `simracingxr-setup`.
+
+- It installs for the current Windows account, without admin rights, into `%LOCALAPPDATA%\Programs\SimRacingXR`, with a Start menu entry.
+- `srxr register` and `srxr unregister` do the OpenXR registration. Registering removes the entry of any other copy, such as the test build's.
+- Settings and logs in `%LOCALAPPDATA%\SimRacingXR` are never touched. The uninstaller says where they are.
+- It refuses to start while a game uses the layer or the launcher runs.
+
+Open: it isn't signed, so Windows warns about an unknown publisher (phase 4, step 10). Inno Setup's licence allows this use; its authors ask commercial users to buy one. The installed layer still loads only in games started through the launcher or `srxr`, as in the test build.
 
 ## dev/: development registration (plan build step 3)
 

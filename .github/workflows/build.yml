@@ -287,6 +287,44 @@ jobs:
           path: rig/
           if-no-files-found: error
 
+  # One installer from the rig bundle (M16, SR-12), tried out on this machine. Inno Setup
+  # is part of GitHub's Windows image.
+  installer:
+    name: Installer
+    needs: rig-bundle
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/scripts
+            installer/setup
+
+      - name: Download the rig bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: simracingxr-rig
+          path: bundle
+
+      - name: Build the installer
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DBundle=$PWD\bundle" "/O$PWD\out" installer\setup\SimRacingXR.iss
+          exit $LASTEXITCODE
+
+      - name: Install, install again and uninstall
+        run: ./.github/scripts/check-installer.ps1 -Setup out/SimRacingXR-Setup.exe
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: simracingxr-setup
+          path: out/SimRacingXR-Setup.exe
+          if-no-files-found: error
+
   run-log:
     name: Run log and health summary
     needs: [bench, layer, launcher, unit]

@@ -58,6 +58,17 @@
       "layerProcess": "RRRE64.exe",
       "mustNotBeRunning": ["RRRE64.exe", "RRRE.exe"],
       "note": "Start Steam first. Give the options you use in Steam, VR and DXVK, after --, as in: srxr launch raceroom -- <options>. Paths and exe names unverified."
+    },
+    {
+      "id": "ac",
+      "name": "Assetto Corsa",
+      "exeCandidates": [
+        "%ProgramFiles(x86)%\\Steam\\steamapps\\common\\assettocorsa\\AssettoCorsa.exe"
+      ],
+      "arguments": [],
+      "layerProcess": "acs.exe",
+      "mustNotBeRunning": ["AssettoCorsa.exe", "acs.exe"],
+      "note": "Needs OpenComposite, which you install yourself: the game speaks OpenVR, and OpenComposite passes it on to OpenXR. Start Steam first. Path and exe names unverified."
     }
   ],
   "testMaskPanel": {
