@@ -2,13 +2,15 @@
 
 Rig models for SimRacingXR: where the wheel, the hands, the button box and the footwell are, and the mask volumes the integration layer draws (IF-02 to IF-05). Everything here is plain C++17 with no OpenXR, Varjo, D3D or third-party headers, so CI unit-tests it without a headset. Poses come in through IF-02.
 
-Today this folder holds the modules below. HandMask and PoseFilter follow as their milestones come.
+Today this folder holds the modules below.
 
 | Module | What it does | Plan IDs |
 | --- | --- | --- |
 | `Math/RigMath.h` | `Vec3`, `Quat`, `Pose` and the few operations on them (rotate, compose, inverse, axis-angle). Header only. Later modules reuse it | IF-02 |
 | `MaskGeometry/` | Box, cylinder and torus primitives; `inflate`; closed meshes for them in a caller-owned `Mesh`; checks (`isClosed`, `signedVolume`, `bounds`) | SR-01, SR-02, IF-02, UT-08; milestones M3, M4, M6 |
 | `Anchoring/` | `RigAnchor`: the rig pose held in a room-fixed space, set by the centre key; its text form for rig-anchor.json | SR-04, IF-04, UT-11, UT-12; milestone M5 |
+| `HandMask/` | `HandMask`: a capsule along each bone of both hands, a soft edge, and the rim's tube made thicker while a hand isn't tracked. `update` allocates nothing and runs every frame | SR-05, IF-02, UT-13; milestone M9 |
+| `PoseFilter/` | `PointFilter`: the One Euro filter on a point, steady at rest and quick when it moves | SR-05, UT-21; milestone M9 |
 | `WheelCalibration/` | `fitRim`: the rim's centre, axis and radius from points on it, by least squares; `rimPose` for the torus mask; `RimSampler`: points from a tracked hand that holds still on the rim | SR-02, IF-02, UT-20; milestone M6 |
 | `RigKinematics/` | The wheel's hub from its rim, the steering angle from the axis and the range, and the turn about the hub. Header only | SR-03, UT-04, UT-05, UT-06; milestone M7 |
 | `OutlineFinder/` | A part's outline from a picture of it, where the part is in both eyes' camera pictures, and the box or ring mask for it. Setup only; says so when it isn't found or isn't sure | SR-20, IF-13, UT-40; milestone M7b |
