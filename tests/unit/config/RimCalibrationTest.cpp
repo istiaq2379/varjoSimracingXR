@@ -1,0 +1,302 @@
+// UT-01 and UT-18: calibration.json, the outline of rig.json, and a rim fit put into both
+// files (M6; SR-02, SR-10, SR-14, IF-06).
+//
+// Written from docs/plan/m6-m7-wheel.md (D2), schemas/calibration.schema.json and
+// RimCalibration.h; not from RimCalibration.cpp.
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <functional>
+#include <limits>
+#include <string>
+
+#include "ConfigLoader.h"
+#include "ConfigTestSupport.hpp"
+#include "EmbeddedConfig.h"
+#include "JsonValue.h"
+#include "MaskGeometry.h"
+#include "RigConfig.h"
+#include "RimCalibration.h"
+
+namespace cfg = srxr::config;
+namespace det = srxr::detection;
+namespace json = srxr::config::json;
+using srxr_config_test::FakeDisk;
+using srxr_config_test::replaceOnce;
+
+namespace
+{
+std::string shippedCalibration() { return srxr_config_test::readRepoFile("config/calibration.json"); }
+
+cfg::RigConfig shippedRig()
+{
+    cfg::RigConfig rig;
+    std::string error;
+    const json::ParseResult parsed = json::parse(srxr_config_test::shippedRigJson());
+    EXPECT_TRUE(parsed.ok && cfg::rigFromJson(parsed.value, rig, error)) << error;
+    return rig;
+}
+
+cfg::CalibrationConfig shippedCalibrationConfig()
+{
+    cfg::CalibrationConfig calibration;
+    std::string error;
+    const json::ParseResult parsed = json::parse(shippedCalibration());
+    EXPECT_TRUE(parsed.ok && cfg::calibrationFromJson(parsed.value, calibration, error)) << error;
+    return calibration;
+}
+
+cfg::WheelRecord record(const std::string& rig, const std::string& wheel)
+{
+    cfg::WheelRecord r;
+    r.rig = rig;
+    r.wheel = wheel;
+    r.mask = "rim";
+    r.hubCenterM = {0.01, -0.3, -0.46};
+    r.hubAxis = {0.0, -0.342, -0.94};
+    r.rimRadiusM = 0.15;
+    r.rmsM = 0.002;
+    r.maxErrorM = 0.004;
+    r.points = 12;
+    return r;
+}
+
+det::RimFit fitOf(det::Vec3 center, det::Vec3 axis, float radius)
+{
+    det::RimFit fit;
+    fit.center = center;
+    fit.axis = axis * (1.0f / det::length(axis));
+    fit.radiusM = radius;
+    fit.rmsM = 0.0021234;
+    fit.maxErrorM = 0.0043219;
+    fit.points = 14;
+    fit.arcDeg = 300.0;
+    return fit;
+}
+
+cfg::LoadResult checkCalibration(const std::string& text)
+{
+    cfg::ConfigLoader loader(srxr_config_test::absoluteTestFolder());
+    std::string error;
+    EXPECT_TRUE(cfg::registerCalibrationFile(loader, error)) << error;
+    return loader.check("calibration.json", text);
+}
+
+double angleDeg(det::Vec3 a, det::Vec3 b)
+{
+    return std::atan2(det::length(det::cross(a, b)), det::dot(a, b)) * 180.0 / 3.14159265358979323846;
+}
+
+TEST(RimCalibrationFile, UT18_EmbeddedCopiesAreTheFilesInTheRepository)
+{
+    EXPECT_TRUE(cfg::embeddedSchema("calibration.json") == srxr_config_test::readRepoFileRaw("schemas/calibration.schema.json"));
+    EXPECT_TRUE(cfg::embeddedDefault("calibration.json") == srxr_config_test::readRepoFileRaw("config/calibration.json"));
+}
+
+TEST(RimCalibrationFile, UT18_MissingFileGivesTheShippedDefault)
+{
+    FakeDisk disk;
+    cfg::ConfigLoader loader(srxr_config_test::absoluteTestFolder(), disk.reader());
+    const cfg::CalibrationLoad load = cfg::loadCalibration(loader);
+    ASSERT_TRUE(load.ok) << load.load.error;
+    EXPECT_EQ(cfg::Source::BuiltInDefault, load.load.source);
+    EXPECT_TRUE(load.config.wheels.empty());
+
+    const det::RimFitLimits limits = cfg::rimFitLimits(load.config.capture);
+    EXPECT_EQ(8u, limits.minPoints);
+    EXPECT_EQ(0.006, limits.maxRmsM);
+    EXPECT_EQ(0.1, limits.minRadiusM);
+    EXPECT_EQ(0.25, limits.maxRadiusM);
+    EXPECT_EQ(200.0, limits.minArcDeg);
+    const det::RimSamplerSettings sampler = cfg::rimSamplerSettings(load.config.capture);
+    EXPECT_FLOAT_EQ(0.6f, sampler.holdSeconds);
+    EXPECT_FLOAT_EQ(0.006f, sampler.holdRadiusM);
+    EXPECT_FLOAT_EQ(0.04f, sampler.minSpacingM);
+    EXPECT_EQ(48u, sampler.maxPoints);
+}
+
+TEST(RimCalibrationFile, UT01_SavedAndLoadedWithoutLoss)
+{
+    cfg::CalibrationConfig config = shippedCalibrationConfig();
+    config.capture.holdS = 0.123456789;
+    config.capture.maxPoints = 31;
+    config.wheels = {record("rig_a", "wheel_1"), record("rig_a", "wheel_2"), record("rig_b", "wheel_1")};
+    config.wheels[1].hubCenterM = {0.1 + 0.2, -1.0 / 3.0, -0.46};
+
+    const std::string text = cfg::calibrationToJson(config);
+    const cfg::LoadResult checked = checkCalibration(text);
+    ASSERT_TRUE(checked.accepted) << checked.error;
+    cfg::CalibrationConfig again;
+    std::string error;
+    ASSERT_TRUE(cfg::calibrationFromJson(*checked.config, again, error)) << error;
+    EXPECT_TRUE(again == config) << text;
+    EXPECT_EQ(text, cfg::calibrationToJson(again));
+    ASSERT_NE(nullptr, again.find("rig_b", "wheel_1"));
+    EXPECT_EQ(nullptr, again.find("rig_b", "wheel_2"));
+
+    cfg::CalibrationConfig other = config;
+    other.wheels[2].maxErrorM = 0.005;
+    EXPECT_FALSE(other == config);
+    other = config;
+    other.capture.minArcDeg = 201.0;
+    EXPECT_FALSE(other == config);
+}
+
+TEST(RimCalibrationFile, UT18_BadFilesAreRefusedWithTheFieldNamed)
+{
+    cfg::CalibrationConfig twoWheels = shippedCalibrationConfig();
+    twoWheels.wheels = {record("rig_a", "wheel_1"), record("rig_a", "wheel_1")};
+    cfg::CalibrationConfig longAxis = shippedCalibrationConfig();
+    longAxis.wheels = {record("rig_a", "wheel_1")};
+    longAxis.wheels[0].hubAxis = {0.5, 0.0, -1.0};
+    const std::string good = shippedCalibration();
+    ASSERT_TRUE(checkCalibration(good).accepted);
+    const struct {
+        std::string text;
+        const char* names;
+    } cases[] = {
+        {replaceOnce(good, "\"version\": 1", "\"version\": 2"), "/version"},
+        {replaceOnce(good, "\"hold_s\": 0.6", "\"hold_s\": 0"), "/capture/hold_s"},
+        {replaceOnce(good, "\"hold_s\": 0.6,", ""), "/capture/hold_s"},
+        {replaceOnce(good, "\"max_points\": 48", "\"max_points\": 7"), "/capture/min_points"},
+        {replaceOnce(good, "\"min_radius_m\": 0.1", "\"min_radius_m\": 0.25"), "/capture/min_radius_m"},
+        {replaceOnce(good, "\"wheels\": []", "\"wheels\": [], \"weels\": []"), "/weels"},
+        {cfg::calibrationToJson(twoWheels), "/wheels/1/wheel"},
+        {cfg::calibrationToJson(longAxis), "/wheels/0/hub_axis"},
+    };
+    for (const auto& c : cases) {
+        SCOPED_TRACE(c.names);
+        const cfg::LoadResult result = checkCalibration(c.text);
+        EXPECT_FALSE(result.accepted);
+        EXPECT_NE(std::string::npos, result.error.find(std::string("calibration.json: ") + c.names + " (line")) << result.error;
+    }
+}
+
+TEST(RigOutline, UT01_OutlineIsOptionalAndSurvivesSaving)
+{
+    cfg::RigConfig rig = shippedRig();
+    EXPECT_FALSE(rig.rigs[0].outline.has_value());
+    EXPECT_EQ(std::string::npos, cfg::rigToJson(rig).find("outline")) << "not written when the file had none";
+    cfg::ActiveMasks active = cfg::activeMasks(rig);
+    EXPECT_EQ(0.004, active.outline.widthM);
+    EXPECT_EQ((std::array<double, 3>{0.1, 1.0, 0.4}), active.outline.color);
+
+    const cfg::RigConfig without = rig;
+    rig.rigs[0].outline = cfg::OutlineConfig{0.007, {1.0, 0.25, 0.0}};
+    EXPECT_TRUE(rig != without);
+    cfg::ConfigLoader loader(srxr_config_test::absoluteTestFolder());
+    std::string error;
+    ASSERT_TRUE(cfg::registerRigFile(loader, error)) << error;
+    const cfg::LoadResult checked = loader.check("rig.json", cfg::rigToJson(rig));
+    ASSERT_TRUE(checked.accepted) << checked.error;
+    cfg::RigConfig again;
+    ASSERT_TRUE(cfg::rigFromJson(*checked.config, again, error)) << error;
+    EXPECT_TRUE(again == rig);
+    active = cfg::activeMasks(again);
+    EXPECT_EQ(0.007, active.outline.widthM);
+
+    rig.rigs[0].outline->color[1] = 1.5;
+    EXPECT_NE(std::string::npos, loader.check("rig.json", cfg::rigToJson(rig)).error.find("/rigs/0/outline/color/1"));
+    rig.rigs[0].outline = cfg::OutlineConfig{0.0, {1.0, 0.25, 0.0}};
+    EXPECT_NE(std::string::npos, loader.check("rig.json", cfg::rigToJson(rig)).error.find("/rigs/0/outline/width_m"));
+}
+
+// The layer's torus, made from the saved rig.json, is the fitted circle.
+TEST(ApplyRimFit, UT01_TheSavedRimMaskIsTheFittedCircle)
+{
+    for (const det::Vec3 axis : {det::Vec3{0.03f, -0.34f, -0.94f}, det::Vec3{-0.2f, 0.1f, -0.97f}, det::Vec3{0, 0, -1}, det::Vec3{0, -1, 0},
+             det::Vec3{0.05f, -0.9f, -0.1f}}) {
+        SCOPED_TRACE(testing::Message() << axis.x << ", " << axis.y << ", " << axis.z);
+        cfg::RigConfig rig = shippedRig();
+        cfg::CalibrationConfig calibration = shippedCalibrationConfig();
+        const det::RimFit fit = fitOf({0.0123f, -0.3178f, -0.4612f}, axis, 0.1552f);
+        std::string error;
+        ASSERT_TRUE(cfg::applyRimFit(rig, calibration, fit, error)) << error;
+
+        const cfg::ActiveMasks active = cfg::activeMasks(rig);
+        ASSERT_EQ(2u, active.masks.size()) << "the test box and the rim, now switched on";
+        const det::Torus& torus = active.masks[1].torus;
+        EXPECT_LE(det::length(torus.pose.position - fit.center), 2e-5f);
+        EXPECT_LE(angleDeg(det::rotate(torus.pose.orientation, {0, 1, 0}), -fit.axis), 0.02);
+        EXPECT_NEAR(torus.majorRadius, fit.radiusM, 1e-5);
+        EXPECT_NEAR(torus.minorRadius, 0.03f, 1e-6f) << "the grip and margin of the file stay";
+
+        const cfg::WheelRecord* saved = calibration.find("rig_a", "wheel_1");
+        ASSERT_NE(nullptr, saved);
+        EXPECT_EQ("rim", saved->mask);
+        EXPECT_EQ(rig.rigs[0].wheels[0].masks[0].positionM, saved->hubCenterM);
+        EXPECT_NEAR(saved->hubAxis[1], fit.axis.y, 1e-6);
+        EXPECT_EQ(0.00212, saved->rmsM);
+        EXPECT_EQ(0.00432, saved->maxErrorM);
+        EXPECT_EQ(14, saved->points);
+    }
+}
+
+TEST(ApplyRimFit, UT01_OnlyTheActiveWheelsRimChanges)
+{
+    cfg::RigConfig rig = shippedRig();
+    cfg::DeviceConfig second = rig.rigs[0].wheels[0];
+    second.id = "wheel_2";
+    rig.rigs[0].wheels.push_back(second);
+    rig.rigs[0].activeWheel = "wheel_2";
+    cfg::CalibrationConfig calibration = shippedCalibrationConfig();
+    calibration.wheels = {record("rig_a", "wheel_2"), record("rig_a", "wheel_1")};
+    const cfg::RigConfig before = rig;
+    std::string error;
+    ASSERT_TRUE(cfg::applyRimFit(rig, calibration, fitOf({0, -0.3f, -0.5f}, {0, 0, -1}, 0.16f), error)) << error;
+
+    ASSERT_EQ(2u, calibration.wheels.size()) << "the wheel's entry is replaced, not added";
+    EXPECT_EQ(0.16, calibration.wheels[0].rimRadiusM);
+    EXPECT_TRUE(calibration.wheels[1] == record("rig_a", "wheel_1"));
+    EXPECT_TRUE(rig.rigs[0].masks == before.rigs[0].masks);
+    EXPECT_TRUE(rig.rigs[0].wheels[0] == before.rigs[0].wheels[0]);
+    cfg::MaskConfig expected = before.rigs[0].wheels[1].masks[0];
+    expected.enabled = true;
+    expected.positionM = {0.0, -0.3, -0.5};
+    expected.rotationDeg = {0.0, 90.0, 0.0};
+    expected.majorRadiusM = 0.16;
+    EXPECT_TRUE(rig.rigs[0].wheels[1].masks[0] == expected) << cfg::rigToJson(rig);
+}
+
+TEST(ApplyRimFit, UT01_AWheelWithoutARimGetsOne)
+{
+    cfg::RigConfig rig = shippedRig();
+    cfg::MaskConfig box = rig.rigs[0].masks[0];
+    box.id = "rim";  // the name is taken by another shape
+    rig.rigs[0].wheels[0].masks = {box};
+    cfg::CalibrationConfig calibration = shippedCalibrationConfig();
+    std::string error;
+    ASSERT_TRUE(cfg::applyRimFit(rig, calibration, fitOf({0, -0.3f, -0.5f}, {0, 0, -1}, 0.16f), error)) << error;
+    ASSERT_EQ(2u, rig.rigs[0].wheels[0].masks.size());
+    const cfg::MaskConfig& made = rig.rigs[0].wheels[0].masks[1];
+    EXPECT_EQ("rim_2", made.id);
+    EXPECT_EQ(cfg::MaskShape::Torus, made.shape);
+    EXPECT_TRUE(made.enabled);
+    EXPECT_EQ(0.02, made.minorRadiusM);
+    EXPECT_EQ("rim_2", calibration.wheels[0].mask);
+}
+
+TEST(ApplyRimFit, UT01_ARefusedFitChangesNothing)
+{
+    const cfg::CalibrationConfig calibrationBefore = shippedCalibrationConfig();
+    const det::RimFit good = fitOf({0, -0.3f, -0.5f}, {0, 0, -1}, 0.16f);
+    const auto refused = [&](cfg::RigConfig rig, const det::RimFit& fit, const char* says) {
+        SCOPED_TRACE(says);
+        const cfg::RigConfig before = rig;
+        cfg::CalibrationConfig calibration = calibrationBefore;
+        std::string error;
+        EXPECT_FALSE(cfg::applyRimFit(rig, calibration, fit, error));
+        EXPECT_NE(std::string::npos, error.find(says)) << error;
+        EXPECT_TRUE(rig == before);
+        EXPECT_TRUE(calibration == calibrationBefore);
+    };
+    cfg::RigConfig noWheel = shippedRig();
+    noWheel.rigs[0].activeWheel.reset();
+    refused(noWheel, good, "no active wheel");
+    refused(shippedRig(), fitOf({0, -0.3f, -0.5f}, {0, 0, -1}, 0.025f), "/rigs/0/wheels/0/masks/0/minor_radius_m");
+    refused(shippedRig(), fitOf({0, -0.3f, -20.0f}, {0, 0, -1}, 0.16f), "/rigs/0/wheels/0/masks/0/position_m/2");
+    refused(shippedRig(), fitOf({0, std::numeric_limits<float>::quiet_NaN(), -0.5f}, {0, 0, -1}, 0.16f), "position_m");
+}
+}  // namespace
