@@ -39,6 +39,27 @@
       "maximum": 3600,
       "description": "Seconds at the start that the summary leaves out, while the game loads."
     },
+    "crash": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["keep", "dump"],
+      "description": "What stays behind after a crash, in %LOCALAPPDATA%\\SimRacingXR\\logs (M19, SR-16): SimRacingXR_Crash_<time>_<program>.txt, and a .dmp file when the crash was in SimRacingXR. Nothing is sent. A change counts from the next start of the game.",
+      "properties": {
+        "keep": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 10,
+          "description": "How many crashes to keep. The oldest go at the next start."
+        },
+        "dump": {
+          "type": "string",
+          "enum": ["small", "with_data"],
+          "default": "small",
+          "description": "small: the threads, their stacks and the list of modules. with_data: also the memory they point to, which is larger and can hold things such as names and paths."
+        }
+      }
+    },
     "budgets": {
       "type": "object",
       "additionalProperties": false,

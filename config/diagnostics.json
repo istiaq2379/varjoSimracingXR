@@ -5,6 +5,10 @@
   "sample_ms": 1000,
   "keep_csv": 10,
   "warmup_s": 60,
+  "crash": {
+    "keep": 10,
+    "dump": "small"
+  },
   "budgets": {
     "hook_cpu_ms": 0.3,
     "mask_gpu_ms": 0.5

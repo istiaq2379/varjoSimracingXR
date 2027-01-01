@@ -40,6 +40,11 @@ bool diagnosticsFromJson(const json::Value& document, DiagnosticsConfig& out, st
     out.sampleMs = static_cast<int>(sample->number);
     out.keepCsv = static_cast<int>(keep->number);
     out.warmupS = warmup->number;
+    const json::Value* crash = member(document, "crash", json::Type::Object);  // files from before M19 have none
+    const json::Value* keepCrashes = crash != nullptr ? member(*crash, "keep", json::Type::Number) : nullptr;
+    const json::Value* dump = crash != nullptr ? member(*crash, "dump", json::Type::String) : nullptr;
+    out.keepCrashes = keepCrashes != nullptr && keepCrashes->number >= 1.0 && keepCrashes->number <= 1000.0 ? static_cast<int>(keepCrashes->number) : 10;
+    out.crashDumpWithData = dump != nullptr && dump->text == "with_data";
     out.hookCpuBudgetMs = hook->number;
     out.maskGpuBudgetMs = mask->number;
     return true;

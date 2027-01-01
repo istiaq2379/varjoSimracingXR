@@ -264,6 +264,7 @@ RunHealth Recorder::writeHealth(bool cleanShutdown)
     health.durationS = seconds();
     health.errors = m_exceptions;
     health.cleanShutdown = cleanShutdown;
+    health.crash = m_setup.crash ? m_setup.crash() : std::nullopt;
     judgeRunHealth(health, m_totals);
     const std::string text = formatRunHealth(health);
     std::error_code ignored;

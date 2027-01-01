@@ -169,7 +169,7 @@ struct RunHealth {
 
     std::optional<uint64_t> errors;
     std::optional<uint64_t> passthroughFallbacks;  // n/a until the layer logs fallbacks
-    std::optional<bool> crash;                     // n/a until CrashDump exists
+    std::optional<bool> crash;                     // n/a without CrashReporter
     std::optional<bool> cleanShutdown;
 
     uint32_t windowsAfterWarmup = 0;

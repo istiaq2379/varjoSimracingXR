@@ -1,0 +1,18 @@
+# srxr_crash: the dump and the record of a crash in the layer or the bench (M19; SR-16, IF-09,
+# UT-33). Included by src/varjo and varjo-openxr, whichever comes first.
+add_library(srxr_crash STATIC CrashReporter.cpp)
+if(WIN32)
+    target_sources(srxr_crash PRIVATE CrashReporterWin.cpp)
+endif()
+target_include_directories(srxr_crash PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(srxr_crash PUBLIC cxx_std_17)
+set_target_properties(srxr_crash PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(DEFINED ENV{GITHUB_SHA})
+    string(SUBSTRING "$ENV{GITHUB_SHA}" 0 7 _srxr_commit)
+    target_compile_definitions(srxr_crash PRIVATE SRXR_COMMIT="${_srxr_commit}")
+endif()
+if(MSVC)
+    target_compile_options(srxr_crash PRIVATE /W4 /permissive- /utf-8 /EHa)
+else()
+    target_compile_options(srxr_crash PRIVATE -Wall -Wextra -Wpedantic)
+endif()

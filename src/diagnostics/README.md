@@ -2,13 +2,14 @@
 
 Logs, timing and run evidence for SimRacingXR (IF-09). `src/diagnostics/memory/` belongs to memory-management-dev.
 
-Profiler (Tracy) and CrashReporter are not built yet.
+Profiler (Tracy) is not built yet.
 
 | Module | What it does | Plan IDs |
 | --- | --- | --- |
 | `RunHealth/` | Parses the layer's log, judges the run against the budgets, writes the run log with the run health summary at the end | IF-09, SR-07, "Proof of a working change" |
 | `Recorder/` | Inside the game, once a second on its own thread: memory, GPU time and missed frames to the log, and in development mode to a CSV; the run health summary in `SimRacingXR_Health.txt` | IF-09, SR-07, SR-08, SR-15, UT-16 |
 | `memory/` | `MemoryProbe`: the process's private bytes and working set, and its dedicated memory on the game's graphics card | SR-08, IF-09 |
+| `CrashReporter/` | A dump and a record of a crash in the layer or the bench; after a fault the layer switches itself off and the game goes on. At most one a process, the oldest removed at the next start, nothing sent | SR-16, SR-11, UT-33, ST-10 |
 | `SystemStatus/` | Five status lines for the GUI: Varjo Base, OpenXR runtime, Headset, Bench app, SimRacingXR layer | IF-09 |
 
 ## Build
@@ -21,6 +22,7 @@ cmake --build build/diagnostics --config Release
 It also builds through `add_subdirectory(src/diagnostics)`. Targets:
 
 - `srxr_recorder`: Recorder, MemoryProbe and the summary's own part of RunHealth. The layer links it.
+- `srxr_crash`: CrashReporter. The layer and the bench link it; code that it guards needs `/EHa`.
 - `srxr_diagnostics`: a static library in portable C++17 (RunHealth and the SystemStatus logic). It uses no platform headers, so unit tests run anywhere.
 - `srxr_diagnostics_win`: Windows only. The real `SystemProbe`: the process list, the registry, file versions and VarjoLib.
 - `srxr_runlog`: the console tool. Turn it off with `-DSRXR_DIAGNOSTICS_BUILD_TOOLS=OFF`.

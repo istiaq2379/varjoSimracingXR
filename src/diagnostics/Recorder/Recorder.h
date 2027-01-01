@@ -54,6 +54,7 @@ struct RecorderSetup {
     // The settings when they changed since the last call; it logs a file it refuses.
     std::function<std::optional<RecorderSettings>(const std::function<void(const std::string&)>& log)> settings;
     std::function<int64_t()> clockNs;  // monotonic
+    std::function<std::optional<bool>()> crash;  // whether a crash was reported; empty: not known
     std::string date;      // UTC now, ISO 8601, for the summary
     std::string fileStamp;  // and for the CSV's name, e.g. 20270101-120000
 };
