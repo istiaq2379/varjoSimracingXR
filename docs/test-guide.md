@@ -24,7 +24,8 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M12b | Your desktop as a panel in the game | Ready to test | 15 min |
 | M13 | Le Mans Ultimate, and a switch for each game | Ready to test | 60 min |
 | M14 | Assetto Corsa EVO and EA Sports WRC | Ready to test | 90 min |
-| M15 to M19 | Steps are written at the end of this guide | Planned, not built yet | |
+| M15 | RaceRoom, with and without DXVK | Ready to test | 45 min |
+| M16 to M19 | Steps are written at the end of this guide | Planned, not built yet | |
 
 ## Before every session
 
@@ -35,9 +36,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M14, so one install covers all the tests below.
+The newest build contains every milestone up to M15, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `varjo-xr4-integration-dev/m14-d3d12`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `openxr-integration-dev/m15-raceroom`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -426,30 +427,33 @@ Do all of this in Assetto Corsa EVO first. EA Sports WRC is switched off in the 
 
 **Send:** a photo from each game, the logs, the CSVs and the file names from step 2.
 
-## M15 to M19: planned tests
+## M15: RaceRoom, with and without DXVK
+
+**What:** the masks work in RaceRoom, also with the DXVK launch option.
+
+DXVK may make the game draw with Vulkan, which our masks can't do yet. Steps 1 to 3 find that out.
+
+1. Start Steam. Set **Layer mode** to `passthrough`. In the folder of `srxr.exe`, type `srxr launch raceroom -- ` and then the VR options you use in Steam, without DXVK. Drive one lap and close the game. Save the layer's log.
+2. Do the same with the DXVK option added, and save that log too.
+3. Find the line `Session: the game gives OpenXR` in both logs. If it says `D3D11` or `D3D12`, go on. If it says `Vulkan`, skip that way of starting the game in the next steps and tell me: it needs new code.
+4. If there is no such line, look in Task Manager, tab **Details**, for the game's file name and send it to me.
+5. Set **Layer mode** to `mask` and drive 10 minutes without DXVK, then 10 minutes with it.
+6. Do step 5 again with diagnostics on `development`.
+
+**Pass when:** the masks are right both ways, and the health summary says `result=PASS`.
+
+**Send:** both logs from steps 1 and 2, a photo, and the CSVs.
+
+## M16 to M19: planned tests
 
 **These are not ready to run.** The milestones aren't built yet. The steps come from the plan, so you can see what is coming and what you need for it. Names of buttons and files can still change. Each section moves up and loses the word "planned" when its build is ready.
 
 | Milestone | What it adds | You need | Time |
 | --- | --- | --- | --- |
-| M15 | RaceRoom, with and without DXVK | RaceRoom | 45 min |
 | M16 | One installer | A backup of your settings | 30 min |
 | M17 | Button box lights up, legs and pedals show | Button box | 30 min |
 | M18 | Every setting on the desktop and in the headset | iRacing | 40 min |
 | M19 | Release | Every game | Several evenings |
-
-## M15 (planned): RaceRoom, with and without DXVK
-
-**What:** the masks work in RaceRoom, also with the DXVK launch option.
-
-1. Set **Layer mode** to `passthrough`. Start RaceRoom without DXVK, drive one lap and close it. Save the layer's log.
-2. Start it with the DXVK launch option, drive one lap and save that log too. Send me both before you go on. They show which graphics system the game gives us, and so whether more code is needed.
-3. Set **Layer mode** to `mask` and drive 10 minutes without DXVK, then 10 minutes with it.
-4. Do step 3 again with diagnostics on `development`.
-
-**Pass when:** the masks are right both ways, and the health summary says `result=PASS`.
-
-**Send:** both logs from step 2, a photo, and the CSVs.
 
 ## M16 (planned): the installer
 
