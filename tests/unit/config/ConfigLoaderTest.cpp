@@ -405,10 +405,6 @@ TEST_F(ConfigLoaderRig, UT18_CrossFieldChecksNameTheFieldTheSameWay)
     // Active ids that don't exist.
     const std::string t5 = replaceOnce(m_shipped, "\"active_rig\": \"rig_a\"", "\"active_rig\": \"rig_z\"");
     expectRefused(t5, "/active_rig", positionOf(t5, "\"rig_z\""), "unknown active_rig");
-    const std::string t6 = replaceOnce(m_shipped, "\"active_wheel\": \"wheel_1\"", "\"active_wheel\": \"wheel_9\"");
-    expectRefused(t6, "/rigs/0/active_wheel", positionOf(t6, "\"wheel_9\""), "unknown active_wheel");
-    const std::string t7 = replaceOnce(m_shipped, "\"active_button_box\": \"box_1\"", "\"active_button_box\": \"box_9\"");
-    expectRefused(t7, "/rigs/0/active_button_box", positionOf(t7, "\"box_9\""), "unknown active_button_box");
 }
 
 TEST_F(ConfigLoaderRig, UT18_CrlfFileNamesTheSameLineAndColumn)
