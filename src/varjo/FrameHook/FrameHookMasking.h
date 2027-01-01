@@ -82,6 +82,14 @@ struct FrameHookLayer::MaskSession {
     uint32_t meshVertices = 0;
     uint32_t meshIndices = 0;  // 0: no mask to draw (frames go unmasked, reason no_masks)
     uint64_t meshUploads = 0;  // new meshes switched to this session
+    // The part that turns with the steering wheel, and the turn, read once per frame with
+    // the mesh. Straight until the launcher gives an angle.
+    uint32_t meshTurning = 0;
+    detection::WheelHub hub;
+    float wheelAngleRad = 0.0f;
+    int64_t windowWheelAgeNsMax = 0;  // the oldest angle a frame used
+    uint32_t windowWheelFrames = 0;   // frames with an angle
+    uint32_t windowTurningFrames = 0; // frames with turning masks
     // The mesh being uploaded in steps (MaskRenderer::beginMeshUpload); 0: none.
     uint64_t uploadGeneration = 0;
 
@@ -205,6 +213,12 @@ struct FrameHookLayer::MaskSession {
         meshSerial = 0;
         meshVertices = 0;
         meshIndices = 0;
+        meshTurning = 0;
+        hub = detection::WheelHub{};
+        wheelAngleRad = 0.0f;
+        windowWheelAgeNsMax = 0;
+        windowWheelFrames = 0;
+        windowTurningFrames = 0;
         meshUploads = 0;
         uploadGeneration = 0;
         for (Swapchain& swapchain : swapchains) {

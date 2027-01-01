@@ -3,6 +3,7 @@
 #include "D3D11MaskRenderer.h"
 #include "D3D11PanelPicture.h"
 #include "PanelShareWin.h"
+#include "WheelShareWin.h"
 
 #include <cstdlib>
 #include <system_error>
@@ -62,6 +63,8 @@ FrameHookSettings bootstrapFrameHookSettings()
     settings.rigAnchorThread = true;
     settings.makePanelShareOs = [](panel::PanelError& error) { return panel::makeWindowsPanelShareOs(error); };
     settings.makePanelPicture = &panel::makeD3D11PanelPicture;
+    settings.makeWheelShareOs = [](panel::PanelError& error) { return wheel::makeWindowsWheelShareOs(error); };
+    settings.wheelLookupIntervalNs = 1000000000;
     settings.panelLookupIntervalNs = 1000000000;  // a launcher started after the game shows its menu within a second
     return settings;
 }

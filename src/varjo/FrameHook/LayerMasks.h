@@ -37,12 +37,14 @@
 #include "MaskGeometry.h"
 #include "MaskRenderer.h"
 #include "MaskSwitches.h"
+#include "RigKinematics.h"
 #include "RigConfig.h"
 
 #include <cstddef>
 #include <atomic>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -89,6 +91,7 @@ struct LayerMask {
     uint32_t radialSegments = 0;    // cylinder: segments around the axis (>= kMinSegments)
     uint32_t majorSegments = 0;     // torus: segments around the axis (>= kMinSegments)
     uint32_t minorSegments = 0;     // torus: segments around the tube (>= kMinSegments)
+    std::optional<detection::WheelHub> turnsAbout;  // it turns with the steering wheel about this hub
 };
 
 // The outline view's line, from rig.json (config::OutlineConfig).
@@ -119,6 +122,8 @@ struct MaskMeshReport {
     uint32_t skipped = 0;  // masks left out because real_world is 0 (nothing to show)
     uint32_t coreIndices = 0;  // indices [0, coreIndices) are core shells; the soft rings' follow
     uint32_t lineIndices = 0;  // the last ones: line shells
+    uint32_t turningVertices = 0;  // the last ones: masks that turn with the steering wheel
+    detection::WheelHub hub;       // what those turn about
     std::vector<std::string> lines;  // one per mask: drawn (shape, sizes, rings, alpha, counts) or refused (why)
 };
 
@@ -126,7 +131,8 @@ struct MaskMeshReport {
 // Allocates (setup or the watcher thread, never the frame path). Returns true when at
 // least one mask was drawn. A mask with realWorld 0 is skipped with a line (it would
 // write alpha 1, which the MIN blend ignores). The vertices are in mask order, core
-// then rings; the indices are every core shell's first, then every ring's, then every
+// then rings then line, those of the turning masks after all others (one hub for all: a rig
+// has one active wheel); the indices are every core shell's first, then every ring's, then every
 // line's. outline: draw the outline view with this line; nullptr: the masks as they are.
 bool buildMaskMesh(const std::vector<LayerMask>& masks, const MaskMeshLimits& limits, detection::Mesh& mesh, std::vector<float>& alphas,
     MaskMeshReport& report, const MaskOutline* outline = nullptr);
@@ -151,6 +157,8 @@ struct MaskMeshCounts {
     uint32_t skipped = 0;      // masks with real_world 0
     uint32_t lineIndices = 0;  // the last indices: line shells (MaskMeshReport::lineIndices)
     float lineColor[3] = {};
+    uint32_t turningVertices = 0;  // the last vertices turn with the steering wheel,
+    detection::WheelHub hub;       // about this hub
 };
 
 struct MaskMeshView {

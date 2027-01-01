@@ -5,10 +5,12 @@
 #include "MaskMath.h"
 #include "MaskSettings.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
+#include <numeric>
 #include <optional>
 
 namespace srxr
@@ -240,18 +242,22 @@ bool buildMaskMesh(const std::vector<LayerMask>& masks, const MaskMeshLimits& li
         to.insert(to.end(), mesh.indices.begin() + static_cast<std::ptrdiff_t>(from), mesh.indices.end());
         mesh.indices.resize(from);
     };
-    for (std::size_t k = 0; k < masks.size(); ++k) {
+    std::vector<std::size_t> order(masks.size());  // the turning masks last
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_partition(order.begin(), order.end(), [&masks](std::size_t k) { return !masks[k].turnsAbout; });
+    report.lines.resize(masks.size());  // in mask order all the same
+    for (const std::size_t k : order) {
         const LayerMask& mask = masks[k];
         const unsigned number = static_cast<unsigned>(k + 1);
         if (skipped[k]) {
             ++report.skipped;
-            report.lines.push_back(format("Mask %u '%s' (%s) skipped: real_world is 0, so it would show no real world", number, mask.name.c_str(),
-                shapeName(mask.primitive)));
+            report.lines[k] = format("Mask %u '%s' (%s) skipped: real_world is 0, so it would show no real world", number, mask.name.c_str(),
+                shapeName(mask.primitive));
             continue;
         }
         if (!accepted[k]) {
             ++report.refused;
-            report.lines.push_back(format("Mask %u '%s' (%s) refused: %s", number, mask.name.c_str(), shapeName(mask.primitive), refusedWhy[k].c_str()));
+            report.lines[k] = format("Mask %u '%s' (%s) refused: %s", number, mask.name.c_str(), shapeName(mask.primitive), refusedWhy[k].c_str());
             continue;
         }
         const std::size_t firstVertex = mesh.positions.size();
@@ -277,7 +283,7 @@ bool buildMaskMesh(const std::vector<LayerMask>& masks, const MaskMeshLimits& li
             ringIndices.resize(firstRingIndex);
             alphas.resize(firstVertex);
             ++report.refused;
-            report.lines.push_back(format("Mask %u '%s' (%s) refused: MaskGeometry did not build its mesh", number, mask.name.c_str(), shapeName(mask.primitive)));
+            report.lines[k] = format("Mask %u '%s' (%s) refused: MaskGeometry did not build its mesh", number, mask.name.c_str(), shapeName(mask.primitive));
             continue;
         }
         const char* lineNote = "";
@@ -292,11 +298,16 @@ bool buildMaskMesh(const std::vector<LayerMask>& masks, const MaskMeshLimits& li
                 lineNote = ", no outline (it doesn't fit the mesh, or the ring would close)";
             }
         }
+        if (mask.turnsAbout) {
+            report.turningVertices += static_cast<uint32_t>(mesh.positions.size() - firstVertex);
+            report.hub = *mask.turnsAbout;
+        }
         ++report.drawn;
         report.shells += 1 + rings[k];
-        report.lines.push_back(format("Mask %u '%s': %s, margin %.4f m, soft %.4f m in %u rings, real_world %.2f (alpha %.2f), %zu vertices %zu indices%s", number,
+        report.lines[k] = format("Mask %u '%s': %s, margin %.4f m, soft %.4f m in %u rings, real_world %.2f (alpha %.2f), %zu vertices %zu indices%s%s", number,
             mask.name.c_str(), describeShape(mask.primitive).c_str(), mask.marginM, mask.softM, rings[k], mask.realWorld, a0,
-            mesh.positions.size() - firstVertex, mesh.indices.size() - firstIndex + ringIndices.size() - firstRingIndex, lineNote));
+            mesh.positions.size() - firstVertex, mesh.indices.size() - firstIndex + ringIndices.size() - firstRingIndex, lineNote,
+            mask.turnsAbout ? ", turns with the wheel" : "");
     }
     report.coreIndices = static_cast<uint32_t>(mesh.indices.size());
     mesh.indices.insert(mesh.indices.end(), ringIndices.begin(), ringIndices.end());  // within the reserve
@@ -365,6 +376,7 @@ MaskMeshData meshDataOf(const MaskMeshView& view)
     data.alphas = view.alphas;
     data.coreIndexCount = view.counts.coreIndices;
     data.lineIndexCount = view.counts.lineIndices;
+    data.turningVertexCount = view.counts.turningVertices;
     for (int i = 0; i < 3; ++i) {
         data.lineColor[i] = view.counts.lineColor[i];
     }

@@ -66,6 +66,7 @@
 #include "MaskSettingsWatcher.h"
 #include "RigMasks.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -350,6 +351,15 @@ LayerMode FrameHookLayer::configureMasking(PFN_xrGetInstanceProcAddr next, XrIns
         m_log.writeOutsideFrame(
             "Mode mask: also hooking xrCreateSession, xrDestroySession, xrCreateSwapchain, xrDestroySwapchain, xrAcquireSwapchainImage, "
             "xrWaitSwapchainImage, xrReleaseSwapchainImage and xrLocateViews; masking starts with a D3D11 session, from its second frame");
+        if (m_settings.makeWheelShareOs && !m_wheel) {
+            panel::PanelError error;
+            m_wheelOs = m_settings.makeWheelShareOs(error);
+            if (m_wheelOs) {
+                m_wheel = std::make_unique<wheel::WheelShareReader>(*m_wheelOs, m_settings.wheelLookupIntervalNs);
+            } else {
+                m_log.writeOutsideFrame("The wheel's masks stay straight: %s", error.text);
+            }
+        }
         startMaskWatcher();  // never throws out: a watcher that can't start leaves the start box
         m_mode.store(LayerMode::Mask, std::memory_order_release);
         return LayerMode::Mask;
@@ -751,6 +761,7 @@ void FrameHookLayer::startMaskSession(XrInstance instance, const XrSessionCreate
         desc.coreIndexCount = data.coreIndexCount;
         desc.lineIndexCount = data.lineIndexCount;
         std::memcpy(desc.lineColor, data.lineColor, sizeof(desc.lineColor));
+        desc.turningVertexCount = data.turningVertexCount;
         started = m.renderer->startSession(desc, error);
     });
     if (generation == 0 || (empty && !m_rigMasks)) {
@@ -768,6 +779,8 @@ void FrameHookLayer::startMaskSession(XrInstance instance, const XrSessionCreate
     m.meshGeneration = generation;
     m.meshVertices = desc.vertexCount;
     m.meshIndices = desc.indexCount;
+    m.meshTurning = counts.turningVertices;
+    m.hub = counts.hub;
     m_log.writeOutsideFrame(
         "Masking armed: D3D11 session, ALPHA_BLEND offered, masks from %s, %u masks drawn (%u refused), %u shells, mesh %u vertices %u indices "
         "(room for %u, %u), anchor %s, force_alpha_one %s",
@@ -865,6 +878,8 @@ FrameHookLayer::MaskStatus FrameHookLayer::maskStatus()
     status.meshUploads = m_mask->meshUploads;
     status.meshVertices = m_mask->meshVertices;
     status.meshIndices = m_mask->meshIndices;
+    status.meshTurning = m_mask->meshTurning;
+    status.wheelAngleRad = m_mask->wheelAngleRad;
     lock.unlock();
     status.rigMasks = m_rigMasks;
     status.meshPublishes = m_meshStore->generation();
@@ -1214,6 +1229,8 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
                 m.meshGeneration = generation;
                 m.meshVertices = view.vertexCount;
                 m.meshIndices = view.indexCount;
+                m.meshTurning = view.counts.turningVertices;
+                m.hub = view.counts.hub;
                 ++m.meshUploads;
                 return false;
             });
@@ -1246,9 +1263,20 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
             std::memcpy(m.liveFromStart.m, box.liveFromStart, sizeof(m.liveFromStart.m));
         }
         m.boxSerial = frame;
+        if (m.meshTurning > 0) {
+            ++m.windowTurningFrames;
+            if (m_wheel) {
+                if (const std::optional<wheel::WheelAngle> angle = m_wheel->read(m_clock())) {
+                    m.wheelAngleRad = angle->angleRad;
+                    ++m.windowWheelFrames;
+                    m.windowWheelAgeNsMax = std::max(m.windowWheelAgeNsMax, angle->ageNs);
+                }
+            }
+        }
     }
     // Anchor space from mesh space: the anchor, then start box to live box.
     const mask::Mat4 spaceFromMesh = mask::multiply(mask::fromPose(m.anchor), m.liveFromStart);
+    const mask::Mat4 turn = m.meshTurning > 0 ? mask::fromPose(detection::wheelTurn(m.hub, m.wheelAngleRad)) : mask::Mat4{};
 
     for (uint32_t k = 0; k < eyeCount; ++k) {
         const int e = eyeIndex[k];
@@ -1261,6 +1289,7 @@ bool FrameHookLayer::maskBeforeRelease(XrSwapchain swapchain)
         eye.arraySlice = target.arrayIndex;
         const mask::Mat4 matrix = mask::clipFromMeshMatrix(m.eyeFov[e], m.eyePose[e], spaceFromMesh, m_maskSettings.nearM, m_maskSettings.farM);
         std::memcpy(eye.clipFromMesh, matrix.m, sizeof(eye.clipFromMesh));
+        std::memcpy(eye.clipFromTurned, mask::multiply(matrix, turn).m, sizeof(eye.clipFromTurned));
     }
 
     const int64_t start = m_clock();
@@ -1626,10 +1655,16 @@ void FrameHookLayer::writeMaskSummary()
             m.windowUploadSteps > 0 ? static_cast<double>(m.windowUploadNsSum) / m.windowUploadSteps / 1.0e6 : 0.0,
             static_cast<double>(m.windowUploadNsMax) / 1.0e6, gpu.uploadGpuMeanMs, gpu.uploadGpuMaxMs, gpu.uploadGpuSamples);
     }
+    // The angle's age when a frame used it: what the steering adds to the lag (SR-03).
+    char steering[112] = "";
+    if (m.windowTurningFrames > 0) {
+        std::snprintf(steering, sizeof(steering), " | wheel angle in %u of %u frames, age ms max %.1f", m.windowWheelFrames, m.windowTurningFrames,
+            static_cast<double>(m.windowWheelAgeNsMax) / 1.0e6);
+    }
     m_log.write("mask %s | masked %u of %u frames | unmasked because %s | draw cpu ms mean %.4f max %.4f | gpu ms mean %.4f max %.4f (%u) | "
-                "pose mismatch %u | lock misses %u%s%s%s",
+                "pose mismatch %u | lock misses %u%s%s%s%s",
         stateName(m.state), m.windowMasked, m.windowFrames + lockMissFrames, reasons, drawMeanMs, static_cast<double>(m.windowDrawNsMax) / 1.0e6,
-        gpu.gpuMeanMs, gpu.gpuMaxMs, gpu.gpuSamples, m.windowPoseMismatch, lockMisses, upload, m.cause[0] != '\0' ? " | cause: " : "", m.cause);
+        gpu.gpuMeanMs, gpu.gpuMaxMs, gpu.gpuSamples, m.windowPoseMismatch, lockMisses, upload, steering, m.cause[0] != '\0' ? " | cause: " : "", m.cause);
     m.windowFrames = 0;
     m.windowMasked = 0;
     m.windowDraws = 0;
@@ -1639,5 +1674,8 @@ void FrameHookLayer::writeMaskSummary()
     m.windowUploadSteps = 0;
     m.windowUploadNsSum = 0;
     m.windowUploadNsMax = 0;
+    m.windowWheelAgeNsMax = 0;
+    m.windowWheelFrames = 0;
+    m.windowTurningFrames = 0;
 }
 }  // namespace srxr

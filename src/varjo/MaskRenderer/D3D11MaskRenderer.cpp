@@ -39,7 +39,10 @@ constexpr char kShaderSource[] = R"hlsl(
 cbuffer MaskConstants : register(b0)
 {
     row_major float4x4 clipFromMesh;
+    row_major float4x4 clipFromTurned;
     float4 lineColor;
+    uint firstTurning;
+    uint3 unused;
 };
 
 struct MeshVertex
@@ -49,11 +52,15 @@ struct MeshVertex
 };
 
 // Each vertex carries its shell's alpha (LayerMasks.h: 1 - real_world at the core,
-// rising towards 1 across the soft rings).
-MeshVertex VsMesh(float3 position : POSITION, float alpha : MASKALPHA)
+// rising towards 1 across the soft rings). From firstTurning on they turn with the wheel;
+// SV_VertexID of an indexed draw is the index.
+MeshVertex VsMesh(float3 position : POSITION, float alpha : MASKALPHA, uint id : SV_VertexID)
 {
     MeshVertex output;
-    output.position = mul(clipFromMesh, float4(position, 1.0));
+    if (id >= firstTurning)
+        output.position = mul(clipFromTurned, float4(position, 1.0));
+    else
+        output.position = mul(clipFromMesh, float4(position, 1.0));
     output.alpha = alpha;
     return output;
 }
@@ -91,7 +98,10 @@ struct SwapchainEntry {
 // The constant buffer, as the shader lays it out.
 struct MaskConstants {
     float clipFromMesh[16];
+    float clipFromTurned[16];
     float lineColor[4];
+    uint32_t firstTurning;
+    uint32_t unused[3];
 };
 static_assert(sizeof(MaskConstants) % 16 == 0, "constant buffers come in 16-byte pieces");
 
@@ -113,6 +123,7 @@ struct MeshSet {
     uint32_t coreIndexCount = 0;    // indices before this are core shells (both faces); then soft rings (front faces)
     uint32_t lineIndexCount = 0;    // the last indices: line shells (front faces, coloured, drawn first)
     float lineColor[3] = {};
+    uint32_t firstTurning = 0;      // vertices from this one on turn with the steering wheel
 };
 
 // What the draws need to know of a mesh besides its buffers.
@@ -122,6 +133,7 @@ void useCounts(MeshSet& set, const MaskMeshData& mesh)
     set.coreIndexCount = coreIndicesOf(mesh);
     set.lineIndexCount = mesh.lineIndexCount;
     std::memcpy(set.lineColor, mesh.lineColor, sizeof(set.lineColor));
+    set.firstTurning = mesh.vertexCount - mesh.turningVertexCount;
 }
 
 class D3D11MaskRenderer final : public MaskRenderer
@@ -276,6 +288,7 @@ bool D3D11MaskRenderer::startSession(const MaskSessionDesc& desc, MaskRendererEr
         initial.coreIndexCount = desc.coreIndexCount;
         initial.lineIndexCount = desc.lineIndexCount;
         std::memcpy(initial.lineColor, desc.lineColor, sizeof(initial.lineColor));
+        initial.turningVertexCount = desc.turningVertexCount;
         if (initial.alphas == nullptr && initial.vertexCount > 0) {
             zeroAlphas.assign(initial.vertexCount, 0.0f);
             initial.alphas = zeroAlphas.data();
@@ -661,6 +674,8 @@ bool D3D11MaskRenderer::draw(uint64_t key, uint32_t imageIndex, const MaskEyeDra
         }
         MaskConstants values = {};
         std::memcpy(values.clipFromMesh, eye.clipFromMesh, sizeof(values.clipFromMesh));
+        std::memcpy(values.clipFromTurned, eye.clipFromTurned, sizeof(values.clipFromTurned));
+        values.firstTurning = mesh.firstTurning;
         std::memcpy(values.lineColor, mesh.lineColor, sizeof(mesh.lineColor));
         m_context->UpdateSubresource(m_constants.Get(), 0, nullptr, &values, 0, 0);
         if (mesh.indexCount > 0) {  // an empty mesh cuts nothing

@@ -267,6 +267,8 @@ public:
         uint64_t meshUploads = 0;
         uint32_t meshVertices = 0;
         uint32_t meshIndices = 0;
+        uint32_t meshTurning = 0;    // vertices of it that turn with the steering wheel
+        float wheelAngleRad = 0.0f;  // the angle the latest frame used for them
         uint32_t recenters = 0;  // times a recenter request set the rig's centre, this session
         // The rig's centre (FrameHookSpaces.cpp), this session.
         bool stageSpace = false;    // held in the layer's own STAGE space; false: in the game's space
@@ -474,6 +476,10 @@ private:
     std::optional<MaskFileStamp> m_rigStartStamp;
     std::vector<LayerMask> m_rigStartMasks;  // instance creation: the masks of the first mesh, every group
     MaskOutline m_rigStartOutline;           // and their line, for the outline view
+    // The steering angle, for the masks that turn with the wheel. Made at instance creation,
+    // then kept; read by the release hook under m_maskMutex.
+    std::unique_ptr<wheel::WheelShareOs> m_wheelOs;
+    std::unique_ptr<wheel::WheelShareReader> m_wheel;
     // The headset menu is in the game's frames: the rig.json watcher checks more often
     // (FrameHookSettings::menuRigCheckMs). Stored by xrEndFrame, read by that thread,
     // so declared before it.

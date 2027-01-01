@@ -1,0 +1,78 @@
+#include "WheelShare.h"
+
+#include <cmath>
+#include <cstring>
+
+namespace srxr::wheel
+{
+namespace
+{
+uint32_t ticksOf(int64_t steadyNs) noexcept { return static_cast<uint32_t>(static_cast<uint64_t>(steadyNs / kWheelTickNs)); }
+
+bool isGood(float angleRad) noexcept { return std::isfinite(angleRad) && std::fabs(angleRad) <= kMaxWheelAngleRad; }
+
+float angleOf(uint64_t sample) noexcept
+{
+    const uint32_t bits = static_cast<uint32_t>(sample);
+    float angle = 0.0f;
+    std::memcpy(&angle, &bits, sizeof(angle));
+    return angle;
+}
+}  // namespace
+
+bool WheelShareWriter::start(PanelError& error) noexcept
+{
+    stop();
+    m_block = m_os.createBlock(error);
+    if (m_block == nullptr) {
+        return false;
+    }
+    // A block a game still holds keeps its last angle until the first publish.
+    if (m_block->magic.load(std::memory_order_relaxed) != kWheelMagic || m_block->version.load(std::memory_order_relaxed) != kWheelVersion) {
+        m_block->sample.store(0, std::memory_order_relaxed);
+        m_block->version.store(kWheelVersion, std::memory_order_relaxed);
+        m_block->magic.store(kWheelMagic, std::memory_order_release);
+    }
+    return true;
+}
+
+bool WheelShareWriter::publish(float angleRad, int64_t steadyNs) noexcept
+{
+    if (m_block == nullptr || !isGood(angleRad)) {
+        return false;
+    }
+    uint32_t bits = 0;
+    std::memcpy(&bits, &angleRad, sizeof(bits));
+    const uint32_t ticks = ticksOf(steadyNs);
+    // "| 1": straight ahead at tick 0 must not look like "none yet".
+    m_block->sample.store((static_cast<uint64_t>(ticks | 1u) << 32) | bits, std::memory_order_release);
+    return true;
+}
+
+void WheelShareWriter::stop() noexcept
+{
+    m_block = nullptr;
+    m_os.closeBlock();
+}
+
+std::optional<WheelAngle> WheelShareReader::read(int64_t steadyNs) noexcept
+{
+    if (m_block == nullptr && (!m_lastLookupNs || steadyNs - *m_lastLookupNs >= m_lookupIntervalNs)) {
+        m_lastLookupNs = steadyNs;
+        m_block = m_os.openBlock();
+    }
+    if (m_block != nullptr && m_block->magic.load(std::memory_order_acquire) == kWheelMagic &&
+        m_block->version.load(std::memory_order_relaxed) == kWheelVersion) {
+        const uint64_t sample = m_block->sample.load(std::memory_order_acquire);
+        if (sample != 0 && isGood(angleOf(sample))) {
+            m_sample = sample;
+        }
+    }
+    if (!m_sample) {
+        return std::nullopt;
+    }
+    // A time just ahead of ours ("| 1", or another core's clock) is age 0.
+    const int32_t age = static_cast<int32_t>(ticksOf(steadyNs) - static_cast<uint32_t>(*m_sample >> 32));
+    return WheelAngle{angleOf(*m_sample), age > 0 ? age * kWheelTickNs : 0};
+}
+}  // namespace srxr::wheel

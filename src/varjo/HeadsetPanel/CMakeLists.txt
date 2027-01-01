@@ -8,8 +8,13 @@
 cmake_minimum_required(VERSION 3.20)
 project(SimRacingXRPanelShare VERSION 0.1.0 LANGUAGES CXX)
 
-add_library(srxr_panelshare STATIC PanelShare.cpp PanelShareWin.cpp)
-target_include_directories(srxr_panelshare PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+# The steering angle (WheelShare, M7) goes the same way between the same two programs.
+add_library(srxr_panelshare STATIC
+    PanelShare.cpp
+    PanelShareWin.cpp
+    ../WheelShare/WheelShare.cpp
+    ../WheelShare/WheelShareWin.cpp)
+target_include_directories(srxr_panelshare PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../WheelShare")
 target_compile_features(srxr_panelshare PUBLIC cxx_std_17)
 set_target_properties(srxr_panelshare PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(WIN32)

@@ -1,0 +1,104 @@
+#pragma once
+
+// WheelShare: the steering angle on its way from the launcher, which reads the wheel, to the
+// layer inside the game, which turns the wheel's masks with it (M7; SR-03, IF-13 in
+// docs/v-model/architecture.md, UT-15). No input code runs in the game's process.
+//
+// Plain C++17 with no Windows headers. Windows is behind WheelShareOs (WheelShareWin.h), so
+// a test runs both sides on a block in its own memory.
+//
+// The angle and its time are one 64-bit number, written and read in one go. So there is
+// nothing to lock, neither side ever waits, and a reader never sees half a change. The layer
+// maps the block read-only and treats it as untrusted: it takes an angle only when the magic,
+// the version and the angle itself are right, and keeps the last one otherwise. A launcher that
+// stops, or a wheel that is unplugged, leaves the masks where they were.
+
+#include "PanelError.h"
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+
+namespace srxr::wheel
+{
+using panel::PanelError;
+
+inline constexpr uint32_t kWheelMagic = 0x57585253u;  // "SRXW" in memory
+inline constexpr uint32_t kWheelVersion = 1;
+inline constexpr size_t kWheelMappingBytes = 4096;  // in every version
+// More than three turns to a side: no wheel does that.
+inline constexpr float kMaxWheelAngleRad = 20.0f;
+
+// New sections are all zeros.
+struct WheelShareBlock {
+    std::atomic<uint32_t> magic;
+    std::atomic<uint32_t> version;
+    // Low half: the angle's float bits. High half: when it was read, in kWheelTickNs of the
+    // steady clock (the same clock for every process), wrapping after 11.9 hours. 0: none yet.
+    std::atomic<uint64_t> sample;
+};
+static_assert(std::atomic<uint64_t>::is_always_lock_free && sizeof(std::atomic<uint64_t>) == 8, "the block is shared between processes");
+static_assert(sizeof(WheelShareBlock) == 16, "a changed layout needs a new kWheelVersion");
+
+inline constexpr int64_t kWheelTickNs = 10000;
+
+struct WheelAngle {
+    float angleRad = 0.0f;  // positive: to the right
+    int64_t ageNs = 0;      // since the wheel was read
+};
+
+// Windows, or a test's stand-in. One object serves one writer or one reader.
+class WheelShareOs
+{
+public:
+    virtual ~WheelShareOs() = default;
+    // Writer: creates the block, or opens the one that is there. nullptr with the cause.
+    virtual WheelShareBlock* createBlock(PanelError& error) noexcept = 0;
+    // Reader: read-only; nullptr when there is none or it can't be opened. Must not wait or
+    // allocate on the heap.
+    virtual const WheelShareBlock* openBlock() noexcept = 0;
+    virtual void closeBlock() noexcept = 0;  // safe without one
+};
+
+// The launcher's side. One thread at a time; no member throws.
+class WheelShareWriter
+{
+public:
+    explicit WheelShareWriter(WheelShareOs& os) noexcept : m_os(os) {}
+    ~WheelShareWriter() { stop(); }
+    WheelShareWriter(const WheelShareWriter&) = delete;
+    WheelShareWriter& operator=(const WheelShareWriter&) = delete;
+
+    bool start(PanelError& error) noexcept;
+    bool started() const noexcept { return m_block != nullptr; }
+    // False, and nothing written, when not started or the angle is out of range or not finite.
+    bool publish(float angleRad, int64_t steadyNs) noexcept;
+    void stop() noexcept;
+
+private:
+    WheelShareOs& m_os;
+    WheelShareBlock* m_block = nullptr;
+};
+
+// The layer's side. One thread at a time; no member throws, waits or allocates.
+class WheelShareReader
+{
+public:
+    // lookupIntervalNs: the least time between two looks for a block while there is none.
+    WheelShareReader(WheelShareOs& os, int64_t lookupIntervalNs) noexcept : m_os(os), m_lookupIntervalNs(lookupIntervalNs) {}
+    ~WheelShareReader() { m_os.closeBlock(); }
+    WheelShareReader(const WheelShareReader&) = delete;
+    WheelShareReader& operator=(const WheelShareReader&) = delete;
+
+    // The latest good angle, its age as of steadyNs; nullopt while there never was one.
+    std::optional<WheelAngle> read(int64_t steadyNs) noexcept;
+
+private:
+    WheelShareOs& m_os;
+    const int64_t m_lookupIntervalNs;
+    const WheelShareBlock* m_block = nullptr;
+    std::optional<int64_t> m_lastLookupNs;
+    std::optional<uint64_t> m_sample;  // the latest good one
+};
+}  // namespace srxr::wheel

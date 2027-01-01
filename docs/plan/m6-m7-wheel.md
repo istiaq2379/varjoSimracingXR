@@ -88,11 +88,11 @@ Needs `--use-hands`. `o` starts or cancels; hold the rim between thumb and index
 
 ### E3. Sharing the angle (varjo-xr4-integration-dev, `src/varjo/WheelShare/`, UT-15)
 
-As IF-12's PanelShare: a versioned block with a sequence lock, the angle in radians, a valid flag and a QPC time; the reader treats it as untrusted (finite, within +-20 rad) and never waits.
+A versioned block of shared memory for this user, as IF-12's. The angle in radians and the time it was read are one 64-bit number, so neither side needs a lock or waits. The reader treats it as untrusted (finite, within +-20 rad) and keeps the last good angle.
 
 ### E4. Turning masks (varjo-xr4-integration-dev, UT-14, UT-15)
 
-One float per vertex says whether it turns; the vertex shader picks between two matrices. The angle is read once per frame, where the rig centre is latched. No mesh upload while steering.
+The turning masks' vertices are the last of the mesh, and the vertex shader picks between two matrices by the vertex number, so no further vertex data is needed. The angle is read once per frame, where the rig centre is latched. No mesh upload while steering.
 
 ### E5. Reading the wheel (frontend-dev, launcher)
 

@@ -14,6 +14,7 @@
 #include "RigAnchorStore.h"
 #include "ModulePin.h"
 #include "RecenterWatcher.h"
+#include "WheelShare.h"
 
 namespace srxr
 {
@@ -104,6 +105,11 @@ struct FrameHookSettings {
     std::function<std::unique_ptr<panel::PanelPicture>()> makePanelPicture;
     // The least time between two looks for the launcher while there is none; 0: every frame.
     int64_t panelLookupIntervalNs = 0;
+
+    // The launcher's steering angle (WheelShare.h, SR-03), in mode mask. Called once, when
+    // the first instance is created. Empty: the wheel's masks stay straight.
+    std::function<std::unique_ptr<wheel::WheelShareOs>(panel::PanelError& error)> makeWheelShareOs;
+    int64_t wheelLookupIntervalNs = 0;  // as panelLookupIntervalNs
 
     // Called before a watcher thread starts (recenter, mask switches, live box, rig centre); false: it
     // doesn't start (ModulePin.h).

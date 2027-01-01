@@ -103,6 +103,9 @@ std::vector<LayerMask> layerMasksFromRig(const config::ActiveMasks& active)
         mask.softM = a.softM;
         mask.softSteps = a.edgeSteps;
         mask.realWorld = a.realWorld;
+        if (a.turnsWithWheel) {
+            mask.turnsAbout = active.hub;
+        }
         masks.push_back(std::move(mask));
     }
     return masks;
@@ -183,6 +186,8 @@ MaskMeshCounts buildLayerMesh(const std::vector<LayerMask>& masks, const MaskMes
     counts.coreIndices = report.coreIndices;
     counts.skipped = report.skipped;
     counts.lineIndices = report.lineIndices;
+    counts.turningVertices = report.turningVertices;
+    counts.hub = report.hub;
     for (int i = 0; outline != nullptr && i < 3; ++i) {
         counts.lineColor[i] = outline->color[i];
     }

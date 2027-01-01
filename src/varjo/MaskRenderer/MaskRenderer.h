@@ -79,6 +79,9 @@ struct MaskSessionDesc {
     // around each mask. 0: no lines, and no cost.
     uint32_t lineIndexCount = 0;
     float lineColor[3] = {};
+    // The last turningVertexCount vertices turn with the steering wheel (M7): drawn with
+    // MaskEyeDraw::clipFromTurned, the others with clipFromMesh. So steering uploads no mesh.
+    uint32_t turningVertexCount = 0;
 };
 
 // A replacement mesh for updateMesh and beginMeshUpload, laid out as in MaskSessionDesc.
@@ -92,6 +95,7 @@ struct MaskMeshData {
     uint32_t coreIndexCount = 0;  // as MaskSessionDesc::coreIndexCount
     uint32_t lineIndexCount = 0;  // as MaskSessionDesc::lineIndexCount
     float lineColor[3] = {};
+    uint32_t turningVertexCount = 0;  // as MaskSessionDesc::turningVertexCount
 };
 
 // Checks a mesh fully: vertices and indices both zero or both not, the index count a
@@ -137,6 +141,8 @@ struct MaskEyeDraw {
     // Clip space from mesh space, row-major for column vectors: clip = M * (x, y, z, 1).
     // D3D clip conventions (z in 0..1, +y up in clip space = the top of the image).
     float clipFromMesh[16] = {};
+    // The same for the turning vertices, the wheel's turn included.
+    float clipFromTurned[16] = {};
 };
 
 // GPU time of the mask draws since the last takeTiming (both eyes of one frame are
@@ -240,10 +246,10 @@ inline bool checkMaskMeshCounts(const MaskMeshData& mesh, MaskRendererError& err
 {
     if ((mesh.vertexCount == 0) != (mesh.indexCount == 0) || mesh.indexCount % 3 != 0 || mesh.coreIndexCount % 3 != 0 ||
         mesh.lineIndexCount % 3 != 0 || mesh.lineIndexCount > mesh.indexCount || mesh.coreIndexCount > mesh.indexCount - mesh.lineIndexCount ||
-        (mesh.vertexCount > 0 && (mesh.positions == nullptr || mesh.alphas == nullptr)) ||
+        mesh.turningVertexCount > mesh.vertexCount || (mesh.vertexCount > 0 && (mesh.positions == nullptr || mesh.alphas == nullptr)) ||
         (mesh.indexCount > 0 && mesh.indices == nullptr)) {
-        error.set("malformed mask mesh (%u vertices, %u indices, %u core and %u line indices)", mesh.vertexCount, mesh.indexCount, mesh.coreIndexCount,
-            mesh.lineIndexCount);
+        error.set("malformed mask mesh (%u vertices, %u turning, %u indices, %u core and %u line indices)", mesh.vertexCount, mesh.turningVertexCount,
+            mesh.indexCount, mesh.coreIndexCount, mesh.lineIndexCount);
         return false;
     }
     return true;
