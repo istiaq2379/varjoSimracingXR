@@ -52,6 +52,8 @@ srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/diagnostics.schema.json
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/diagnostics.json" SRXR_DIAGNOSTICS_DEFAULT_BYTES)
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/games.schema.json" SRXR_GAMES_SCHEMA_BYTES)
 srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/games.json" SRXR_GAMES_DEFAULT_BYTES)
+srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/schemas/launcher.schema.json" SRXR_LAUNCHER_SCHEMA_BYTES)
+srxr_config_embed_bytes("${SRXR_CONFIG_REPO_DIR}/config/launcher.json" SRXR_LAUNCHER_DEFAULT_BYTES)
 set(SRXR_CONFIG_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedConfigData.cpp")
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/EmbeddedConfig/EmbeddedConfigData.cpp.in" "${SRXR_CONFIG_GENERATED}" @ONLY)
 
@@ -85,6 +87,7 @@ add_library(srxr_config STATIC
     ConfigLoader/ConfigLoader.cpp
     RigConfig/RigConfig.cpp
     RimCalibration/RimCalibration.cpp
+    DeviceFile/DeviceFile.cpp
     InputConfig/InputConfig.cpp
     PipelineConfig/PipelineConfig.cpp
     DiagnosticsConfig/DiagnosticsConfig.cpp
@@ -96,6 +99,7 @@ target_include_directories(srxr_config PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/EmbeddedConfig"
     "${CMAKE_CURRENT_SOURCE_DIR}/RigConfig"
     "${CMAKE_CURRENT_SOURCE_DIR}/RimCalibration"
+    "${CMAKE_CURRENT_SOURCE_DIR}/DeviceFile"
     "${CMAKE_CURRENT_SOURCE_DIR}/InputConfig"
     "${CMAKE_CURRENT_SOURCE_DIR}/PipelineConfig"
     "${CMAKE_CURRENT_SOURCE_DIR}/DiagnosticsConfig")

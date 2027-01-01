@@ -46,6 +46,12 @@ const unsigned char kGamesSchema[] = {
 const unsigned char kGamesDefault[] = {
 @SRXR_GAMES_DEFAULT_BYTES@0x00};
 
+const unsigned char kLauncherSchema[] = {
+@SRXR_LAUNCHER_SCHEMA_BYTES@0x00};
+
+const unsigned char kLauncherDefault[] = {
+@SRXR_LAUNCHER_DEFAULT_BYTES@0x00};
+
 std::string_view text(const unsigned char* bytes, std::size_t sizeWithZero)
 {
     return std::string_view(reinterpret_cast<const char*>(bytes), sizeWithZero - 1);
@@ -73,6 +79,9 @@ std::string_view embeddedSchema(std::string_view fileName)
     if (fileName == "games.json") {
         return text(kGamesSchema, sizeof kGamesSchema);
     }
+    if (fileName == "launcher.json") {
+        return text(kLauncherSchema, sizeof kLauncherSchema);
+    }
     return {};
 }
 
@@ -95,6 +104,9 @@ std::string_view embeddedDefault(std::string_view fileName)
     }
     if (fileName == "games.json") {
         return text(kGamesDefault, sizeof kGamesDefault);
+    }
+    if (fileName == "launcher.json") {
+        return text(kLauncherDefault, sizeof kLauncherDefault);
     }
     return {};
 }
