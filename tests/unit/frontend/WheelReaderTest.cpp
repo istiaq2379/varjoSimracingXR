@@ -1,8 +1,10 @@
 // UT-42 WheelReader (M7; SR-03, SR-14, IF-03, IF-14), written from WheelReader.h: which
 // device is read, the angle a game gets, a wheel that is pulled out, and the settings files.
 
+#include <cstring>
 #include <gtest/gtest.h>
 
+#include "IracingAngle.h"
 #include "WheelReader.h"
 
 #include <chrono>
@@ -317,4 +319,113 @@ TEST_F(WheelFiles, UT42_ABadValueOrABrokenFileIsNeverWrittenOver)
     EXPECT_FALSE(store.saveInput(store.input(), error));
     EXPECT_EQ("{ broken", text("calibration.json"));
     EXPECT_EQ("{ \"version\": 9 }", text("input.json"));
+}
+
+// ---- The angle from iRacing (M10, pipeline.json's angle_source; UT-19) ----------------------
+
+namespace {
+// A telemetry block as iRacing lays it out: two variables, three buffers, the second newest.
+struct Telemetry {
+    std::vector<unsigned char> bytes = std::vector<unsigned char>(1024, 0);
+
+    Telemetry()
+    {
+        put(4, 1);      // connected
+        put(24, 2);     // variables
+        put(28, 200);   // their list
+        put(32, 3);     // buffers
+        put(36, 64);    // bytes in each
+        variable(0, "SteeringWheelAngleMax", 4, 0);
+        variable(1, "SteeringWheelAngle", 4, 8);
+        for (int b = 0; b < 3; ++b) {
+            put(48 + 16 * b, b == 1 ? 30 : 10 + b);
+            put(52 + 16 * b, 600 + 64 * b);
+            angle(b, 0.1f * static_cast<float>(b));
+        }
+    }
+    void put(std::size_t at, std::int32_t value) { std::memcpy(&bytes[at], &value, 4); }
+    void angle(int buffer, float left) { std::memcpy(&bytes[600 + 64 * static_cast<std::size_t>(buffer) + 8], &left, 4); }
+    void variable(std::size_t i, const char* name, std::int32_t type, std::int32_t offset)
+    {
+        put(200 + 144 * i, type);
+        put(204 + 144 * i, offset);
+        std::memcpy(&bytes[200 + 144 * i + 16], name, std::strlen(name) + 1);
+    }
+    bool read(double& rad, std::string& error) const { return readIracingAngle(bytes.data(), bytes.size(), rad, error); }
+};
+}  // namespace
+
+TEST(IracingAngle, UT19_TheNewestSampleCountedToTheRight)
+{
+    Telemetry t;
+    double rad = 9.0;
+    std::string error;
+    ASSERT_TRUE(t.read(rad, error)) << error;
+    EXPECT_NEAR(-0.1, rad, 1e-6);
+    t.angle(1, -2.5f);
+    ASSERT_TRUE(t.read(rad, error)) << error;
+    EXPECT_NEAR(2.5, rad, 1e-6);
+}
+
+TEST(IracingAngle, UT19_NothingOutsideTheBlockIsEverRead)
+{
+    double rad = 9.0;
+    std::string error;
+    EXPECT_FALSE(readIracingAngle(nullptr, 0, rad, error));
+    EXPECT_EQ("iRacing isn't running", error);
+    Telemetry closed;
+    closed.put(4, 0);
+    EXPECT_FALSE(closed.read(rad, error));
+    EXPECT_EQ("iRacing isn't running", error);
+
+    const std::int32_t wild[] = {-1, -2147483647 - 1, 2147483647, 1000, 1021};
+    for (const std::size_t at : {24u, 28u, 32u, 36u, 52u, 68u, 84u, 200u + 144u, 204u + 144u}) {
+        for (const std::int32_t value : wild) {
+            Telemetry t;
+            t.put(at, value);
+            std::vector<unsigned char> exact(t.bytes);  // its own allocation, so a sanitizer sees an overrun
+            readIracingAngle(exact.data(), exact.size(), rad, error);
+        }
+    }
+    for (std::size_t size = 0; size < 1024; size += 7) {
+        const Telemetry t;
+        const std::vector<unsigned char> cut(t.bytes.begin(), t.bytes.begin() + static_cast<std::ptrdiff_t>(size));
+        EXPECT_EQ(size >= 600 + 64 + 12, readIracingAngle(cut.data(), cut.size(), rad, error)) << size;
+    }
+    Telemetry noAngle;
+    noAngle.variable(1, "Speed", 4, 8);
+    EXPECT_FALSE(noAngle.read(rad, error));
+    EXPECT_NE(std::string::npos, error.find("no steering angle"));
+}
+
+TEST(WheelReaderStep, UT19_ASourceThatKnowsTheAngleNeedsNoDeviceOrRange)
+{
+    struct Source final : WheelDevice {
+        long raw = 1500000;
+        std::vector<FoundDevice> list(std::string&) override { return {{"telemetry", true}}; }
+        bool givesAngle() const override { return true; }
+        bool open(std::size_t, cfg::WheelAxisName, srxr::detection::WheelAxis&, std::string&) override { return true; }
+        bool read(long& out, std::string&) override
+        {
+            out = raw;
+            return true;
+        }
+        void close() override {}
+        void wait(int) override {}
+    } source;
+    wheel::WheelShareBlock block{};
+    FakeShare share(block);
+    wheel::WheelShareWriter writer(share);
+    WheelReader reader(source, writer);
+    WheelSettings settings;
+    settings.input.device = "A wheel that isn't there";
+    settings.rangeDeg = 540.0;
+    reader.use(settings);
+    reader.step(1);
+    EXPECT_EQ("telemetry", reader.status().device) << reader.status().error;
+    EXPECT_NEAR(1.5 * 180.0 / 3.14159265358979, reader.status().angleDeg, 1e-3);
+    settings.input.invert = true;
+    reader.use(settings);
+    reader.step(2);
+    EXPECT_NEAR(-1.5 * 180.0 / 3.14159265358979, reader.status().angleDeg, 1e-3);
 }

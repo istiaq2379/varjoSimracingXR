@@ -581,8 +581,8 @@ TEST(EmbeddedConfig, UT18_EmbeddedSchemaAndDefaultAreTheFilesInTheRepository)
     ASSERT_FALSE(def.empty());
     EXPECT_TRUE(cfg::embeddedSchema("rig.json") == schema) << "the build's copy of schemas/rig.schema.json is stale";
     EXPECT_TRUE(cfg::embeddedDefault("rig.json") == def) << "the build's copy of config/rig.json is stale";
-    EXPECT_TRUE(cfg::embeddedSchema("pipeline.json").empty());
-    EXPECT_TRUE(cfg::embeddedDefault("pipeline.json").empty());
+    EXPECT_TRUE(cfg::embeddedSchema("other.json").empty());
+    EXPECT_TRUE(cfg::embeddedDefault("other.json").empty());
 }
 
 TEST(EmbeddedConfig, UT18_ShippedDefaultPassesItsSchemaAndExtraCheck)

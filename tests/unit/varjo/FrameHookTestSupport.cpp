@@ -232,9 +232,14 @@ srxr::RigMaskSource fakeRigMaskSource(const std::shared_ptr<FakeRigFile>& file)
     source.pathForLog = "fake/rig.json";
     source.read = [file](const std::filesystem::path& path) {
         std::lock_guard<std::mutex> lock(file->mutex);
+        srxr::config::FileRead r;
+        if (path.filename() == "pipeline.json") {
+            r.status = file->pipeline ? srxr::config::FileRead::Status::Ok : srxr::config::FileRead::Status::Missing;
+            r.text = file->pipeline.value_or("");
+            return r;
+        }
         ++file->readCalls;
         file->lastReadPath = path;
-        srxr::config::FileRead r;
         if (!file->stamp) {
             r.status = srxr::config::FileRead::Status::Missing;
         } else if (!file->text) {

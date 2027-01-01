@@ -151,3 +151,40 @@ TEST_F(FrameHookHands, UT13_LostHandsAndFailuresNeverTakeTheMasksAway)
     EXPECT_EQ(updates, renderer().updateHandsCalls) << "given up for the session";
     EXPECT_EQ(srxr::FrameHookLayer::MaskState::On, layer->maskStatus().state);
 }
+
+// pipeline.json (UT-19 in the layer): a mask source it leaves out is never built, whatever
+// the switches and rig.json say, also after rig.json changes.
+TEST_F(FrameHookHands, UT19_OnlyTheListedMaskSourcesAreBuilt)
+{
+    fakeNext().handTracking = true;
+    m_rig->pipeline = R"({"version": 1, "angle_source": "none", "anchor_source": "stage_space", "mask_sources": ["cabin"],
+        "filters": {"hands": "none"}, "render_route": "alpha_in_game_frame"})";
+    m_rig->write(rigJson(0.5, true, true), ++m_stamp);
+    MaskGame g;
+    auto layer = rigGame(g, handSettings());
+    ASSERT_FALSE(HasFatalFailure());
+    EXPECT_EQ(kDefaultRigVertices, renderer().meshVertexCount) << "the box without the rim";
+    EXPECT_EQ(0u, renderer().handVertices);
+    EXPECT_EQ(0, fakeNext().handLocates);
+    change(*layer, rigJson(0.7, true, true));
+    ASSERT_EQ(0, g.frames(5));
+    EXPECT_GE(renderer().updateMeshCalls, 1);
+    EXPECT_EQ(0u, renderer().handVertices);
+}
+
+TEST_F(FrameHookHands, UT19_ABadPipelineIsNamedInTheLogAndTheBuiltInOneRuns)
+{
+    fakeNext().handTracking = true;
+    m_rig->pipeline = R"({"version": 1, "angle_source": "directinput", "anchor_source": "stage_space", "mask_sources": ["wheel", "feet"],
+        "filters": {"hands": "one_euro"}, "render_route": "alpha_in_game_frame"})";
+    m_rig->write(rigJson(0.5, true, true), ++m_stamp);
+    MaskGame g;
+    auto layer = rigGame(g, handSettings());
+    ASSERT_FALSE(HasFatalFailure());
+    EXPECT_GT(renderer().meshVertexCount, kDefaultRigVertices);
+    EXPECT_GT(renderer().handVertices, 0u);
+    srxr::RigMaskReader reader(srxr_test::fakeRigMaskSource(m_rig));
+    std::string lines;
+    for (const std::string& line : reader.loadFromSource().logLines) lines += line + "\n";
+    EXPECT_NE(std::string::npos, lines.find("/mask_sources/1")) << lines;
+}

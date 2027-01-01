@@ -87,7 +87,8 @@ struct FakeRigFile {
     std::optional<std::string> text;           // nullopt with a stamp: read fails
     std::vector<std::optional<srxr::MaskFileStamp>> statQueue;  // when not empty, the next stats return these first
     int statCalls = 0;
-    int readCalls = 0;
+    int readCalls = 0;  // of rig.json
+    std::optional<std::string> pipeline;  // pipeline.json; nullopt: no file
     std::filesystem::path lastReadPath;
 
     void write(const std::string& newText, int64_t modified);
