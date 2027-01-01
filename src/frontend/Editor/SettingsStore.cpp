@@ -8,6 +8,7 @@
 #include "InputConfig.h"
 #include "MaskHotkeys.h"
 #include "MenuHotkey.h"
+#include "PictureFinderConfig.h"
 #include "PipelineConfig.h"
 #include "RecenterHotkey.h"
 #include "RigConfig.h"
@@ -64,7 +65,7 @@ bool checkLauncher(const json::Value& document, std::string& error)
     if (!menu.error.empty()) {
         refuse(menu.error);
     }
-    for (const std::vector<std::string>& problems : {keys.problems, menu.problems, menu::parseDesktopConfig(text).problems}) {
+    for (const std::vector<std::string>& problems : {keys.problems, menu.problems, menu::parseDesktopConfig(text).problems, picture::parseSettings(text).problems}) {
         if (!problems.empty()) {
             refuse(problems.front());
         }

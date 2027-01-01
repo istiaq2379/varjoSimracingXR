@@ -159,7 +159,7 @@ srxr_frontend_warnings(srxr_setup_logic)
 # (M18; SR-14, IF-08, UT-22).
 add_library(srxr_editor_logic STATIC Editor/SettingsForm.cpp Editor/SettingsStore.cpp Editor/SettingsPicker.cpp)
 target_include_directories(srxr_editor_logic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Editor")
-target_link_libraries(srxr_editor_logic PUBLIC srxr_menu_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_gameprofiles srxr_config)
+target_link_libraries(srxr_editor_logic PUBLIC srxr_picture_logic srxr_menu_logic srxr_test_mask_logic srxr_recenter_logic srxr_cli_logic srxr_launcher_logic srxr_gameprofiles srxr_config)
 target_compile_features(srxr_editor_logic PUBLIC cxx_std_17)
 srxr_frontend_warnings(srxr_editor_logic)
 
