@@ -53,6 +53,7 @@
 | UT-10 | Calibration | Check the key map in input.json | No key bound to two actions; a file that does is refused with both actions named | Not run |
 | UT-43 | RigProfiles | Add, copy, rename, swap and remove rigs, wheels, button boxes and own masks | Every result is a rig.json the layer accepts; a change that can't be made leaves it as it was; a copied wheel keeps its rim measurement | Not run |
 | UT-37 | ButtonMapping | Press, hold and release mapped keys and buttons with fake devices; map one input twice, or a key already in use; unplug a controller; learn a button | One action per press, none for a held or already pressed input; a repeated input is refused by name; keys count only with a game in front; a changed mapping works at once | Not run |
+| UT-44 | LaunchProfile | Start a fake game with a rig, wheel, button box and masks named by id, name or last word; name ones that aren't there; damage rig.json; a dry run | The choice is saved and the game starts; an unknown or ambiguous name, a damaged file or a dry run writes nothing | Not run |
 | UT-11 | Anchoring | Shift local space the way a recentre does | Rig world pose unchanged | Pass |
 | UT-12 | Anchoring | Press the centre key, save, reload | Same rig pose within 0.1 mm; a damaged file is refused | Pass |
 | UT-13 | HandMask | 26 valid joints, then all joints invalid | Capsules, then the fallback volume | Not run |

@@ -16,7 +16,8 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 | M8 | Move, turn and resize masks by hand | Ready to test | 30 min |
 | M8b | One-time setup, and rigs, wheels and masks of your own | Ready to test | 25 min |
 | M8c | Wheel buttons, button box buttons and keys | Ready to test | 15 min |
-| M8d to M19 | See the end of this guide | Not built yet | |
+| M8d | Start iRacing with a chosen rig and wheel | Partly built: the command, not the usual start | 10 min |
+| M9 to M19 | See the end of this guide | Not built yet | |
 
 ## Before every session
 
@@ -27,9 +28,9 @@ What to test at home and how, one section for every milestone from M0 to M19. Wr
 
 ## Install the build (once per build)
 
-The newest build contains every milestone up to M8c, so one install covers all the tests below.
+The newest build contains every milestone up to M8d, so one install covers all the tests below.
 
-1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `frontend-dev/m8c-button-mapping`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
+1. On GitHub, open the repository's **Actions** page and the newest green run of the branch `frontend-dev/m8d-launch-profiles`. Download `simracingxr-rig` at the bottom of that page. You have to be signed in to GitHub.
 2. Unzip it to `C:\SimRacingXR\rig`.
 3. Open PowerShell and unblock the files:
 
@@ -261,13 +262,29 @@ Start the bench with `--use-hands` and the headset on. Click its black window be
 
 **Send:** a screenshot of **Buttons and keys**, and which button did nothing, if any.
 
-## M8d to M19: not built yet
+## M8d: start iRacing with a chosen rig and wheel
+
+**What:** one command, or one desktop shortcut, picks the rig, wheel, button box and masks and starts iRacing.
+
+You need a second wheel in the launcher (M8b, step 4). Call it `GT`.
+
+1. In PowerShell, type `cd C:\SimRacingXR\rig` and then `.\srxr.exe list`. Your rigs, wheels, button boxes and masks are listed. A star marks the ones in use.
+2. Close iRacing. Type `.\srxr.exe launch iracing --wheel GT --mask cabin=off`. iRacing starts with that wheel's masks, and without the cabin masks.
+3. Close iRacing. Type `.\srxr.exe launch iracing --wheel nothing`. srxr says which wheels there are, and iRacing doesn't start.
+4. Right-click the desktop, choose **New**, **Shortcut**, and type `C:\SimRacingXR\rig\srxr.exe launch iracing --wheel 1 --mask cabin=on`. Double-click the shortcut.
+
+**Pass when:** each start has the masks you asked for, and the launcher shows the same choice.
+
+**Not in yet:** masks when you start iRacing the usual way, without srxr. The layer would then load in every OpenXR game, so the other games' anti-cheat has to be checked first.
+
+**Send:** what `list` printed, and a photo of each start.
+
+## M9 to M19: not built yet
 
 There is nothing to test here yet. Each gets its steps when it is built. This is what each test will show.
 
 | Milestone | What you will test |
 | --- | --- |
-| M8d Start from one command | Start iRacing with a chosen rig and wheel from a shortcut, then start iRacing as usual and still get the masks |
 | M9 Hands off the wheel | Take a hand off the wheel: it stays visible. Hide it from the cameras for a moment: nothing flickers |
 | M10 Wiring without rebuilds | Change the source of the steering angle in a file, restart, and it is used |
 | M11 Real numbers | Drive 30 minutes. The run log shows graphics time, memory and missed frames within the limits |
