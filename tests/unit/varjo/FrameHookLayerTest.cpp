@@ -784,6 +784,26 @@ TEST_F(FrameHookMask, UT15_AD3D12GameGetsTheD3D12Renderer)
     endGame(g);
 }
 
+// What a game gives OpenXR is in the log, maskable or not (M15: RaceRoom with DXVK).
+TEST_F(FrameHookMask, UT15_TheLogNamesTheGamesGraphics)
+{
+    const std::pair<XrStructureType, const char*> games[] = {{XR_TYPE_GRAPHICS_BINDING_D3D11_KHR, "D3D11"}, {XR_TYPE_GRAPHICS_BINDING_D3D12_KHR, "D3D12"},
+        {XR_TYPE_GRAPHICS_BINDING_VULKAN_KHR, "Vulkan"}, {XR_TYPE_GRAPHICS_BINDING_OPENGL_WIN32_KHR, "OpenGL"}};
+    for (const auto& [binding, name] : games) {
+        SCOPED_TRACE(name);
+        auto layer = makeActiveLayer(maskSettings(srxr::LayerMode::Mask));
+        MaskGame g;
+        ASSERT_NO_FATAL_FAILURE(startInstance(g));
+        ASSERT_NO_FATAL_FAILURE(startSession(g, binding));
+        endGame(g);
+        int lines = 0;
+        for (const std::string& line : srxr_test::readLines(goodLog())) {
+            if (line.find(std::string("the game gives OpenXR ") + name) != std::string::npos) ++lines;
+        }
+        EXPECT_EQ(1, lines);
+    }
+}
+
 // Without one, a D3D12 game goes on as it is.
 TEST_F(FrameHookMask, UT15_AD3D12GameWithoutARendererPassesThrough)
 {

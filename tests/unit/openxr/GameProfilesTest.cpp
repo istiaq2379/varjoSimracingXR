@@ -64,7 +64,7 @@ TEST(GameProfiles, UT17_TheBuiltInListHoldsWithoutAGoodFile)
     const GamesLoad builtIn = loadGames(kFolder, file(std::nullopt));
     ASSERT_TRUE(builtIn.ok);
     EXPECT_EQ("", builtIn.error) << "no file is normal";
-    for (const char* name : {"SimRacingXR.exe", "iRacingSim64DX11.exe", "Le Mans Ultimate.exe", "AssettoCorsaEVO.exe"}) EXPECT_TRUE(askGame(builtIn, name).on) << name;
+    for (const char* name : {"SimRacingXR.exe", "iRacingSim64DX11.exe", "Le Mans Ultimate.exe", "AssettoCorsaEVO.exe", "RRRE64.exe"}) EXPECT_TRUE(askGame(builtIn, name).on) << name;
     EXPECT_EQ("d3d12", askGame(builtIn, "AssettoCorsaEVO.exe").quirks.graphics);
     EXPECT_FALSE(askGame(builtIn, "WRC.exe").on) << "off until the person decides about its anti-cheat";
     EXPECT_FALSE(askGame(builtIn, "hello_xr.exe").on);
