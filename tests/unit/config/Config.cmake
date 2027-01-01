@@ -18,6 +18,7 @@ if(NOT TARGET ut_config)
     add_executable(ut_config
         "${CMAKE_CURRENT_LIST_DIR}/RigConfigTest.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/RimCalibrationTest.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/WheelTurnConfigTest.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/ConfigLoaderTest.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/ConfigStoreTest.cpp")
     target_include_directories(ut_config PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
