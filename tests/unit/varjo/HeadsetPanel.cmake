@@ -16,7 +16,7 @@ add_executable(ut_varjo_headsetpanel
     "${CMAKE_CURRENT_LIST_DIR}/HeadsetPanelTestSupport.cpp")
 target_link_libraries(ut_varjo_headsetpanel PRIVATE srxr_headsetpanel Threads::Threads GTest::gtest_main)
 srxr_unit_test_warnings(ut_varjo_headsetpanel)
-gtest_discover_tests(ut_varjo_headsetpanel DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 60)
+gtest_discover_tests(ut_varjo_headsetpanel DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 60)
 
 if(WIN32)
     add_executable(ut_varjo_headsetpanel_win
@@ -26,5 +26,5 @@ if(WIN32)
         "${CMAKE_CURRENT_LIST_DIR}/HeadsetPanelTestSupport.cpp")
     target_link_libraries(ut_varjo_headsetpanel_win PRIVATE srxr_headsetpanel d3d11 dxgi advapi32 GTest::gtest_main)
     srxr_unit_test_warnings(ut_varjo_headsetpanel_win)
-    gtest_discover_tests(ut_varjo_headsetpanel_win DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 60)
+    gtest_discover_tests(ut_varjo_headsetpanel_win DISCOVERY_MODE PRE_TEST DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 60)
 endif()
