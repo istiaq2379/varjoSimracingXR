@@ -674,6 +674,51 @@ TEST_F(MaskRendererWarpMesh, UT14_UpdateMeshToLargerSmallerAndEmpty)
     }
 }
 
+// M7: the last vertices go through the second matrix, in an initial mesh and an updated one.
+TEST_F(MaskRendererWarpMesh, UT14_TurningVerticesUseTheirOwnMatrix)
+{
+    // Two equal boxes; the second turns. Its matrix moves it by half the picture to the right.
+    const MeshArrays both = meshOf({{0.15f, 0.0f}, {0.15f, 0.0f}});
+    srxr::MaskSessionDesc desc;
+    desc.nativeDevice = m_device.get();
+    srxr::MaskMeshData data = both.data();
+    data.turningVertexCount = 8;
+    desc.positions = data.positions;
+    desc.vertexCount = data.vertexCount;
+    desc.indices = data.indices;
+    desc.indexCount = data.indexCount;
+    desc.alphas = data.alphas;
+    desc.turningVertexCount = 8;
+    srxr::MaskRendererError error;
+    ASSERT_TRUE(m_renderer->startSession(desc, error)) << error.text;
+    for (uint64_t key = 1; key <= 3; ++key) {
+        SCOPED_TRACE(key);
+        const bool turning = key != 3;
+        if (key > 1) {
+            data.turningVertexCount = turning ? 8 : 0;
+            ASSERT_TRUE(m_renderer->updateMesh(data, error)) << error.text;
+        }
+        ComPtr<ID3D11Texture2D> texture;
+        makeTexture(texture, DXGI_FORMAT_R8G8B8A8_UNORM, kSize, kSize);
+        ASSERT_TRUE(texture.get() != nullptr);
+        void* textures[] = {texture.get()};
+        ASSERT_TRUE(m_renderer->addSwapchain(key, swapchainDesc(DXGI_FORMAT_R8G8B8A8_UNORM, kSize, kSize), textures, 1, error)) << error.text;
+        srxr::MaskEyeDraw eye = eyeDraw(0, 0, kSize, kSize);
+        std::copy(eye.clipFromMesh, eye.clipFromMesh + 16, eye.clipFromTurned);
+        for (int column = 0; column < 4; ++column) {
+            eye.clipFromTurned[column] += 0.5f * eye.clipFromMesh[12 + column];  // x + w / 2
+        }
+        ASSERT_TRUE(m_renderer->draw(key, 0, &eye, 1, error)) << error.text;
+        const std::vector<std::vector<Pixel>> got = readBack(texture.get());
+        m_renderer->removeSwapchain(key);
+        ASSERT_EQ(1u, got.size());
+        const auto alphaAt = [&](float nx) { return int(got[0][static_cast<size_t>(kSize / 2) * kSize + static_cast<size_t>((nx + 1.0f) * 0.5f * kSize)].c[3]); };
+        EXPECT_EQ(0, alphaAt(0.0f)) << "the still box";
+        EXPECT_EQ(turning ? 0 : 255, alphaAt(0.5f)) << "the turned box";
+        EXPECT_EQ(255, alphaAt(-0.5f));
+    }
+}
+
 // The outline view (M6): a line shell around a core leaves a band of its colour, opaque,
 // between the two silhouettes; inside is cut, outside is as it was. Off again, no colour
 // is written.

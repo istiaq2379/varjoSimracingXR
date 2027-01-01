@@ -792,6 +792,41 @@ TEST(LayerMaskOutline, UT35_EachMaskGetsALineShellAsTheLastIndices)
     EXPECT_NEAR(0.174f, blockBounds(b.mesh, 16 + 128, 128).max.x, 1e-5f);
 }
 
+// --- Masks that turn with the wheel (M7) ------------------------------------------------------
+
+TEST(LayerMaskTurning, UT35_TurningMasksAreTheLastVertices)
+{
+    const det::WheelHub hub{{0.0f, -0.3f, -0.45f}, {0.0f, 0.0f, -1.0f}};
+    srxr::LayerMask spoke = boxMask("spoke", {0, 0, -1}, {0.1f, 0.2f, 0.3f}, 0.0f, 0.02f, 2);
+    spoke.turnsAbout = hub;
+    const srxr::LayerMask rim = torusMask("rim", 0.15f, 0.02f, 16, 8);
+    const srxr::LayerMask box = boxMask("box", {5, 0, -1}, {0.1f, 0.1f, 0.1f});
+    const srxr::MaskOutline outline{0.004f, {1, 1, 1}};
+    for (const bool outlined : {false, true}) {
+        SCOPED_TRACE(outlined);
+        const Built b = build({spoke, rim, box}, {}, outlined ? &outline : nullptr);
+        const Built still = build({boxMask("spoke", {0, 0, -1}, {0.1f, 0.2f, 0.3f}, 0.0f, 0.02f, 2), rim, box}, {}, outlined ? &outline : nullptr);
+        ASSERT_EQ(3u, b.report.drawn);
+        EXPECT_EQ(outlined ? 16u : 24u, b.report.turningVertices) << "core and rings, or core and line";
+        EXPECT_EQ(hub.center.z, b.report.hub.center.z);
+        ASSERT_EQ(still.mesh.positions.size(), b.mesh.positions.size());
+        EXPECT_EQ(0u, still.report.turningVertices);
+        EXPECT_EQ(still.report.coreIndices, b.report.coreIndices);
+        EXPECT_EQ(still.report.lineIndices, b.report.lineIndices);
+        const size_t first = b.mesh.positions.size() - b.report.turningVertices;
+        EXPECT_NEAR(-1.0f, blockBounds(b.mesh, first, 8).max.z + blockBounds(b.mesh, first, 8).min.z + 1.0f, 1e-5f) << "the spoke, centred on z = -1";
+        EXPECT_NEAR(5.0f, 0.5f * (blockBounds(b.mesh, first - (outlined ? 16 : 8), 8).max.x + blockBounds(b.mesh, first - (outlined ? 16 : 8), 8).min.x), 1e-5f);
+        // No triangle joins turning and still vertices.
+        for (size_t t = 0; t < b.mesh.indices.size(); t += 3) {
+            const bool turning = b.mesh.indices[t] >= first;
+            ASSERT_EQ(turning, b.mesh.indices[t + 1] >= first);
+            ASSERT_EQ(turning, b.mesh.indices[t + 2] >= first);
+        }
+        EXPECT_NE(std::string::npos, b.report.lines[0].find("'spoke'")) << "the log stays in rig.json's order";
+        EXPECT_EQ(1u, linesWith(b.report.lines, "turns with the wheel"));
+    }
+}
+
 TEST(LayerMaskOutline, UT35_ALineThatDoesntFitCostsOnlyTheLine)
 {
     const srxr::MaskOutline outline{0.004f, {1, 1, 1}};

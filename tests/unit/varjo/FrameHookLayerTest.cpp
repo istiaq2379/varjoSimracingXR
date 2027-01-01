@@ -3557,6 +3557,84 @@ TEST_F(FrameHookMaskRigSwitches, UT15_OutlineSwitchAddsALineShellPerMaskAndTakes
     endGame(g);
 }
 
+// M7: the wheel's turning masks follow the launcher's angle from one frame to the next, both
+// eyes alike, with no mesh upload; the other masks stay; without a launcher they are straight.
+TEST_F(FrameHookMaskRigSwitches, UT15_TurningMasksFollowTheSteeringAngleWithoutAnUpload)
+{
+    static srxr::wheel::WheelShareBlock block;  // outlives the layer
+    static bool launcherRuns;
+    block.magic = 0;
+    block.version = 0;
+    block.sample = 0;
+    launcherRuns = false;
+    struct Os final : srxr::wheel::WheelShareOs {
+        srxr::wheel::WheelShareBlock* createBlock(srxr::panel::PanelError&) noexcept override { return &block; }
+        const srxr::wheel::WheelShareBlock* openBlock() noexcept override { return launcherRuns ? &block : nullptr; }
+        void closeBlock() noexcept override {}
+    };
+
+    srxr::config::RigConfig rig;
+    std::string error;
+    ASSERT_TRUE(srxr::config::rigFromJson(srxr::config::json::parse(hardRig()).value, rig, error)) << error;
+    srxr::config::DeviceConfig& wheel = rig.rigs[0].wheels[0];
+    srxr::config::MaskConfig spoke = rig.rigs[0].masks[0];
+    spoke.id = "spoke";
+    spoke.turnsWithWheel = true;
+    wheel.masks.push_back(spoke);
+    m_rig->write(srxr::config::rigToJson(rig), ++m_stamp);
+    writeSwitches("");
+    srxr::FrameHookSettings settings = switchSettings();
+    settings.makeWheelShareOs = [](srxr::panel::PanelError&) { return std::make_unique<Os>(); };
+    MaskGame g;
+    auto layer = rigGame(g, settings);
+    ASSERT_FALSE(HasFatalFailure());
+    const srxr_test::FakeRenderer& r = srxr_test::fakeRenderer();
+    EXPECT_EQ(kBoxVertices, r.startDesc.turningVertexCount);
+    EXPECT_EQ(kBoxVertices, layer->maskStatus().meshTurning);
+
+    const srxr::detection::WheelHub hub = *srxr::config::activeMasks(rig).hub;
+    const auto expectTurned = [&](float angle) {
+        SCOPED_TRACE(angle);
+        EXPECT_EQ(0, g.frame());
+        EXPECT_EQ(angle, layer->maskStatus().wheelAngleRad);
+        const srxr::mask::Mat4 turn = srxr::mask::fromPose(srxr::detection::wheelTurn(hub, angle));
+        ASSERT_LE(r.drawCalls, static_cast<int>(srxr_test::kMaxRecordedDraws));
+        for (int e = 0; e < 2; ++e) {
+            const srxr::MaskEyeDraw& eye = r.draws[r.drawCalls - 2 + e].eyes[0];
+            srxr::mask::Mat4 still;
+            std::copy(eye.clipFromMesh, eye.clipFromMesh + 16, still.m);
+            const srxr::mask::Mat4 want = srxr::mask::multiply(still, turn);
+            for (int k = 0; k < 16; ++k) EXPECT_NEAR(want.m[k], eye.clipFromTurned[k], 1e-4f * std::max(1.0f, std::fabs(want.m[k]))) << e << " " << k;
+        }
+    };
+    EXPECT_EQ(0, g.frame());
+    expectTurned(0.0f);
+
+    launcherRuns = true;
+    Os launcherOs;
+    srxr::wheel::WheelShareWriter writer(launcherOs);
+    srxr::panel::PanelError why;
+    ASSERT_TRUE(writer.start(why));
+    for (const float angle : {0.5f, -7.85f, 7.85f, 0.0f, 1.25f}) {
+        ASSERT_TRUE(writer.publish(angle, 0));
+        expectTurned(angle);
+    }
+    block.sample = ~uint64_t{0};  // not an angle
+    expectTurned(1.25f);
+    writer.stop();
+    expectTurned(1.25f);
+    EXPECT_EQ(0, r.updateMeshCalls) << "steering never uploads a mesh";
+
+    // The wheel's masks off: nothing turns, and on again they do.
+    flip(*layer, "wheel = off\n");
+    EXPECT_EQ(0, g.frames(2));
+    EXPECT_EQ(0u, layer->maskStatus().meshTurning);
+    flip(*layer, "");
+    EXPECT_EQ(0, g.frames(2));
+    expectTurned(1.25f);
+    endGame(g);
+}
+
 TEST_F(FrameHookMaskRigSwitches, UT15_RigJsonChangeIsBuiltWithTheSwitchesOfThatMoment)
 {
     m_rig->write(hardRig(), ++m_stamp);
