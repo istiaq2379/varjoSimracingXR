@@ -8,6 +8,7 @@ Owner: openxr-integration-dev. Registers the SimRacingXR API layer, and installs
 
 - It installs for the current Windows account, without admin rights, into `%LOCALAPPDATA%\Programs\SimRacingXR`, with a Start menu entry.
 - `srxr register` and `srxr unregister` do the OpenXR registration. Registering removes the entry of any other copy, such as the test build's.
+- The licences of what others wrote go along, as `THIRD-PARTY.txt` and `licenses\`. The symbols to read a crash dump with stay out of it; the same run keeps them as `simracingxr-symbols`.
 - Settings and logs in `%LOCALAPPDATA%\SimRacingXR` are never touched. The uninstaller says where they are.
 - It refuses to start while a game uses the layer or the launcher runs.
 

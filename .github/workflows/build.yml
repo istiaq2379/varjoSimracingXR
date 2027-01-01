@@ -61,7 +61,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: bench-release
-          path: build/bench/Release/SimRacingXR.exe
+          path: |
+            build/bench/Release/SimRacingXR.exe
+            build/bench/Release/SimRacingXR.pdb
           if-no-files-found: error
 
   layer:
@@ -105,6 +107,25 @@ jobs:
             build/varjo/Release/SimRacingXR_Layer.pdb
           if-no-files-found: error
 
+      # For ST-10 only: a file named crash-test in the config folder makes this layer crash.
+      # Never in the rig bundle or the installer.
+      - name: Build the crash test layer
+        run: |
+          cmake -S src/varjo -B build/crashtest -A x64 -DSRXR_CRASH_TEST=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/crashtest --config Release --parallel
+          exit $LASTEXITCODE
+
+      - name: Upload the crash test layer
+        uses: actions/upload-artifact@v7
+        with:
+          name: simracingxr-crash-test
+          path: |
+            build/crashtest/Release/SimRacingXR_Layer.dll
+            build/crashtest/Release/SimRacingXR_Layer.json
+            build/crashtest/Release/SimRacingXR_Layer.pdb
+          if-no-files-found: error
+
   launcher:
     name: Launcher (Windows x64, MSVC)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
@@ -137,10 +158,11 @@ jobs:
       # (srxr's post-build step copies them there).
       - name: Collect the Release exes
         run: |
-          New-Item -ItemType Directory -Force launcher-out/config, launcher-out/schemas | Out-Null
+          New-Item -ItemType Directory -Force launcher-out/config, launcher-out/schemas, launcher-out/licenses | Out-Null
           Copy-Item -ErrorAction Stop build/frontend/Release/SimRacingXR_Launcher.exe, build/frontend/Release/srxr.exe, build/frontend/diagnostics/Release/srxr_runlog.exe launcher-out/
           Copy-Item -ErrorAction Stop build/frontend/Release/config/launcher.json, build/frontend/Release/config/rig.json, build/frontend/Release/config/calibration.json, build/frontend/Release/config/input.json, build/frontend/Release/config/pipeline.json, build/frontend/Release/config/diagnostics.json, build/frontend/Release/config/games.json launcher-out/config/
           Copy-Item -ErrorAction Stop build/frontend/Release/schemas/launcher.schema.json, build/frontend/Release/schemas/rig.schema.json, build/frontend/Release/schemas/calibration.schema.json, build/frontend/Release/schemas/input.schema.json, build/frontend/Release/schemas/pipeline.schema.json, build/frontend/Release/schemas/diagnostics.schema.json, build/frontend/Release/schemas/games.schema.json launcher-out/schemas/
+          Copy-Item -ErrorAction Stop build/frontend/_deps/imgui-src/LICENSE.txt launcher-out/licenses/Dear-ImGui.txt
 
       - name: Upload the Release launcher
         uses: actions/upload-artifact@v7
@@ -176,10 +198,20 @@ jobs:
           Set-Content -Encoding utf8 unit-results/toolchain.txt $line
 
       - name: Build Debug
-        run: cmake --build build/unit --config Debug --parallel
+        run: |
+          cmake --build build/unit --config Debug --parallel | Tee-Object build-Debug.txt
+          $code = $LASTEXITCODE
+          # The errors on the run's page too, so that they can be read without the log.
+          if ($code -ne 0) { Select-String -Path build-Debug.txt -Pattern '\b(fatal )?error [A-Z]+[0-9]+' | Select-Object -ExpandProperty Line -Unique | Select-Object -First 10 | ForEach-Object { "::error::$($_.Trim())" } }
+          exit $code
 
       - name: Build Release
-        run: cmake --build build/unit --config Release --parallel
+        run: |
+          cmake --build build/unit --config Release --parallel | Tee-Object build-Release.txt
+          $code = $LASTEXITCODE
+          # The errors on the run's page too, so that they can be read without the log.
+          if ($code -ne 0) { Select-String -Path build-Release.txt -Pattern '\b(fatal )?error [A-Z]+[0-9]+' | Select-Object -ExpandProperty Line -Unique | Select-Object -First 10 | ForEach-Object { "::error::$($_.Trim())" } }
+          exit $code
 
       # Both configurations run even when one fails, so one run shows every failure.
       - name: Run unit tests, Debug
@@ -221,6 +253,8 @@ jobs:
           sparse-checkout: |
             .github/rig
             installer/dev
+            varjo-openxr/vendor/OpenXR/licenses
+            varjo-openxr/vendor/GLM/licenses
 
       - name: Download the bench
         uses: actions/download-artifact@v8
@@ -257,8 +291,15 @@ jobs:
           cp in/launcher/schemas/launcher.schema.json in/launcher/schemas/rig.schema.json in/launcher/schemas/calibration.schema.json in/launcher/schemas/input.schema.json in/launcher/schemas/pipeline.schema.json in/launcher/schemas/diagnostics.schema.json in/launcher/schemas/games.schema.json rig/schemas/
           cp in/bench/SimRacingXR.exe rig/bench/
           cp in/layer/SimRacingXR_Layer.dll in/layer/SimRacingXR_Layer.json rig/layer/
-          # A Release build writes no .pdb unless the layer is built with debug info; ship it when there is one.
-          if [ -f in/layer/SimRacingXR_Layer.pdb ]; then cp in/layer/SimRacingXR_Layer.pdb rig/layer/; fi
+          # Symbols stay out of the bundle; they are kept beside it, to read a crash dump with (SR-16).
+          mkdir -p symbols
+          cp in/layer/SimRacingXR_Layer.pdb in/bench/SimRacingXR.pdb symbols/
+          cp THIRD-PARTY.md rig/THIRD-PARTY.txt
+          mkdir -p rig/licenses
+          cp varjo-openxr/LICENSE.txt rig/licenses/Varjo-SDK.txt
+          cp varjo-openxr/vendor/OpenXR/licenses/LICENSE rig/licenses/OpenXR.txt
+          cp varjo-openxr/vendor/GLM/licenses/license.txt rig/licenses/GLM.txt
+          cp in/launcher/licenses/Dear-ImGui.txt rig/licenses/
           cp installer/dev/*.ps1 rig/scripts/
           test -f rig/scripts/LayerRegistration.ps1
           python3 - <<'PY'
@@ -276,7 +317,15 @@ jobs:
               with open(f"rig/{name}", "w", encoding="utf-8", newline="\r\n") as f:
                   f.write(body)
           PY
-          find rig -type f | sort
+          cp rig/VERSION.txt symbols/
+          find rig symbols -type f | sort
+
+      - name: Upload the symbols
+        uses: actions/upload-artifact@v7
+        with:
+          name: simracingxr-symbols
+          path: symbols/
+          if-no-files-found: error
 
       # Retention: the repository's default for artifacts (90 days unless changed in
       # the repository settings); a rig test downloads the bundle within days.

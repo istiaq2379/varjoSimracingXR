@@ -1,4 +1,4 @@
-SimRacingXR rig bundle, commit @COMMIT@, branch @BRANCH@ (milestones M1 to M5, tests IT-01 to IT-03, IT-05, IT-14 part 1 and IT-18)
+SimRacingXR rig bundle, commit @COMMIT@, branch @BRANCH@
 
 
 SimRacingXR_Launcher.exe  status lights, layer registration, bench start, run log
@@ -7,7 +7,7 @@ config\launcher.json      srxr's game list (schema in schemas\launcher.schema.js
 config\rig.json           the rig profile: mask volumes, on/off per mask, soft edges, real-world blend (schema in schemas\rig.schema.json) (M4: copy to %LOCALAPPDATA%\SimRacingXR\config and edit it, or use the launcher's Masks panel; the layer applies a change while the game runs, within live_reload_ms; the layer has this default built in)
 srxr_runlog.exe           writes a run log from the console, if the launcher fails
 bench\SimRacingXR.exe     the bench app (draws the rig, mask mode with m, quit with Esc)
-layer\                    the API layer: SimRacingXR_Layer.dll, its manifest .json, its .pdb
+layer\                    the API layer: SimRacingXR_Layer.dll, its manifest .json
 scripts\                  fallback PowerShell scripts; keep them together (they load LayerRegistration.ps1)
 VERSION.txt               commit, branch, CI run and build date
 
