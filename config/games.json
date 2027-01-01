@@ -36,6 +36,13 @@
       "exe": ["WRC.exe"],
       "enabled": false,
       "quirks": { "graphics": "d3d12" }
+    },
+    {
+      "id": "raceroom",
+      "name": "RaceRoom",
+      "exe": ["RRRE64.exe", "RRRE.exe"],
+      "enabled": true,
+      "quirks": { "graphics": "d3d11" }
     }
   ]
 }

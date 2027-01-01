@@ -671,6 +671,12 @@ XrResult FrameHookLayer::createSession(XrInstance instance, const XrSessionCreat
     }
     bool stageListed = false;
     try {
+        // In every mode: whether a game can be masked at all shows before masks are tried (M15).
+        const GameGraphics graphics = gameGraphicsOf(*createInfo);
+        m_log.writeOutsideFrame("Session: the game gives OpenXR %s", graphics.device != nullptr ? (graphics.d3d12 ? "D3D12" : "D3D11")
+                : graphics.otherBinding == XR_TYPE_GRAPHICS_BINDING_VULKAN_KHR                  ? "Vulkan"
+                : graphics.otherBinding != 0                                                    ? "OpenGL"
+                                                                                                : "no graphics device the layer knows");
         stageListed = listReferenceSpaces(*session);
     } catch (...) {
         noteCaughtException(EntryPoint::CreateSession);

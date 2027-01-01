@@ -46,6 +46,18 @@
       "layerProcess": "WRC.exe",
       "mustNotBeRunning": ["WRC.exe"],
       "note": "Switched off in games.json: players report that its anti-cheat closes the game when another program's OpenXR layer is loaded. Decide before you switch it on, and don't work around it. Path and exe name unverified."
+    },
+    {
+      "id": "raceroom",
+      "name": "RaceRoom",
+      "exeCandidates": [
+        "%ProgramFiles(x86)%\\Steam\\steamapps\\common\\raceroom racing experience\\Game\\x64\\RRRE64.exe",
+        "%ProgramFiles(x86)%\\Steam\\steamapps\\common\\raceroom racing experience\\Game\\RRRE64.exe"
+      ],
+      "arguments": [],
+      "layerProcess": "RRRE64.exe",
+      "mustNotBeRunning": ["RRRE64.exe", "RRRE.exe"],
+      "note": "Start Steam first. Give the options you use in Steam, VR and DXVK, after --, as in: srxr launch raceroom -- <options>. Paths and exe names unverified."
     }
   ],
   "testMaskPanel": {
