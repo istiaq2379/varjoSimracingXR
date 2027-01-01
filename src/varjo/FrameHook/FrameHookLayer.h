@@ -52,7 +52,8 @@
 //     the layout it submits, the layer submits a copy of the game's frame info in
 //     layer-owned storage with ALPHA_BLEND and the projection layer's flags plus
 //     BLEND_TEXTURE_SOURCE_ALPHA and UNPREMULTIPLIED_ALPHA (colour is left as the game
-//     wrote it). Every other frame goes down exactly as the game sent it.
+//     wrote it; with the game's light on, M21, it is multiplied by alpha and the second flag is
+//     cleared). Every other frame goes down exactly as the game sent it.
 // Any masking error (no D3D11 device, ALPHA_BLEND not offered, a swapchain format
 // without alpha, a D3D11 failure, a failed release of a masked image, the runtime
 // refusing the masked frame) turns masking off for the rest of the session, logs the

@@ -62,6 +62,7 @@ An id is lower-case letters, digits, `_` and `-`, starting with a letter or digi
 | `edges.steps` | integer, 1 to 8 | 4 | Rings in the soft edge ramp; unused while the soft edge is 0. |
 | `real_world` | 0 to 1 | 1.0 | How much of the real world shows inside a mask: 1 only the real world, 0.5 half game half real world, 0 only the game. |
 | `outline` | `{ width_m, color }`, optional | none | The coloured line around each mask while "Show outlines" is on (M6, mask-switches.cfg): its width outside the mask's edge in metres (up to 0.05) and its red, green and blue, each 0 to 1. Missing: 0.004 m in `[0.1, 1.0, 0.4]`. |
+| `light` | `{ enabled, strength, darkest, tint, dark_level, bright_level, grey, adapt_s, area }`, optional | none | Shades what shows through the masks by the game's light (M21). Missing: off. What each field does is in `schemas/rig.schema.json` and beside it in All settings. Two rules the schema can't hold: `dark_level` is below `bright_level`, and `area` is left, top, right, bottom in that order. |
 | `masks` | array of masks, up to 64 | `test_box` | Masks fixed to the rig. Ids unique in the list. |
 | `wheels` | array, optional, up to 32 | `wheel_1` | `{ id, name?, masks }` per wheel. Ids unique. |
 | `button_boxes` | array, optional, up to 32 | `box_1` | `{ id, name?, masks }` per button box. Ids unique. |

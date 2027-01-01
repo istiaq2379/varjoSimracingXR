@@ -10,6 +10,7 @@ Today this folder holds the modules below.
 | `MaskGeometry/` | Box, cylinder and torus primitives; `inflate`; closed meshes for them in a caller-owned `Mesh`; checks (`isClosed`, `signedVolume`, `bounds`) | SR-01, SR-02, IF-02, UT-08; milestones M3, M4, M6 |
 | `Anchoring/` | `RigAnchor`: the rig pose held in a room-fixed space, set by the centre key; its text form for rig-anchor.json | SR-04, IF-04, UT-11, UT-12; milestone M5 |
 | `HandMask/` | `HandMask`: a capsule along each bone of both hands, a soft edge, and the rim's tube made thicker while a hand isn't tracked. `update` allocates nothing and runs every frame | SR-05, IF-02, UT-13; milestone M9 |
+| `GameLight/` | `GameLight`: from the mean colour of the game's picture to the shade over what shows through the masks: how much of each colour stays, smoothed over time, and the one see-through layer that comes closest | SR-23, UT-49; milestone M21 |
 | `PoseFilter/` | `PointFilter`: the One Euro filter on a point, steady at rest and quick when it moves | SR-05, UT-21; milestone M9 |
 | `WheelCalibration/` | `fitRim`: the rim's centre, axis and radius from points on it, by least squares; `rimPose` for the torus mask; `RimSampler`: points from a tracked hand that holds still on the rim | SR-02, IF-02, UT-20; milestone M6 |
 | `RigKinematics/` | The wheel's hub from its rim, the steering angle from the axis and the range, and the turn about the hub. Header only | SR-03, UT-04, UT-05, UT-06; milestone M7 |
