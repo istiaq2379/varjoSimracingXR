@@ -1,6 +1,8 @@
 // RigMaskEditor: the Masks (rig.json) panel without its UI (M4; SR-14, IF-06, IF-08).
 #include "RigMaskEditor.h"
 
+#include "RimCalibration.h"  // applyWheelWidth, applyBoxSize
+
 #include "ConfigStore.h"  // pathToUtf8
 #include "EmbeddedConfig.h"
 #include "JsonSchema.h"
@@ -860,6 +862,40 @@ MoveResult RigMaskEditor::moveOne(const std::string& key, int axis, double metre
 {
     notices_.clear();
     return moveRigMask(config_, key, axis, metres, limits_, error);
+}
+
+bool RigMaskEditor::takeSizes(RigConfig next, std::string& error)
+{
+    const RigConfig before = config_;
+    config_ = std::move(next);
+    const bool changed = finish(before);
+    if (!notices_.empty()) {  // a size the limits changed isn't the part's size
+        error = notices_.front();
+        config_ = before;
+        return false;
+    }
+    if (!changed) {
+        return true;  // it had this size already
+    }
+    if (!selected_) {
+        selectFirst();
+    }
+    resetSizeModel();
+    return true;
+}
+
+bool RigMaskEditor::setWheelWidth(double widthM, std::string& error)
+{
+    notices_.clear();
+    RigConfig next = config_;
+    return config::applyWheelWidth(next, widthM, error) && takeSizes(std::move(next), error);
+}
+
+bool RigMaskEditor::setButtonBoxSize(double widthM, double heightM, std::string& error)
+{
+    notices_.clear();
+    RigConfig next = config_;
+    return config::applyBoxSize(next, config::MaskOwner::ButtonBox, widthM, heightM, error) && takeSizes(std::move(next), error);
 }
 
 bool RigMaskEditor::setRigSoftCm(double cm)
