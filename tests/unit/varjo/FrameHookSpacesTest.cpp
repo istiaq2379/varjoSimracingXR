@@ -1233,7 +1233,7 @@ TEST_F(FrameHookMaskOff, UT15_NoD3D11DeviceIsOffFromTheStart)
     applyRoom();
     MaskGame g;
     ASSERT_NO_FATAL_FAILURE(startInstance(g));
-    ASSERT_NO_FATAL_FAILURE(startSession(g, XR_TYPE_GRAPHICS_BINDING_D3D12_KHR));
+    ASSERT_NO_FATAL_FAILURE(startSession(g, XR_TYPE_GRAPHICS_BINDING_VULKAN_KHR));
     ASSERT_NO_FATAL_FAILURE(gamesOwnFrames(g, 20));
     expectCentre(*layer, "off");
     EXPECT_EQ(0u, field(lastState(*layer), "reason").find("Masking is off in this game: "));

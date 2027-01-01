@@ -58,6 +58,7 @@ struct FakeGraphicsBindingD3D11 {
     XrStructureType type;
     const void* next;
     void* device;
+    void* queue = nullptr;  // only XrGraphicsBindingD3D12KHR has it
 };
 struct FakeSwapchainImageD3D11 {
     XrStructureType type;

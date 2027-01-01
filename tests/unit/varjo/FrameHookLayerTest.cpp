@@ -742,12 +742,12 @@ TEST_F(FrameHookMask, UT15_AlphaBlendNotOfferedFallsBack)
     EXPECT_EQ(1u, fallbackLines(srxr_test::readLines(goodLog()), "ALPHA_BLEND"));
 }
 
-TEST_F(FrameHookMask, UT15_NonD3D11BindingFallsBack)
+TEST_F(FrameHookMask, UT15_ABindingOfAnotherGraphicsApiFallsBack)
 {
     auto layer = makeActiveLayer(maskSettings(srxr::LayerMode::Mask));
     MaskGame g;
     ASSERT_NO_FATAL_FAILURE(startInstance(g));
-    ASSERT_NO_FATAL_FAILURE(startSession(g, XR_TYPE_GRAPHICS_BINDING_D3D12_KHR));
+    ASSERT_NO_FATAL_FAILURE(startSession(g, XR_TYPE_GRAPHICS_BINDING_VULKAN_KHR));
     EXPECT_EQ(&g.sessionInfo, fakeNext().createSessionInfo);  // the game's create info still goes down as sent
     for (int i = 0; i < 3; ++i) {
         SCOPED_TRACE(i);
@@ -756,6 +756,44 @@ TEST_F(FrameHookMask, UT15_NonD3D11BindingFallsBack)
     }
     EXPECT_EQ(0, srxr_test::fakeRenderer().startCalls);
     EXPECT_EQ(0, srxr_test::fakeRenderer().drawCalls);
+    EXPECT_EQ(srxr::FrameHookLayer::MaskState::FellBack, layer->maskStatus().state);
+    endGame(g);
+}
+
+// A D3D12 game (M14) is masked with the D3D12 renderer, which gets its device, queue and images.
+TEST_F(FrameHookMask, UT15_AD3D12GameGetsTheD3D12Renderer)
+{
+    srxr::FrameHookSettings settings = maskSettings(srxr::LayerMode::Mask);
+    settings.makeMaskRendererD3D12 = std::move(settings.makeMaskRenderer);
+    settings.makeMaskRenderer = [] {
+        ADD_FAILURE() << "the D3D11 renderer";
+        return std::unique_ptr<srxr::MaskRenderer>();
+    };
+    auto layer = makeActiveLayer(settings);
+    MaskGame g;
+    int queue = 0;
+    g.binding.queue = &queue;
+    ASSERT_NO_FATAL_FAILURE(startInstance(g));
+    ASSERT_NO_FATAL_FAILURE(startSession(g, XR_TYPE_GRAPHICS_BINDING_D3D12_KHR));
+    EXPECT_EQ(g.device, srxr_test::fakeRenderer().startDesc.nativeDevice);
+    EXPECT_EQ(&queue, srxr_test::fakeRenderer().startDesc.nativeQueue);
+    EXPECT_EQ(XR_TYPE_SWAPCHAIN_IMAGE_D3D12_KHR, fakeNext().enumerateImagesType);
+    EXPECT_EQ(0, g.frame());  // the first frame teaches the layer where the eyes are
+    EXPECT_EQ(0, g.frame());
+    expectMaskedFrameWentDown(g);
+    endGame(g);
+}
+
+// Without one, a D3D12 game goes on as it is.
+TEST_F(FrameHookMask, UT15_AD3D12GameWithoutARendererPassesThrough)
+{
+    auto layer = makeActiveLayer(maskSettings(srxr::LayerMode::Mask));
+    MaskGame g;
+    ASSERT_NO_FATAL_FAILURE(startInstance(g));
+    ASSERT_NO_FATAL_FAILURE(startSession(g, XR_TYPE_GRAPHICS_BINDING_D3D12_KHR));
+    EXPECT_EQ(0, g.frame());
+    EXPECT_EQ(0, g.frame());
+    expectGamesFrameWentDown(g);
     EXPECT_EQ(srxr::FrameHookLayer::MaskState::FellBack, layer->maskStatus().state);
     endGame(g);
 }

@@ -48,4 +48,10 @@ if(WIN32)
     target_link_libraries(ut_varjo_maskrenderer_warp PRIVATE srxr_framehook d3d11 GTest::gtest_main)
     srxr_unit_test_warnings(ut_varjo_maskrenderer_warp)
     gtest_discover_tests(ut_varjo_maskrenderer_warp DISCOVERY_MODE PRE_TEST)
+    # UT-14 and UT-38 in a D3D12 game (M14), on a WARP D3D12 device.
+    add_executable(ut_varjo_d3d12_warp
+        "${CMAKE_CURRENT_LIST_DIR}/D3D12WarpTest.cpp")
+    target_link_libraries(ut_varjo_d3d12_warp PRIVATE srxr_framehook d3d11 d3d12 dxgi advapi32 GTest::gtest_main)
+    srxr_unit_test_warnings(ut_varjo_d3d12_warp)
+    gtest_discover_tests(ut_varjo_d3d12_warp DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 60)
 endif()
