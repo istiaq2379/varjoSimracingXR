@@ -2,7 +2,8 @@
 # Today: MaskGeometry (meshes for the mask volumes, UT-08), Anchoring (the rig's place in
 # the room, UT-11, UT-12), WheelCalibration (the wheel rim from points on it, UT-20),
 # RigKinematics (the hub and how the wheel turns, UT-04 to UT-06), WheelInput (the steering
-# axis as -1 to 1, UT-07) and the shared math types in Math/RigMath.h. HandMask and PoseFilter
+# axis as -1 to 1, UT-07), OutlineFinder (a part's outline from a picture, and where the part
+# is in the camera pictures, UT-40) and the shared math types in Math/RigMath.h. HandMask and PoseFilter
 # follow as their milestones come.
 #
 # Plain C++17 with no OpenXR, Varjo, D3D or third-party headers, so CI unit-tests it
@@ -20,11 +21,13 @@ endif()
 add_library(srxr_detection STATIC
     Anchoring/RigAnchor.cpp
     MaskGeometry/MaskGeometry.cpp
+    OutlineFinder/OutlineFinder.cpp
     WheelCalibration/WheelCalibration.cpp)
 target_include_directories(srxr_detection PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/Anchoring"
     "${CMAKE_CURRENT_SOURCE_DIR}/Math"
     "${CMAKE_CURRENT_SOURCE_DIR}/MaskGeometry"
+    "${CMAKE_CURRENT_SOURCE_DIR}/OutlineFinder"
     "${CMAKE_CURRENT_SOURCE_DIR}/RigKinematics"
     "${CMAKE_CURRENT_SOURCE_DIR}/WheelInput"
     "${CMAKE_CURRENT_SOURCE_DIR}/WheelCalibration")

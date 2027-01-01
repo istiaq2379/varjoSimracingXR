@@ -100,4 +100,20 @@ DirectInput 8, background and non-exclusive, so iRacing keeps the wheel and its 
 
 ## M7b
 
-Written after M7. The camera picture needs the rig first: whether the Legacy license covers Varjo's camera stream, and whether it is sharp enough. Without that the parts that take pictures as input can be built and tested on made-up pictures, and the live camera can't.
+The camera picture needs the rig first: whether the Legacy license covers Varjo's camera stream, and whether it is sharp enough. Until then only the parts that take pictures as input can be built, and they are tested on made-up pictures.
+
+### F1. OutlineFinder (model-algorithm-dev, `src/detection/OutlineFinder/`, UT-40)
+
+Of the ways listed in phase 2 this is the one without a trained model, so there is nothing to license or ship. It is our own code, without OpenCV.
+
+- `outlineFromPicture`: the part's outer edge from a cut-out picture or one on a plain background, at its real width, which the person measures.
+- `findPart`: tries every place around where the mask is now, in both eyes' pictures at once, and moves the best ones onto the nearest edges. Reports "not found" when too little of the outline lies on an edge, and "not sure" when it fits in two places.
+- `boxMask`, `ringMask`: the box or ring for the found part, refused when its edge is more than 10 mm off the outline. A GT wheel that isn't round fits neither well, so it may need a mask shape of its own. Decide that after the rig check.
+
+### F2. Saving it (frontend-dev, `applyFoundRing`, `applyFoundBox`, UT-01)
+
+Into the fitted wheel's or button box's mask in rig.json, switched on.
+
+### F3. After the rig check
+
+The camera stream (IF-13), loading a picture, the search settings in a schema, and the button that starts it on the bench. Compare the finder on recorded pictures first. If it isn't good enough there, try the models listed in phase 2.
