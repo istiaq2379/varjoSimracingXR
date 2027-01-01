@@ -268,6 +268,67 @@ TEST_F(ButtonMappingTest, UT37_LearningReportsTheButtonAndDoesNothingElse)
     EXPECT_EQ("", look());  // still held
 }
 
+TEST_F(ButtonMappingTest, UT37_LearningAKeyOnlyWhenAskedFor)
+{
+    ListenSettings learn = settings({key(InputAction::Cabin, "F6")}, true);
+    inputs.front = "SimRacingXR_Launcher.exe";
+    listener.use(learn);
+    look();
+    inputs.keys = {kF5};
+    EXPECT_EQ("", look());
+    EXPECT_FALSE(listener.takeLearned().has_value()) << "a button is asked for, not a key";
+
+    learn.learnKeys = true;
+    listener.use(learn);
+    look();
+    EXPECT_FALSE(listener.takeLearned().has_value()) << "F5 was down before";
+    inputs.keys = {};
+    look();
+    inputs.keys = {kCtrl};
+    look();
+    EXPECT_FALSE(listener.takeLearned().has_value()) << "Ctrl alone isn't a key";
+    inputs.keys = {kCtrl, kF6};
+    EXPECT_EQ("", look());
+    const std::optional<LearnedButton> learned = listener.takeLearned();
+    ASSERT_TRUE(learned.has_value());
+    EXPECT_EQ("Ctrl+F6", learned->key);
+    EXPECT_EQ("", learned->device);
+    look();
+    EXPECT_FALSE(listener.takeLearned().has_value()) << "still held";
+    inputs.keys = {0x20};
+    look();
+    EXPECT_FALSE(listener.takeLearned().has_value()) << "Space works the launcher's window";
+    inputs.states["Box"].buttons.set(4);
+    look();
+    EXPECT_EQ(5, listener.takeLearned().value_or(LearnedButton{}).button);
+}
+
+TEST_F(ButtonMappingTest, UT37_SettingAndRemovingTheInputsOfOneAction)
+{
+    Binding gloves = button(InputAction::Mask, "Box", 2);
+    gloves.mask = "gloves";
+    Binding rim = gloves;
+    rim.mask = "rim";
+    std::vector<Binding> actions{key(InputAction::Cabin, "F5"), gloves};
+    std::string error;
+    EXPECT_FALSE(addInput(actions, rim, {}, error));
+    EXPECT_NE(std::string::npos, error.find("already used for mask gloves")) << error;
+    EXPECT_FALSE(addInput(actions, gloves, {}, error)) << "the same again";
+    EXPECT_FALSE(addInput(actions, key(InputAction::Desktop, "F6"), {{{0, kF6}, "the recenter key"}}, error));
+    EXPECT_NE(std::string::npos, error.find("the recenter key")) << error;
+    EXPECT_EQ(2u, actions.size());
+
+    gloves.device.clear();
+    gloves.button = 0;
+    gloves.key = "F6";
+    EXPECT_TRUE(addInput(actions, gloves, {}, error)) << error;
+    EXPECT_EQ("button 2 of Box, F6", inputsText(actions, InputAction::Mask, "gloves"));
+    EXPECT_EQ("", inputsText(actions, InputAction::Mask, "rim"));
+    EXPECT_EQ(0u, removeInputs(actions, InputAction::Mask, "rim"));
+    EXPECT_EQ(2u, removeInputs(actions, InputAction::Mask, "gloves"));
+    EXPECT_EQ((std::vector<Binding>{key(InputAction::Cabin, "F5")}), actions);
+}
+
 TEST_F(ButtonMappingTest, UT37_TheThreadHandsPressesOver)
 {
     std::atomic<int> notified{0};

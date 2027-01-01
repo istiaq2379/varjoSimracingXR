@@ -51,6 +51,7 @@ struct StoreActions : MenuActions {
             m.ownerKind = cfg::toString(e.ref.owner);
             m.ownerName = e.ownerName;
             m.positionM = rm::findMask(config, e.ref)->positionM;
+            m.rotationDeg = rm::findMask(config, e.ref)->rotationDeg;
             list.masks.push_back(m);
         }
         return list;
@@ -62,6 +63,12 @@ struct StoreActions : MenuActions {
     {
         MenuMessage m;
         m.failed = store.moveOne(key, static_cast<int>(axis), metres, m.text) != rm::MoveResult::Moved;
+        return m;
+    }
+    MenuMessage turnMask(const std::string& key, const std::string&, Angle angle, double degrees) override
+    {
+        MenuMessage m;
+        m.failed = store.turnOne(key, static_cast<int>(angle), degrees, m.text) != rm::MoveResult::Moved;
         return m;
     }
     MenuMessage moveAllMasks(Axis axis, double metres) override
@@ -76,7 +83,7 @@ struct StoreActions : MenuActions {
 struct Launcher {
     explicit Launcher(const fs::path& file)
         : store(file, rm::embeddedRigLimits().limits, 100, srxr::frontend::replaceFileStd), actions(store),
-          session(recenter::Hotkey{0, 'I'}, 0.01, {"game.exe"}, actions)
+          session(recenter::Hotkey{0, 'I'}, {0.01, 0.5}, {"game.exe"}, actions)
     {
         store.reload();
         session.frontChanged("game.exe", 5);
@@ -191,4 +198,38 @@ TEST_F(MenuMaskMoves, UT39_OneMaskThenAllTogetherAddsUp)
         ASSERT_NO_FATAL_FAILURE(next.choose(m.first));
         EXPECT_EQ(m.second, next.row(MenuLine::PositionX).value) << m.first;
     }
+}
+
+TEST_F(MenuMaskMoves, UT39_ATurnedMaskIsThereAfterARestartAndGoesAllTheWayRound)
+{
+    cfg::RigConfig before;
+    {
+        Launcher l(m_file);
+        before = l.store.editor().config();
+        ASSERT_NO_FATAL_FAILURE(l.choose(kRim));
+        ASSERT_NO_FATAL_FAILURE(l.hold(MenuLine::TurnYaw, MenuKey::Left, 5));
+        ASSERT_NO_FATAL_FAILURE(l.hold(MenuLine::TurnRoll, MenuKey::Right, 3));
+        l.store.flush();
+    }
+    Launcher next(m_file);
+    const cfg::RigConfig& after = next.store.editor().config();
+    const std::vector<rm::MaskListEntry> masks = rm::listMasks(after);
+    ASSERT_EQ(rm::listMasks(before).size(), masks.size());
+    for (const rm::MaskListEntry& e : masks) {
+        std::array<double, 3> expected = rm::findMask(before, e.ref)->rotationDeg;
+        if (e.name == kRim) {
+            expected[0] += 2.5;
+            expected[2] -= 1.5;
+        }
+        for (std::size_t k = 0; k < 3; ++k) EXPECT_NEAR(expected[k], rm::findMask(after, e.ref)->rotationDeg[k], 1e-9) << e.name;
+        EXPECT_EQ(rm::findMask(before, e.ref)->positionM, rm::findMask(after, e.ref)->positionM) << e.name;
+    }
+
+    std::string error;
+    const std::string key = masks.front().key;
+    ASSERT_EQ(rm::MoveResult::Moved, next.store.turnOne(key, 1, 359.9 - rm::findMask(after, masks.front().ref)->rotationDeg[1], error)) << error;
+    ASSERT_EQ(rm::MoveResult::Moved, next.store.turnOne(key, 1, 0.5, error)) << error;
+    EXPECT_NEAR(0.4, rm::findMask(after, masks.front().ref)->rotationDeg[1], 1e-9) << "a whole turn back";
+    EXPECT_EQ(rm::MoveResult::Gone, next.store.turnOne("nowhere", 1, 0.5, error));
+    EXPECT_EQ(rm::MoveResult::Failed, next.store.turnOne(key, 3, 0.5, error));
 }

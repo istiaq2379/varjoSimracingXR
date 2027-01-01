@@ -20,6 +20,7 @@ using namespace srxr::frontend::menu;
 namespace
 {
 constexpr double kStep = 0.025;  // not the default, so a fixed step would show
+constexpr double kTurn = 0.75;
 const KnownSwitches kUnknown;
 const std::vector<MenuKey> kOtherKeys = {MenuKey::Up, MenuKey::Down, MenuKey::Left, MenuKey::Right, MenuKey::Enter};
 const std::vector<MenuKey> kChangeKeys = {MenuKey::Left, MenuKey::Right, MenuKey::Enter};
@@ -50,6 +51,13 @@ std::string actionText(const MenuAction& action)
         const char* axis = move->axis == Axis::X ? "X" : move->axis == Axis::Y ? "Y" : "Z";
         const std::string meters = move->meters == kStep ? "+step" : move->meters == -kStep ? "-step" : std::to_string(move->meters);
         return std::string(axis) + " " + meters;
+    }
+    if (const TurnMask* turn = std::get_if<TurnMask>(&action)) {
+        const char* angle = turn->angle == Angle::Yaw ? "yaw" : turn->angle == Angle::Pitch ? "pitch" : "roll";
+        return std::string(angle) + (turn->degrees == kTurn ? " +turn" : turn->degrees == -kTurn ? " -turn" : " ?");
+    }
+    if (const ChangeKeys* keys = std::get_if<ChangeKeys>(&action)) {
+        return std::string(keys->add ? "ask for a key of " : "remove the keys of ") + (keys->line == MenuLine::MaskKeys ? "the mask" : "the desktop");
     }
     if (const ChooseMask* choose = std::get_if<ChooseMask>(&action)) return "choose " + std::to_string(choose->step);
     if (const ChangeOther* other = std::get_if<ChangeOther>(&action)) {
@@ -82,7 +90,7 @@ std::string switchesText(const KnownSwitches& s)
 // A menu just opened, with the selection moved to this line.
 MenuModel openAt(std::size_t line)
 {
-    MenuModel menu(kStep);
+    MenuModel menu({kStep, kTurn});
     EXPECT_EQ("open", actionText(menu.press(MenuKey::ToggleMenu, kUnknown)));
     for (std::size_t i = 0; i < line; ++i) EXPECT_EQ("nothing", actionText(menu.press(MenuKey::Down, kUnknown)));
     EXPECT_EQ(kMenuLines[line], menu.selected());
@@ -109,12 +117,17 @@ const std::vector<LineCase> kLines = {
     {MenuLine::PositionX, "Left / right", LineKind::Step, std::nullopt, "X -step", "X +step", "nothing"},
     {MenuLine::PositionY, "Down / up", LineKind::Step, std::nullopt, "Y -step", "Y +step", "nothing"},
     {MenuLine::PositionZ, "Forward / back", LineKind::Step, std::nullopt, "Z -step", "Z +step", "nothing"},
-    {MenuLine::FittedWheel, "Wheel fitted", LineKind::Other, std::nullopt, "other 9 -1", "other 9 1", "other 9 1"},
-    {MenuLine::FittedButtonBox, "Button box fitted", LineKind::Other, std::nullopt, "other 10 -1", "other 10 1", "other 10 1"},
-    {MenuLine::SettingsOf, "Settings of", LineKind::Other, std::nullopt, "other 11 -1", "other 11 1", "other 11 1"},
-    {MenuLine::SettingsPart, "Part", LineKind::Other, std::nullopt, "other 12 -1", "other 12 1", "other 12 1"},
-    {MenuLine::Setting, "Setting", LineKind::Other, std::nullopt, "other 13 -1", "other 13 1", "other 13 1"},
-    {MenuLine::SettingValue, "Value", LineKind::Other, std::nullopt, "other 14 -1", "other 14 1", "other 14 1"},
+    {MenuLine::TurnYaw, "Turn (yaw)", LineKind::Step, std::nullopt, "yaw +turn", "yaw -turn", "nothing"},
+    {MenuLine::TurnPitch, "Tilt (pitch)", LineKind::Step, std::nullopt, "pitch -turn", "pitch +turn", "nothing"},
+    {MenuLine::TurnRoll, "Lean (roll)", LineKind::Step, std::nullopt, "roll +turn", "roll -turn", "nothing"},
+    {MenuLine::MaskKeys, "Key for this mask", LineKind::Keys, std::nullopt, "remove the keys of the mask", "nothing", "ask for a key of the mask"},
+    {MenuLine::DesktopKeys, "Key for the desktop", LineKind::Keys, std::nullopt, "remove the keys of the desktop", "nothing", "ask for a key of the desktop"},
+    {MenuLine::FittedWheel, "Wheel fitted", LineKind::Other, std::nullopt, "other 14 -1", "other 14 1", "other 14 1"},
+    {MenuLine::FittedButtonBox, "Button box fitted", LineKind::Other, std::nullopt, "other 15 -1", "other 15 1", "other 15 1"},
+    {MenuLine::SettingsOf, "Settings of", LineKind::Other, std::nullopt, "other 16 -1", "other 16 1", "other 16 1"},
+    {MenuLine::SettingsPart, "Part", LineKind::Other, std::nullopt, "other 17 -1", "other 17 1", "other 17 1"},
+    {MenuLine::Setting, "Setting", LineKind::Other, std::nullopt, "other 18 -1", "other 18 1", "other 18 1"},
+    {MenuLine::SettingValue, "Value", LineKind::Other, std::nullopt, "other 19 -1", "other 19 1", "other 19 1"},
     {MenuLine::Close, "Close", LineKind::Button, std::nullopt, "nothing", "nothing", "close"},
 };
 
@@ -160,7 +173,7 @@ TEST(MenuModel, UT39_EveryKeyOnEveryLineWithEveryMaskState)
 
 TEST(MenuModel, UT39_AClosedMenuOnlyAnswersItsToggleKey)
 {
-    MenuModel fresh(kStep);
+    MenuModel fresh({kStep, kTurn});
     MenuModel closedByKey = openAt(4);
     EXPECT_EQ("close", actionText(closedByKey.press(MenuKey::ToggleMenu, kUnknown)));
     MenuModel closedByLine = openAt(kMenuLines.size() - 1);
@@ -233,7 +246,7 @@ TEST(MenuModel, UT39_EachPressIsOneActionAndLeavesNothingForTheNext)
 {
     // The caller carries each action out, as the launcher will.
     mask::MaskSwitches switches;  // all on
-    MenuModel menu(kStep);
+    MenuModel menu({kStep, kTurn});
     const std::vector<std::pair<MenuKey, std::string>> presses = {
         {MenuKey::ToggleMenu, "open"},
         {MenuKey::Enter, "cabin off"},

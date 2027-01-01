@@ -26,6 +26,7 @@ using namespace srxr::frontend::menu;
 namespace
 {
 constexpr double kStep = 0.025;
+constexpr double kTurn = 0.5;
 constexpr const char* kGame = "iRacingSim64DX11.exe";
 constexpr const char* kOtherGame = "Second.exe";
 constexpr std::uint32_t kPid = 1234;
@@ -87,6 +88,33 @@ struct FakeActions : MenuActions {
         return moved(key, axis, metres);
     }
     MenuMessage moveAllMasks(Axis axis, double metres) override { return moved("ALL", axis, metres); }
+    MenuMessage turnMask(const std::string& key, const std::string& name, Angle angle, double degrees) override
+    {
+        names.push_back(name);
+        done.push_back("turn " + key + " " + turnText(angle, degrees));
+        return answer;
+    }
+    std::map<std::string, std::string> keys;  // by what they are for
+    bool asking = false;
+    static std::string about(const KeysFor& what) { return what.what == KeysFor::What::Mask ? what.maskId : what.what == KeysFor::What::AllMasks ? "ALL" : "DESKTOP"; }
+    std::string keysText(const KeysFor& what) const override { return keys.count(about(what)) != 0 ? keys.at(about(what)) : std::string(); }
+    bool askingForKey() const override { return asking; }
+    MenuMessage askForKey(const KeysFor& what) override
+    {
+        asking = true;
+        done.push_back("ask " + about(what));
+        return {"Press it.", false};
+    }
+    void stopAskingForKey() override
+    {
+        asking = false;
+        done.push_back("stop asking");
+    }
+    MenuMessage removeKeys(const KeysFor& what) override
+    {
+        done.push_back("remove " + about(what));
+        return answer;
+    }
     std::optional<ChoiceText> other;  // every Other line shows this
     std::optional<ChoiceText> otherText(MenuLine) override { return other; }
     MenuMessage changeOther(MenuLine line, int step) override
@@ -127,7 +155,7 @@ class MenuSessionTest : public ::testing::Test
 {
 protected:
     FakeActions actions;
-    MenuSession session{hotkey("I"), kStep, {kGame, kOtherGame}, actions};
+    MenuSession session{hotkey("I"), {kStep, kTurn}, {kGame, kOtherGame}, actions};
 
     void gameInFront(std::uint32_t pid = kPid) { session.frontChanged(kGame, pid); }
     void openMenu()
@@ -176,7 +204,7 @@ protected:
     // A session with this menu key and the game in front, and the index of its selected line.
     MenuSession withKey(const std::string& key)
     {
-        MenuSession s{hotkey(key), kStep, {kGame}, actions};
+        MenuSession s{hotkey(key), {kStep, kTurn}, {kGame}, actions};
         s.frontChanged(kGame, kPid);
         return s;
     }
@@ -351,7 +379,7 @@ TEST_F(MenuSessionTest, UT39_CtrlUpHoldsUpOnly)
 
 TEST_F(MenuSessionTest, UT39_AMenuKeyPressThatIsNotTakenHoldsNothing)
 {
-    MenuSession s{hotkey("Shift+Down"), kStep, {kGame}, actions};
+    MenuSession s{hotkey("Shift+Down"), {kStep, kTurn}, {kGame}, actions};
     s.press(MenuKey::ToggleMenu);  // no game in front
     EXPECT_FALSE(s.isOpen());
     EXPECT_EQ(0u, s.waitsForRelease());
@@ -425,6 +453,9 @@ TEST_F(MenuSessionTest, UT39_EachPressCarriesOutItsLinesAction)
         {"Left / right", {"cab X -step"}, {"cab X +step"}, {}},
         {"Down / up", {"cab Y -step"}, {"cab Y +step"}, {}},
         {"Forward / back", {"cab Z -step"}, {"cab Z +step"}, {}},
+        {"Turn (yaw)", {"turn cab 0.5 deg left"}, {"turn cab 0.5 deg right"}, {}},
+        {"Tilt (pitch)", {"turn cab 0.5 deg down"}, {"turn cab 0.5 deg up"}, {}},
+        {"Lean (roll)", {"turn cab 0.5 deg left"}, {"turn cab 0.5 deg right"}, {}},
     };
     gameInFront();
     openMenu();
@@ -442,6 +473,82 @@ TEST_F(MenuSessionTest, UT39_EachPressCarriesOutItsLinesAction)
     session.press(MenuKey::Enter);
     EXPECT_FALSE(session.isOpen());
     EXPECT_TRUE(actions.done.empty());
+}
+
+TEST_F(MenuSessionTest, UT39_TurnsShowInWordsAndOneMaskAtATime)
+{
+    gameInFront();
+    openMenu();
+    actions.rig->masks[0].rotationDeg = {12.5, -3.25, 0.04};
+    EXPECT_EQ("12.5 deg left", row("Turn (yaw)").value);
+    EXPECT_EQ("3.3 deg down", row("Tilt (pitch)").value);
+    EXPECT_EQ("0.0 deg", row("Lean (roll)").value);
+    goTo("Mask to move");
+    session.press(MenuKey::Left);  // before the first: All masks
+    ASSERT_EQ("All masks", row("Mask to move").value);
+    goTo("Turn (yaw)");
+    actions.done.clear();
+    session.press(MenuKey::Left);
+    EXPECT_TRUE(actions.done.empty());
+    EXPECT_TRUE(session.view().message.failed);
+}
+
+TEST_F(MenuSessionTest, UT39_AKeyForTheMaskForAllMasksAndForTheDesktop)
+{
+    gameInFront();
+    openMenu();
+    actions.keys = {{"cab", "button 7 of Wheel"}, {"DESKTOP", "Ctrl+F5"}};
+    EXPECT_EQ("button 7 of Wheel", row("Key for this mask").value);
+    EXPECT_EQ("Ctrl+F5", row("Key for the desktop").value);
+    goTo("Mask to move");
+    session.press(MenuKey::Right);
+    EXPECT_EQ("None", row("Key for this mask").value);
+
+    goTo("Key for this mask");
+    actions.done.clear();
+    session.press(MenuKey::Enter);
+    EXPECT_EQ((std::vector<std::string>{"ask rim"}), actions.done);
+    EXPECT_EQ("Press it now", row("Key for this mask").value);
+    session.press(MenuKey::Enter);  // cancel, and not asked again
+    EXPECT_EQ((std::vector<std::string>{"ask rim", "stop asking"}), actions.done);
+    session.press(MenuKey::Left);
+    EXPECT_EQ("remove rim", actions.done.back());
+    session.press(MenuKey::Enter);
+    session.press(MenuKey::Down);  // another key of the menu also stops it
+    EXPECT_EQ("stop asking", actions.done.back());
+    session.press(MenuKey::Enter);
+    EXPECT_EQ("ask DESKTOP", actions.done.back());
+    session.press(MenuKey::ToggleMenu);
+    EXPECT_EQ("stop asking", actions.done.back()) << "the menu closed";
+
+    openMenu();
+    goTo("Mask to move");
+    session.press(MenuKey::Left);
+    session.press(MenuKey::Left);
+    ASSERT_EQ("All masks", row("Mask to move").value);
+    goTo("Key for this mask");
+    session.press(MenuKey::Enter);
+    EXPECT_EQ("ask ALL", actions.done.back());
+}
+
+TEST_F(MenuSessionTest, UT39_KeysAreNeverSetForAMaskThatTookTheOthersPlace)
+{
+    gameInFront();
+    openMenu();
+    goTo("Mask to move");
+    session.press(MenuKey::Right);
+    goTo("Key for this mask");
+    actions.rig->masks.erase(actions.rig->masks.begin() + 1);  // another wheel was fitted
+    actions.done.clear();
+    session.press(MenuKey::Left);
+    session.press(MenuKey::Left);
+    EXPECT_TRUE(actions.done.empty());
+    EXPECT_TRUE(session.view().message.failed);
+    session.press(MenuKey::Enter);  // go on with the first mask
+    EXPECT_TRUE(actions.done.empty());
+    EXPECT_FALSE(session.view().message.failed);
+    session.press(MenuKey::Left);
+    EXPECT_EQ((std::vector<std::string>{"remove cab"}), actions.done);
 }
 
 TEST_F(MenuSessionTest, UT39_AResultStaysUntilAnotherLineActionOrOpening)
@@ -548,7 +655,7 @@ TEST_F(MenuSessionTest, UT39_ANeededCentreOpensTheMenuOnRecenterAndItClosesWhenT
 TEST_F(MenuSessionTest, UT39_ItAlsoClosesWhenTheCentreIsRestoredOrMaskingIsOff)
 {
     for (const Centre centre : {Centre::Restored, Centre::Off}) {
-        MenuSession s{hotkey("I"), kStep, {kGame}, actions};
+        MenuSession s{hotkey("I"), {kStep, kTurn}, {kGame}, actions};
         s.frontChanged(kGame, kPid);
         s.layerState(layerState(Centre::Needed), kRecenterKey);
         ASSERT_TRUE(s.isOpen());
@@ -603,7 +710,7 @@ TEST_F(MenuSessionTest, UT39_AMenuOpenedWithTheKeyStaysOpen)
 
     for (const Centre end : {Centre::Set, Centre::Restored, Centre::Off}) {
         // Opened by itself, closed with the key, opened with the key.
-        MenuSession s{hotkey("I"), kStep, {kGame}, actions};
+        MenuSession s{hotkey("I"), {kStep, kTurn}, {kGame}, actions};
         s.frontChanged(kGame, kPid);
         s.layerState(layerState(Centre::Needed), kRecenterKey);
         ASSERT_TRUE(s.isOpen());
@@ -889,7 +996,7 @@ TEST_F(MenuSessionTest, UT39_AKeyHeldWhileItsMaskGoesAwayMovesNoOtherMask)
     for (const bool foundByTheMove : {false, true}) {
         SCOPED_TRACE(foundByTheMove ? "the move itself reads the file again" : "between two repeats");
         FakeActions a;
-        MenuSession s{hotkey("I"), kStep, {kGame}, a};
+        MenuSession s{hotkey("I"), {kStep, kTurn}, {kGame}, a};
         s.frontChanged(kGame, kPid);
         s.press(MenuKey::ToggleMenu);
         for (int i = 0; i < 5; ++i) s.press(MenuKey::Down);

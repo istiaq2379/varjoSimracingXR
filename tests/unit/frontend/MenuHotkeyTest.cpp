@@ -107,6 +107,7 @@ const std::vector<NumberField>& numberFields()
         {"pictureWidthPixels", [](const MenuSettings& s) { return double(s.pictureWidthPixels); }, "1024", "256", "2048", "255", "2049"},
         {"pictureHeightPixels", [](const MenuSettings& s) { return double(s.pictureHeightPixels); }, "768", "256", "2048", "255", "2049"},
         {"positionStepMeters", [](const MenuSettings& s) { return s.positionStepMeters; }, "0.01", "0.001", "0.1", "0.0009", "0.1001"},
+        {"turnStepDegrees", [](const MenuSettings& s) { return s.turnStepDegrees; }, "0.5", "0.1", "10", "0.09", "10.1"},
     };
     return fields;
 }
