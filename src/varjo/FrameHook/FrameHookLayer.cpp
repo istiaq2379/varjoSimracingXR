@@ -498,7 +498,7 @@ void FrameHookLayer::startRecorder(const XrInstanceCreateInfo& info, LayerMode m
         auto recorder = std::make_unique<diagnostics::Recorder>(std::move(setup));
         if (m_settings.recorderThread) {
             std::string error = "the layer's DLL can't be kept loaded";
-            if (!m_settings.pinModule() || !recorder->start(error)) {
+            if (!m_settings.pinModule() || !recorder->start(error, [] { diagnostics::armCrashGuard(); })) {
                 m_log.writeOutsideFrame("Memory and the run health summary are not recorded (%s)", error.c_str());
                 return;
             }

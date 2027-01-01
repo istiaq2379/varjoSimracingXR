@@ -60,28 +60,28 @@ public:
     virtual ~PanelPicture() = default;
 
     // Session start. May allocate. False with the cause: no panel in this session.
-    virtual bool startSession(const PanelPictureSession& session, PanelError& error) noexcept = 0;
+    virtual bool startSession(const PanelPictureSession& session, PanelError& error) = 0;
 
     // Opens the source's texture and makes a swapchain of its size, at most one of the two
     // per call, so one frame never pays for both. Done, at next to no cost, when both are
     // there already. Another launcherPid or textureId replaces the texture; another size
     // or format also the swapchain.
-    virtual PictureStep prepare(const PanelPictureSource& source, PanelError& error) noexcept = 0;
+    virtual PictureStep prepare(const PanelPictureSource& source, PanelError& error) = 0;
 
     // Copies the texture into the next swapchain image and releases it, so frames submitted
     // from now on show it. Only after prepare gave Done. Anything but Done leaves the last
     // picture in place.
-    virtual PictureStep copy(PanelError& error) noexcept = 0;
+    virtual PictureStep copy(PanelError& error) = 0;
 
     // The swapchain to submit; it has a picture once copy gave Done.
     virtual XrSwapchain swapchain() const noexcept = 0;
 
     // Lets go of the launcher's texture; the swapchain stays for the next one.
-    virtual void dropTexture() noexcept = 0;
+    virtual void dropTexture() = 0;
 
     // Session end: releases everything. sessionExists false: the session is gone already,
     // so its swapchain went with it and is not destroyed again. Safe to call twice.
-    virtual void endSession(bool sessionExists) noexcept = 0;
+    virtual void endSession(bool sessionExists) = 0;
 };
 
 // The swapchain format for a picture format, or 0 when the runtime doesn't offer it.

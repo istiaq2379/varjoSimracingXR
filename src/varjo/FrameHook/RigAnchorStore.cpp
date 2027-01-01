@@ -1,6 +1,7 @@
 #include "RigAnchorStore.h"
 
 #include "ConfigStore.h"
+#include "CrashReporter.h"
 
 #include <chrono>
 #include <exception>
@@ -403,6 +404,7 @@ bool RigAnchorStore::start(std::string& error)
     }
     try {
         m_thread = std::thread([this]() {
+            diagnostics::armCrashGuard();  // a fault on this thread is reported too
             for (;;) {
                 {
                     std::unique_lock<std::mutex> lock(m_mutex);

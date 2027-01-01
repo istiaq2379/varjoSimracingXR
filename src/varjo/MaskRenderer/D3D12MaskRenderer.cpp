@@ -95,10 +95,24 @@ public:
         for (const Swapchain& swapchain : m_swapchains) {
             if (swapchain.key == key && imageIndex < swapchain.images.size()) {
                 ID3D11Texture2D* const image = swapchain.images[imageIndex].Get();
-                m_bridge.begin(image);
-                const bool drawn = m_inner->draw(key, imageIndex, eyes, eyeCount, error);
-                m_bridge.end(image);
-                return drawn;
+                // The image goes back to the game's queue however the draw ends.
+                struct Borrowed {
+                    D3D12Bridge& bridge;
+                    ID3D11Texture2D* image;
+                    Borrowed(D3D12Bridge& b, ID3D11Texture2D* i) : bridge(b), image(i) { bridge.begin(image); }
+                    ~Borrowed()
+                    {
+                        try {
+                            bridge.end(image);
+                        } catch (...) {
+                            // A second fault, in the driver.
+                        }
+                    }
+                    Borrowed(const Borrowed&) = delete;
+                    Borrowed& operator=(const Borrowed&) = delete;
+                };
+                const Borrowed borrowed(m_bridge, image);
+                return m_inner->draw(key, imageIndex, eyes, eyeCount, error);
             }
         }
         error.set("image %u of a swapchain that is not registered with the mask renderer", imageIndex);

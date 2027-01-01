@@ -514,6 +514,10 @@ void FrameHookLayer::startMaskWatcher()
                 }
             }
             if (m_settings.maskWatcherThread) {
+                if (!m_settings.pinModule()) {
+                    m_log.writeOutsideFrame("Live rig.json off (the layer's DLL can't be kept loaded, so the watcher thread is not started); the masks stay as read now");
+                    return;
+                }
                 const ClockNs clock = m_clock;
                 std::string error;
                 if (!watcher->start([clock]() { return clock(); },
@@ -897,9 +901,7 @@ XrResult FrameHookLayer::destroySession(XrSession session)
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: handed out only when next exists
     }
-    if (diagnostics::layerFaulted()) {
-        return callNext(next, session);
-    }
+    // After a fault too: what the session holds on the graphics card has to go with it.
     try {
         bool ours = false;
         {
@@ -1114,9 +1116,7 @@ XrResult FrameHookLayer::destroySwapchain(XrSwapchain swapchain)
     if (next == nullptr) {
         return XR_ERROR_FUNCTION_UNSUPPORTED;  // unreachable: handed out only when next exists
     }
-    if (diagnostics::layerFaulted()) {
-        return callNext(next, swapchain);
-    }
+    // After a fault too, as in destroySession.
     try {
         std::lock_guard<std::mutex> lock(m_maskMutex);
         MaskSession& m = *m_mask;

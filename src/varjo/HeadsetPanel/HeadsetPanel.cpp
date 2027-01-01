@@ -80,7 +80,14 @@ HeadsetPanel::HeadsetPanel(PanelOptions options, std::unique_ptr<PanelShareOs> o
     }
 }
 
-HeadsetPanel::~HeadsetPanel() { endSession(false); }
+HeadsetPanel::~HeadsetPanel()
+{
+    try {
+        endSession(false);
+    } catch (...) {
+        // A fault while it is let go of.
+    }
+}
 
 void HeadsetPanel::log(const char* format, const char* detail) noexcept
 {
@@ -112,7 +119,7 @@ void HeadsetPanel::logOpening(const char* what) noexcept
     }
 }
 
-bool HeadsetPanel::startSession(const PanelSessionDesc& desc) noexcept
+bool HeadsetPanel::startSession(const PanelSessionDesc& desc)
 {
     endSession(false);
     m_stats = PanelStats{};
@@ -136,7 +143,7 @@ bool HeadsetPanel::startSession(const PanelSessionDesc& desc) noexcept
     return false;
 }
 
-void HeadsetPanel::endSession(bool sessionExists) noexcept
+void HeadsetPanel::endSession(bool sessionExists)
 {
     hide();
     m_stats.on = false;
@@ -153,7 +160,7 @@ void HeadsetPanel::endSession(bool sessionExists) noexcept
     }
 }
 
-void HeadsetPanel::hide() noexcept
+void HeadsetPanel::hide()
 {
     if (m_stats.open) {
         m_stats.open = false;
@@ -167,14 +174,14 @@ void HeadsetPanel::hide() noexcept
 }
 
 // Only called inside xrEndFrame, so the session still exists.
-void HeadsetPanel::drop(const char* cause) noexcept
+void HeadsetPanel::drop(const char* cause)
 {
     log("Headset menu off for this session: %s", cause);
     m_offReason.set("The headset menu is off in this game: %s.", cause);
     endSession(true);
 }
 
-void HeadsetPanel::turnOff(const char* cause) noexcept
+void HeadsetPanel::turnOff(const char* cause)
 {
     if (!m_stats.on) {
         return;
@@ -185,7 +192,7 @@ void HeadsetPanel::turnOff(const char* cause) noexcept
     m_stats.on = false;
 }
 
-void HeadsetPanel::frameRefused(XrResult result) noexcept
+void HeadsetPanel::frameRefused(XrResult result)
 {
     PanelError cause;
     cause.set("the runtime refused the frame with the panel (XrResult %d)", static_cast<int>(result));
@@ -194,7 +201,7 @@ void HeadsetPanel::frameRefused(XrResult result) noexcept
 
 // Another launcher or texture (0: none): nothing is copied from it yet, and an earlier
 // failure doesn't count for it.
-void HeadsetPanel::useTexture(const PanelProcess& launcher, uint32_t textureId) noexcept
+void HeadsetPanel::useTexture(const PanelProcess& launcher, uint32_t textureId)
 {
     if (launcher == m_textureLauncher && textureId == m_textureId) {
         return;
@@ -207,7 +214,7 @@ void HeadsetPanel::useTexture(const PanelProcess& launcher, uint32_t textureId) 
     m_pictureReady = false;
 }
 
-bool HeadsetPanel::beginFrame(int64_t nowNs, XrSpace space) noexcept
+bool HeadsetPanel::beginFrame(int64_t nowNs, XrSpace space)
 {
     m_frameSpace = space;
     if (!m_stats.on) {
@@ -242,7 +249,7 @@ bool HeadsetPanel::beginFrame(int64_t nowNs, XrSpace space) noexcept
     return !m_pose && space != XR_NULL_HANDLE && !m_textureFailed;
 }
 
-bool HeadsetPanel::updatePicture() noexcept
+bool HeadsetPanel::updatePicture()
 {
     const PanelState& state = m_reader->state();
     const PanelContent& content = state.content;
@@ -287,7 +294,7 @@ bool HeadsetPanel::updatePicture() noexcept
     return m_pictureReady;
 }
 
-const XrFrameEndInfo* HeadsetPanel::addToFrame(const XrFrameEndInfo& frame, const std::optional<Pose>& headInSpace) noexcept
+const XrFrameEndInfo* HeadsetPanel::addToFrame(const XrFrameEndInfo& frame, const std::optional<Pose>& headInSpace)
 {
     m_stats.shown = false;
     if (!m_stats.on || m_share != PanelShareStatus::Ready) {

@@ -132,6 +132,7 @@ bool LayerLog::enqueue(bool waitForLock, const char* format, va_list args)
 
 void LayerLog::writerLoop()
 {
+    diagnostics::armCrashGuard();
     char out[kLineBytes + 32];
     std::unique_lock<std::mutex> lock(m_mutex);
     for (;;) {

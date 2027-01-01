@@ -112,38 +112,38 @@ public:
     HeadsetPanel& operator=(const HeadsetPanel&) = delete;
 
     // Not on the frame path. False when this session gets no panel; the cause is logged.
-    bool startSession(const PanelSessionDesc& desc) noexcept;
-    void endSession(bool sessionExists) noexcept;
+    bool startSession(const PanelSessionDesc& desc);
+    void endSession(bool sessionExists);
 
     // First call of a frame: reads the launcher's block. True when addToFrame needs the
     // head pose in space (the panel is about to be placed); a pose given at any other time
     // is not used. nowNs is a monotonic clock.
-    bool beginFrame(int64_t nowNs, XrSpace space) noexcept;
+    bool beginFrame(int64_t nowNs, XrSpace space);
 
     // Second call: moves the picture on and gives the frame to submit: &frame itself, or a
     // copy with the panel as its last layer. The copy lives in this object until the next
     // addToFrame, and points at the game's own layers.
-    const XrFrameEndInfo* addToFrame(const XrFrameEndInfo& frame, const std::optional<Pose>& headInSpace) noexcept;
+    const XrFrameEndInfo* addToFrame(const XrFrameEndInfo& frame, const std::optional<Pose>& headInSpace);
 
     // The game's space moved by a jump: place the open panel again. Any thread.
     void spaceJumped() noexcept { m_jumped.store(true, std::memory_order_release); }
 
     // No panel for the rest of the session; the cause is logged. Leaves the picture and its
     // D3D11 objects alone until endSession, so it is safe on a thread that must not use them.
-    void turnOff(const char* cause) noexcept;
+    void turnOff(const char* cause);
 
     // The runtime took the frame only without the panel, or ended the one it refused: none for the rest of the session.
-    void frameRefused(XrResult result) noexcept;
+    void frameRefused(XrResult result);
 
     const PanelStats& stats() const noexcept { return m_stats; }
     // Why stats().on is false in this session, as a full sentence for the driver.
     const PanelError& offReason() const noexcept { return m_offReason; }
 
 private:
-    bool updatePicture() noexcept;  // true: the swapchain has a picture to show
-    void hide() noexcept;           // the menu is closed, or there is nothing usable
-    void useTexture(const PanelProcess& launcher, uint32_t textureId) noexcept;
-    void drop(const char* cause) noexcept;  // no panel for the rest of the session
+    bool updatePicture();  // true: the swapchain has a picture to show
+    void hide();           // the menu is closed, or there is nothing usable
+    void useTexture(const PanelProcess& launcher, uint32_t textureId);
+    void drop(const char* cause);  // no panel for the rest of the session
     void log(const char* format, const char* detail) noexcept;
     void logOpening(const char* what) noexcept;
 

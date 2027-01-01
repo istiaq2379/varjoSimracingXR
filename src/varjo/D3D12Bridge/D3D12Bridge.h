@@ -23,18 +23,18 @@ class D3D12Bridge
 {
 public:
     // The game's ID3D12Device and its ID3D12CommandQueue, from XrGraphicsBindingD3D12KHR.
-    HRESULT start(void* device, void* queue) noexcept;
-    void reset() noexcept;
+    HRESULT start(void* device, void* queue);
+    void reset();
 
     ID3D11Device* device() const noexcept { return m_device.Get(); }  // null: not started
 
     // A swapchain image as a D3D11 texture. E_INVALIDARG for one that can't be drawn into.
-    HRESULT wrap(void* d3d12Resource, Microsoft::WRL::ComPtr<ID3D11Texture2D>& texture) noexcept;
+    HRESULT wrap(void* d3d12Resource, Microsoft::WRL::ComPtr<ID3D11Texture2D>& texture);
 
-    void begin(ID3D11Texture2D* wrapped) noexcept;
-    void end(ID3D11Texture2D* wrapped) noexcept;
+    void begin(ID3D11Texture2D* wrapped);
+    void end(ID3D11Texture2D* wrapped);
     // Lets D3D11 really free wrapped images that were released, before their swapchain goes.
-    void flush() noexcept;
+    void flush();
 
 private:
     Microsoft::WRL::ComPtr<ID3D11Device> m_device;

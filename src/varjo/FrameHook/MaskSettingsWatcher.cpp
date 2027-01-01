@@ -1,5 +1,7 @@
 #include "MaskSettingsWatcher.h"
 
+#include "CrashReporter.h"
+
 #include "MaskMath.h"
 
 #include <chrono>
@@ -172,6 +174,7 @@ bool MaskSettingsWatcher::start(uint32_t periodMs, ClockNs clock, LogSink sink, 
     }
     try {
         m_thread = std::thread([this, periodMs, clock = std::move(clock), sink = std::move(sink)]() {
+            diagnostics::armCrashGuard();  // a fault on this thread is reported too
             std::vector<std::string> lines;
             std::unique_lock<std::mutex> lock(m_threadMutex);
             while (!m_stopping) {

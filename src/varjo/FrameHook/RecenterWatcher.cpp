@@ -1,5 +1,7 @@
 #include "RecenterWatcher.h"
 
+#include "CrashReporter.h"
+
 #include <chrono>
 #include <exception>
 #include <filesystem>
@@ -62,6 +64,7 @@ bool RecenterWatcher::start(uint32_t periodMs, LogSink sink, std::string& error)
     }
     try {
         m_thread = std::thread([this, periodMs, sink = std::move(sink)]() {
+            diagnostics::armCrashGuard();  // a fault on this thread is reported too
             std::unique_lock<std::mutex> lock(m_threadMutex);
             while (!m_stopping) {
                 if (m_wake.wait_for(lock, std::chrono::milliseconds(periodMs), [this]() { return m_stopping; })) {

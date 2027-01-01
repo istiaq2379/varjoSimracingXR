@@ -641,8 +641,28 @@ bool D3D11MaskRenderer::draw(uint64_t key, uint32_t imageIndex, const MaskEyeDra
     }
     const MeshSet& mesh = m_sets[m_active];
 
-    ComPtr<ID3DDeviceContextState> gameState;
-    m_context->SwapDeviceContextState(m_state.Get(), gameState.GetAddressOf());
+    // Gives the game its state back however this function is left, a fault in it included.
+    struct GameState {
+        explicit GameState(ID3D11DeviceContext1* c) : context(c) {}
+        ~GameState()
+        {
+            if (!state) {
+                return;  // never taken
+            }
+            try {
+                context->OMSetRenderTargets(0, nullptr, nullptr);  // the renderer's state doesn't keep the game's image
+                context->SwapDeviceContextState(state.Get(), nullptr);
+            } catch (...) {
+                // A second fault, in the driver: nothing more can be given back.
+            }
+        }
+        GameState(const GameState&) = delete;
+        GameState& operator=(const GameState&) = delete;
+        ID3D11DeviceContext1* context;
+        ComPtr<ID3DDeviceContextState> state;
+    };
+    GameState game(m_context.Get());
+    m_context->SwapDeviceContextState(m_state.Get(), game.state.GetAddressOf());
     if (slot != nullptr) {
         m_context->Begin(slot->disjoint.Get());
         m_context->End(slot->begin.Get());
@@ -732,8 +752,7 @@ bool D3D11MaskRenderer::draw(uint64_t key, uint32_t imageIndex, const MaskEyeDra
         m_context->End(slot->disjoint.Get());
         slot->pending = true;
     }
-    m_context->SwapDeviceContextState(gameState.Get(), nullptr);
-    return true;
+    return true;  // game gives the state back
 }
 
 bool D3D11MaskRenderer::updateMesh(const MaskMeshData& mesh, MaskRendererError& error)

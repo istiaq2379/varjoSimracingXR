@@ -1,6 +1,7 @@
 #include "RigMasks.h"
 
 #include "ConfigStore.h"
+#include "CrashReporter.h"
 
 #include <limits>
 #include <algorithm>
@@ -504,6 +505,7 @@ bool RigMaskWatcher::start(ClockNs clock, LogSink sink, std::string& error)
     }
     try {
         m_thread = std::thread([this, clock = std::move(clock), sink = std::move(sink)]() {
+            diagnostics::armCrashGuard();  // a fault on this thread is reported too
             using Steady = std::chrono::steady_clock;
             using Ms = std::chrono::milliseconds;
             const Ms look(shortestLookMs());

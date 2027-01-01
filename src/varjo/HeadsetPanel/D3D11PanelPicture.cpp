@@ -68,18 +68,18 @@ public:
     // Whether the session still exists isn't known here: the owner calls endSession first.
     ~D3D11PanelPicture() override { endSession(false); }
 
-    bool startSession(const PanelPictureSession& session, PanelError& error) noexcept override;
-    PictureStep prepare(const PanelPictureSource& source, PanelError& error) noexcept override;
-    PictureStep copy(PanelError& error) noexcept override;
+    bool startSession(const PanelPictureSession& session, PanelError& error) override;
+    PictureStep prepare(const PanelPictureSource& source, PanelError& error) override;
+    PictureStep copy(PanelError& error) override;
     XrSwapchain swapchain() const noexcept override { return m_swapchain; }
-    void dropTexture() noexcept override;
-    void endSession(bool sessionExists) noexcept override;
+    void dropTexture() override;
+    void endSession(bool sessionExists) override;
 
 private:
-    bool deviceLost(PanelError& error) noexcept;
-    PictureStep openTexture(const PanelPictureSource& source, PanelError& error) noexcept;
+    bool deviceLost(PanelError& error);
+    PictureStep openTexture(const PanelPictureSource& source, PanelError& error);
     PictureStep makeSwapchain(const PanelPictureSource& source, int64_t format, PanelError& error);  // may throw bad_alloc
-    void destroySwapchain(bool sessionExists) noexcept;
+    void destroySwapchain(bool sessionExists);
 
     XrSession m_session = XR_NULL_HANDLE;
     PanelXrFunctions m_xr;
@@ -104,7 +104,7 @@ private:
     uint32_t m_imageIndex = 0;
 };
 
-bool D3D11PanelPicture::startSession(const PanelPictureSession& session, PanelError& error) noexcept
+bool D3D11PanelPicture::startSession(const PanelPictureSession& session, PanelError& error)
 {
     endSession(false);
     try {
@@ -168,7 +168,7 @@ bool D3D11PanelPicture::startSession(const PanelPictureSession& session, PanelEr
     }
 }
 
-bool D3D11PanelPicture::deviceLost(PanelError& error) noexcept
+bool D3D11PanelPicture::deviceLost(PanelError& error)
 {
     const HRESULT reason = m_device->GetDeviceRemovedReason();
     if (reason == S_OK) {
@@ -178,7 +178,7 @@ bool D3D11PanelPicture::deviceLost(PanelError& error) noexcept
     return true;
 }
 
-PictureStep D3D11PanelPicture::prepare(const PanelPictureSource& source, PanelError& error) noexcept
+PictureStep D3D11PanelPicture::prepare(const PanelPictureSource& source, PanelError& error)
 {
     if (!m_device || m_session == XR_NULL_HANDLE) {
         error.set("no session");
@@ -210,7 +210,7 @@ PictureStep D3D11PanelPicture::prepare(const PanelPictureSource& source, PanelEr
     }
 }
 
-PictureStep D3D11PanelPicture::openTexture(const PanelPictureSource& source, PanelError& error) noexcept
+PictureStep D3D11PanelPicture::openTexture(const PanelPictureSource& source, PanelError& error)
 {
     dropTexture();
     if (deviceLost(error)) {
@@ -321,7 +321,7 @@ PictureStep D3D11PanelPicture::makeSwapchain(const PanelPictureSource& source, i
     return PictureStep::Done;
 }
 
-PictureStep D3D11PanelPicture::copy(PanelError& error) noexcept
+PictureStep D3D11PanelPicture::copy(PanelError& error)
 {
     if (!m_texture || m_swapchain == XR_NULL_HANDLE) {
         error.set("no picture is prepared");
@@ -403,14 +403,14 @@ PictureStep D3D11PanelPicture::copy(PanelError& error) noexcept
     return PictureStep::Done;
 }
 
-void D3D11PanelPicture::dropTexture() noexcept
+void D3D11PanelPicture::dropTexture()
 {
     m_mutex.Reset();
     m_texture.Reset();
     m_source = PanelPictureSource{};
 }
 
-void D3D11PanelPicture::destroySwapchain(bool sessionExists) noexcept
+void D3D11PanelPicture::destroySwapchain(bool sessionExists)
 {
     m_images.clear();
     m_bridge.flush();
@@ -425,7 +425,7 @@ void D3D11PanelPicture::destroySwapchain(bool sessionExists) noexcept
     m_swapchain = XR_NULL_HANDLE;
 }
 
-void D3D11PanelPicture::endSession(bool sessionExists) noexcept
+void D3D11PanelPicture::endSession(bool sessionExists)
 {
     destroySwapchain(sessionExists);
     dropTexture();

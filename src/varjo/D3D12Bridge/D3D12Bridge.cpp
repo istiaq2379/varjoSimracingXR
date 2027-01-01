@@ -12,7 +12,7 @@
 
 namespace srxr
 {
-HRESULT D3D12Bridge::start(void* device, void* queue) noexcept
+HRESULT D3D12Bridge::start(void* device, void* queue)
 {
     reset();
     if (device == nullptr || queue == nullptr) {
@@ -39,7 +39,7 @@ HRESULT D3D12Bridge::start(void* device, void* queue) noexcept
     return hr;
 }
 
-void D3D12Bridge::reset() noexcept
+void D3D12Bridge::reset()
 {
     if (m_context) {
         m_context->ClearState();
@@ -50,7 +50,7 @@ void D3D12Bridge::reset() noexcept
     m_device.Reset();
 }
 
-HRESULT D3D12Bridge::wrap(void* d3d12Resource, Microsoft::WRL::ComPtr<ID3D11Texture2D>& texture) noexcept
+HRESULT D3D12Bridge::wrap(void* d3d12Resource, Microsoft::WRL::ComPtr<ID3D11Texture2D>& texture)
 {
     if (!m_on12 || d3d12Resource == nullptr) {
         return E_POINTER;
@@ -66,20 +66,20 @@ HRESULT D3D12Bridge::wrap(void* d3d12Resource, Microsoft::WRL::ComPtr<ID3D11Text
         IID_PPV_ARGS(texture.ReleaseAndGetAddressOf()));
 }
 
-void D3D12Bridge::begin(ID3D11Texture2D* wrapped) noexcept
+void D3D12Bridge::begin(ID3D11Texture2D* wrapped)
 {
     ID3D11Resource* const resource = wrapped;
     m_on12->AcquireWrappedResources(&resource, 1);
 }
 
-void D3D12Bridge::end(ID3D11Texture2D* wrapped) noexcept
+void D3D12Bridge::end(ID3D11Texture2D* wrapped)
 {
     ID3D11Resource* const resource = wrapped;
     m_on12->ReleaseWrappedResources(&resource, 1);
     m_context->Flush();
 }
 
-void D3D12Bridge::flush() noexcept
+void D3D12Bridge::flush()
 {
     if (m_context) {
         m_context->Flush();
